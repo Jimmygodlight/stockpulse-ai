@@ -1,39 +1,104 @@
-# StockPulse AI
+# ![StockPulse AI](evaluation/v4/performance.svg)
 
-**Multi-Agent Quantitative Stock Research & Machine Learning System**
+<p align="center">
+  <a href="#quick-start"><strong>Run&nbsp;V4</strong></a>&nbsp;·
+  <a href="evaluation/v4/dashboard.png">Dashboard</a>&nbsp;·
+  <a href="evaluation/v4/README.md">Report</a>&nbsp;·
+  <a href="evaluation/v4/metrics.csv">Data</a>
+</p>
 
-A Google Cloud-based financial research prototype integrating **Gemini, BigQuery, BigQuery ML, Python and Google Agent Development Kit (ADK)**.
+StockPulse AI tests whether companies with growing sales and strong financials
+make better momentum trades. The V4 backtest ranked **502 US stocks** using price history and
+SEC filings, then simulated buying at the next market open.
 
-## V4 · Fundamental growth and momentum
+## V4 results
 
-**73.02% of V4’s high-confidence trades were profitable after costs** in the
-historical test from January 2, 2025 through December 10, 2026. The strategy
-combined stock prices with previously published SEC reports and held each
-position for 40 trading sessions.
+From **January 2, 2025 to December 10, 2026**, a simulated &#36;10,000 grew to
+**&#36;12,194** with StockPulse and **&#36;12,197** with SPY, an S&P 500 index fund.
+Both simulations charged 0.05% on entry and exit.
 
-| V4 test group | Profitable trades | Win rate |
-|---|---:|---:|
-| All closed trades | 719 of 1,341 | 53.62% |
-| High-confidence subset | 46 of 63 | **73.02%** |
+| Trades | Wins | Win rate |
+| :--- | ---: | ---: |
+| All closed | 719 / 1,341 | **53.62%** |
+| High confidence | 46 / 63 | **73.02%** |
 
-The high-confidence subset covered only 4.70% of trades. All 63 signals came
-from 21 trading dates between April 9 and May 8, 2025. The same rule won
-44.39% of trades in 2022–2024 validation, so the higher rate may not persist.
+> **How to read the 73.02% win rate**
+>
+> All 63 high-confidence trades came from just 21 signal dates between April 9
+> and May 8, 2025. They accounted for 4.70% of all trades. The same rule won
+> **44.39%** of trades in 2022–2024 validation.
 
-The portfolio returned **21.94%** after fees versus **21.97%** for SPY.
-Maximum drawdown was **15.72%**.
+### Did the filings help?
 
-[Research report and local setup](evaluation/v4/README.md) · [All 12 comparisons](evaluation/v4/metrics.csv)
+With a 40-session holding period, the price-only strategy returned
+**14.13%**. The strategy using SEC filings returned **21.94%**, just behind SPY
+at **21.97%**. V4's maximum drawdown was **15.72%**. Requiring financial data
+also changed which stocks qualified for a trade.
 
-![StockPulse V4 strategy dashboard](evaluation/v4/dashboard.png)
+<details>
+<summary><strong>How V4 ranks stocks and tests trades</strong></summary>
 
-## V3 · US equity research terminal
+1. **Rank stocks.** The [ranking model](v4/signals.py) weights momentum at 60%,
+   sales growth at 30% and financial quality at 10%. It uses only
+   [SEC filings](v4/fundamentals.py) published before each signal date.
+2. **Select a strategy.** The [backtest](v4/__main__.py) compares four rankings
+   across 10, 20 and 40 trading sessions. Growth plus momentum over 40 sessions
+   won on the 2022–2024 validation data.
+3. **Simulate trades.** The [portfolio simulator](v3/portfolio.py) buys at the
+   next open, limits each day's picks to three distinct sectors and reduces
+   exposure when SPY trades below its 200-day average.
+4. **Check the results.** The high-confidence cutoff came from the top 10% of
+   validation scores. Scores are uncalibrated. The current index membership
+   introduces survivorship bias, and V3 research already used the test dates.
 
-Compare 30 long-only strategies with a daily rolling refit, transaction costs,
-simulated portfolio values, drawdown stops and an interactive stock ranking.
-The [V3 report](evaluation/v3/README.md) covers 502 stocks and documents the
-research limitations. The selected strategy returned **3.34%** after costs
-versus **21.97%** for SPY in the historical test. Paper trading only.
+[All 12 strategies](evaluation/v4/metrics.csv) · [Trading costs](evaluation/v4/costs.csv) · [Uncertainty estimates](evaluation/v4/run.json)
+
+</details>
+
+<details>
+<summary><strong>Preview the research dashboard</strong></summary>
+
+![V4 dashboard showing the simulated portfolio against SPY, trade win rates and alternative allocations](evaluation/v4/dashboard.png)
+
+</details>
+
+## Quick start
+
+Run V4 locally with **Python 3.11 or 3.12** and an internet connection. It needs
+no Google Cloud account or paid API keys. StockPulse simulates trades and sends
+no orders to a broker.
+
+From the repository root, use a fresh virtual environment. Replace the example
+organisation and email with your own [SEC contact details](https://www.sec.gov/about/developer-resources).
+
+```bash
+python -m pip install -r requirements-forecast.txt
+python -m v3.universe --start 2015-01-01 --end 2026-12-11
+python -m v4.fetch bars/constituents.csv --contact "Organisation contact@example.com"
+python -m v4.fundamentals bars/constituents.csv facts --output filings.csv
+python -m v4 us.csv filings.csv
+```
+
+Open **`results/v4/StockPulse.html`** in your browser. The same folder contains
+`trades.csv` for closed positions, `latest.csv` for signals and `metrics.csv`
+for strategy comparisons.
+
+The end date is exclusive. Fresh downloads can differ from the published
+[snapshot](evaluation/v4/run.json). See the [run guide](evaluation/v4/README.md#run-locally)
+to record new paper trades. Run the test suite with `python -m unittest discover -v`.
+
+## Earlier experiments
+
+V3 and V4 measure **profit after trading costs**. The earlier forecasting
+experiments measure **next-day direction accuracy**. A correct forecast can
+still lose money after fees.
+
+<details>
+<summary><strong>V3 · Price signals and portfolio risk</strong></summary>
+
+V3 compared 30 long-only strategies across 502 US stocks. The selected
+strategy returned **3.34%** after costs against **21.97%** for SPY.
+It refits daily and tracks portfolio value, drawdown and stock rankings.
 
 ```bash
 python -m pip install -r requirements-forecast.txt
@@ -41,109 +106,41 @@ python -m v3.universe
 python -m v3 us.csv
 ```
 
-Open `results/v3/StockPulse.html` for a portable dashboard. Add `--record`
-to the last command to keep dated signals for paper tracking.
-The local pipeline needs no paid cloud services. See [private cloud setup](deploy/README.md)
-for optional scheduled runs.
+Open `results/v3/StockPulse.html`. Add `--record` to the last command to save
+dated signals for paper trading.
 
-## Run the V2 forecast locally
+[V3 report](evaluation/v3/README.md) · [Scheduled runs on Google Cloud](deploy/README.md)
 
-The [V2 evaluation](evaluation/README.md) compares the original feature set, expanded models
-and simple prediction rules on identical dates. The selected evening model scored **51.93%**
-on 2,430 next-day outcomes. The always-up rule scored **51.85%**.
-The separate opening update uses later information. Neither experiment establishes a trading advantage.
+</details>
 
-From the repository root with Python 3.11 or 3.12, preferably in a virtual environment, run
+<details>
+<summary><strong>V2 · Next-day forecasts</strong></summary>
+
+The evening model scored **51.93%** on 2,430 next-day outcomes. Always
+predicting an increase scored **51.85%**. The separate opening update uses
+information that becomes available the following morning.
 
 ```bash
 python -m pip install -r requirements-forecast.txt
 python download_history.py --output history.csv
 python -m forecast history.csv
-python -m unittest discover -v
 ```
 
-Open `results/1d/metrics.csv` for coverage and baseline comparisons, and
-`results/1d/latest.csv` for the latest research probabilities. These commands work without
-Google Cloud and leave the existing BigQuery dataset untouched. See the
-[optional BigQuery ML upgrade](sql/v2/README.md) to train in the cloud.
+See `results/1d/metrics.csv` for baseline comparisons and
+`results/1d/latest.csv` for the latest probabilities.
 
-## Overview
+[V2 evaluation](evaluation/README.md) · [BigQuery ML training](sql/v2/README.md)
 
-StockPulse AI investigates historical equity-price behaviour, evaluates systematic trading strategies, and examines whether machine-learning models can predict next-day stock-price direction.
+</details>
 
-The system combines database-driven quantitative analysis with specialised AI research agents.
+<details>
+<summary><strong>Original BigQuery ML experiment · Validation and holdout results</strong></summary>
 
-## Multi-Agent Architecture
+The original models predicted whether the next adjusted close would rise.
+Inputs included one-day return, five- and twenty-day momentum, twenty-day
+volatility, the moving-average ratio and relative volume.
 
-Four specialist agents are coordinated by the main StockPulse AI agent.
-
-| Agent | Responsibility |
-|---|---|
-| Market Data Analyst | Historical prices, SQL, returns, volatility and indicators |
-| Strategy Researcher | Trading strategy development and backtesting analysis |
-| Risk Auditor | Research validation, financial risks and methodological weaknesses |
-| ML Forecasting Researcher | Evaluation of machine-learning stock-direction models |
-
-## Technology Stack
-
-- **Cloud:** Google Cloud, BigQuery, BigQuery ML
-- **AI:** Gemini, Google ADK, Agent Studio
-- **Programming:** Python, SQL
-- **Libraries:** Pandas, NumPy, yfinance
-- **Tools:** BigQuery MCP, Google Search
-
-## Features
-
-- Historical OHLCV price ingestion for AAPL, NVDA, MSFT, GOOGL and SPY
-- SQL-based financial analysis
-- Daily returns and moving-average indicators
-- Historical volatility analysis
-- 20-day/50-day moving-average strategy backtesting
-- Buy-and-hold benchmarking
-- Strategy risk assessment
-- ML-based next-day direction classification
-- Chronological training, validation and testing
-
-## Quantitative Strategy Backtesting
-
-Implemented a historical moving-average trading strategy with:
-
-- 20-day and 50-day moving averages
-- Delayed signal execution assumptions
-- Illustrative 0.05% transaction cost per position change
-- Strategy and buy-and-hold return comparisons
-- Sharpe ratio and maximum drawdown calculations
-
-Results are stored in Google BigQuery.
-
-**Status:** Backtest result table created; independent numerical verification remains outstanding.
-
-## Original BigQuery ML Experiment
-
-### Objective
-
-Predict whether the next trading day's adjusted closing price will be higher than the current day's close.
-
-### Models
-
-1. Logistic Regression
-2. Boosted Tree Classifier
-
-### Input Features
-
-- One-day return
-- Five-day momentum
-- Twenty-day momentum
-- Twenty-day rolling volatility
-- Moving-average ratio
-- Relative trading volume
-
-### Validation Results
-
-These tables measure next-day direction accuracy for the original BigQuery models.
-The [V4 results](evaluation/v4/README.md) measure profitability after trading costs.
-
-1,155 validation observations.
+**Validation results across 1,155 observations**
 
 | Metric | Logistic Regression | Boosted Trees | Baseline |
 |---|---:|---:|---:|
@@ -152,7 +149,7 @@ The [V4 results](evaluation/v4/README.md) measure profitability after trading co
 | Log Loss | 0.6907 | 0.6954 | 0.6857 |
 | F1 Score | 0.7082 | 0.6402 | — |
 
-### Final Holdout Test — Logistic Regression
+**Final holdout test for logistic regression**
 
 | Metric | Result |
 |---|---:|
@@ -163,44 +160,44 @@ The [V4 results](evaluation/v4/README.md) measure profitability after trading co
 | ROC-AUC | 0.5104 |
 | Log Loss | 0.6921 |
 
-### Findings
+The majority-class baseline beat both models on validation accuracy and
+log loss. Logistic regression barely distinguished up days from down days
+in the final test.
 
-Neither machine-learning model outperformed the majority-class baseline on validation accuracy or log loss.
+</details>
 
-The logistic regression model achieved slightly better validation performance than boosted trees but demonstrated weak directional discrimination on the final holdout set.
+## Google Cloud research tools
 
-**Conclusion:** The experiment demonstrates a reproducible financial machine-learning workflow, not a reliable stock-price forecasting advantage.
+The optional [Gemini agent](agent.py) uses Google ADK to coordinate four
+specialists. They analyse market data, backtest strategies, audit risk and
+evaluate forecasts.
 
-## Repository Files
+<details>
+<summary><strong>Set up BigQuery, the moving-average backtest and the research agents</strong></summary>
 
-- `agent.py` — Multi-agent Google ADK configuration
-- `load_prices.py` — Historical market-data ingestion
-- `backtest.py` — Moving-average strategy backtesting
-- `sql/features.sql` — Financial feature engineering
-- `sql/logistic.sql` — Logistic regression training
-- `sql/boosted.sql` — Boosted-tree training
-- `sql/evaluation.sql` — ML model evaluation
-- `test_baseline.sql` — Test-period baseline calculation
-- `requirements.txt` — Python dependencies
+Cloud queries and training can incur charges. Use a dedicated dataset because
+the loaders replace existing tables.
 
-## Setup
+1. Create a Google Cloud project with a `stockpulse` dataset. Configure
+   authentication, set `GOOGLE_CLOUD_PROJECT` and update the project and
+   MCP server references in the SQL files and [agent configuration](agent.py).
+2. Install [cloud dependencies](requirements.txt) with
+   `python -m pip install -r requirements.txt`. Run [`python load_prices.py`](load_prices.py)
+   to import AAPL, NVDA, MSFT, GOOGL and SPY.
+3. Run [`python backtest.py`](backtest.py) to compare the 20/50-day
+   moving-average strategy with buy and hold. The simulation delays execution
+   and charges 0.05% per position change. Its BigQuery output still needs
+   independent numerical verification.
+4. For the original forecast, run [features](sql/features.sql),
+   [logistic regression](sql/logistic.sql), [boosted trees](sql/boosted.sql)
+   and [evaluation](sql/evaluation.sql) in order. Compare with the
+   [test baseline](test_baseline.sql).
+5. Configure read-only BigQuery MCP access and test the exported agent in
+   Google ADK. Read-only queries have been verified. Agent delegation has
+   been partially tested, and a full run in a fresh environment remains unverified.
 
-1. Create a Google Cloud project and BigQuery dataset named `stockpulse`.
-2. Configure Google Cloud authentication and the `GOOGLE_CLOUD_PROJECT` environment variable.
-3. Install Python dependencies using `pip install -r requirements.txt`.
-4. Execute the price-ingestion script.
-5. Run the backtesting and ML SQL pipelines in the required sequence.
-6. Configure the BigQuery MCP connection with appropriate IAM permissions.
-7. Test the exported ADK agent configuration in a supported Google Cloud environment.
+</details>
 
-The Python agent requires Google Cloud authentication and access to the configured MCP server. Successful execution in a new environment has not yet been verified.
+---
 
-## Evaluation and Limitations
-
-- BigQuery read-only tool execution: verified
-- Agent delegation: partially verified
-- Multi-agent end-to-end response:
-
-## License
-
-StockPulse AI is available under the [MIT License](LICENSE).
+[MIT License](LICENSE) · [V4 source](v4/) · [Tests](tests/)
