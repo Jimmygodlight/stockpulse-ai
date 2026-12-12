@@ -4,6 +4,27 @@
 
 A Google Cloud-based financial research prototype integrating **Gemini, BigQuery, BigQuery ML, Python and Google Agent Development Kit (ADK)**.
 
+## Run the V2 forecast locally
+
+The [V2 evaluation](evaluation/README.md) compares the original feature set, expanded models
+and simple prediction rules on identical dates. The selected evening model scored **51.93%**
+on 2,430 next-day outcomes. The always-up rule scored **51.85%**.
+The separate opening update uses later information. Neither experiment establishes a trading advantage.
+
+From the repository root with Python 3.11 or 3.12, preferably in a virtual environment, run
+
+```bash
+python -m pip install -r requirements-forecast.txt
+python download_history.py --output history.csv
+python -m forecast history.csv
+python -m unittest discover -v
+```
+
+Open `results/1d/metrics.csv` for coverage and baseline comparisons, and
+`results/1d/latest.csv` for the latest research probabilities. These commands work without
+Google Cloud and leave the existing BigQuery dataset untouched. See the
+[optional BigQuery ML upgrade](sql/v2/README.md) to train in the cloud.
+
 ## Overview
 
 StockPulse AI investigates historical equity-price behaviour, evaluates systematic trading strategies, and examines whether machine-learning models can predict next-day stock-price direction.
@@ -55,7 +76,7 @@ Results are stored in Google BigQuery.
 
 **Status:** Backtest result table created; independent numerical verification remains outstanding.
 
-## Machine Learning Experiment
+## Original BigQuery ML Experiment
 
 ### Objective
 
@@ -110,10 +131,10 @@ The logistic regression model achieved slightly better validation performance th
 - `agent.py` — Multi-agent Google ADK configuration
 - `load_prices.py` — Historical market-data ingestion
 - `backtest.py` — Moving-average strategy backtesting
-- `features.sql` — Financial feature engineering
-- `logistic.sql` — Logistic regression training
-- `boosted.sql` — Boosted-tree training
-- `evaluation.sql` — ML model evaluation
+- `sql/features.sql` — Financial feature engineering
+- `sql/logistic.sql` — Logistic regression training
+- `sql/boosted.sql` — Boosted-tree training
+- `sql/evaluation.sql` — ML model evaluation
 - `test_baseline.sql` — Test-period baseline calculation
 - `requirements.txt` — Python dependencies
 
