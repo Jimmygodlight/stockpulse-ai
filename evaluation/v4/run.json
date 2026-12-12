@@ -1,0 +1,26 @@
+{
+  "inputs": {
+    "prices": "fd87f266dc1a627256a4c493045330bb4d2b9d5ebbc3987f4d441fb8ef8760c3",
+    "filings": "a88b93b32d9afae2198094dc76c397134de77638e0f1ffbdb726bb85f3d3810c"
+  },
+  "start": "2025-01-02",
+  "asof": "2026-12-10",
+  "universe": 502,
+  "selected": "growth-40",
+  "threshold": 0.6439296413393641,
+  "bps": 5.0,
+  "intervals": {
+    "win_rate": [
+      0.44032865234835966,
+      0.616600726378877
+    ],
+    "exceptional_rate": [
+      null,
+      null
+    ],
+    "excess_return": [
+      -0.393393107870348,
+      0.3418150417844037
+    ]
+  }
+}

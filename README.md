@@ -4,6 +4,17 @@
 
 A Google Cloud-based financial research prototype integrating **Gemini, BigQuery, BigQuery ML, Python and Google Agent Development Kit (ADK)**.
 
+## V4 · Fundamental growth and momentum
+
+V4 combines stock prices with SEC reports available before each signal. The selected
+40-session portfolio returned **21.94%** after fees versus **21.97%** for SPY.
+It won 53.62% of trades with a 15.72% maximum drawdown. All high-confidence
+signals came from 21 dates during one market rebound. Results are historical.
+
+[Research report and local setup](evaluation/v4/README.md) · [All 12 comparisons](evaluation/v4/metrics.csv)
+
+![StockPulse V4 strategy dashboard](evaluation/v4/dashboard.png)
+
 ## V3 · US equity research terminal
 
 Compare 30 long-only strategies with a daily rolling refit, transaction costs,

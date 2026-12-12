@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a1018">
+  <link rel="icon" href="data:,">
+  <title>StockPulse V4 · Equity research</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header><div class="wrap bar">
+    <a class="brand" href="#overview">
+      <svg viewBox="0 0 40 40" width="36" height="36" fill="none" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#63e5ce"/><path d="M6 22h6l4-12 6 20 4-12h8" stroke="#092526" stroke-width="3.2" stroke-linejoin="round"/></svg>
+      StockPulse <span class="version">V4</span>
+    </a>
+    <nav aria-label="Dashboard sections"><a href="#overview">Overview</a><a href="#signals">Signals</a><a href="#trades">Trades</a><a href="#method">Method</a></nav>
+    <div class="badge"><span></span> Paper research</div>
+  </div></header>
+  <main class="wrap">
+    <div role="status" id="loading">Loading the research snapshot…</div>
+    <noscript>Enable JavaScript to view this dashboard.</noscript>
+    <div id="app" hidden>
+      <div class="heading">
+        <div><div id="overline"></div><h1 id="title"></h1></div>
+        <div id="asof"></div>
+      </div>
+      <div id="panel"></div>
+    </div>
+  </main>
+  <footer class="wrap"><span>Historical simulation · No broker connection</span><a class="link" href="StockPulse.html" download>Save dashboard ↓</a></footer>
+</body>
+</html>

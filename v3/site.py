@@ -6,8 +6,8 @@ import shutil
 from pathlib import Path
 
 
-def build_site(output):
-    web = Path(__file__).with_name("web")
+def build_site(output, web=None):
+    web = web or Path(__file__).with_name("web")
     for asset in web.iterdir():
         if asset.is_file():
             shutil.copyfile(asset, output / asset.name)
