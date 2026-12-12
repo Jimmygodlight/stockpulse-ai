@@ -4,6 +4,25 @@
 
 A Google Cloud-based financial research prototype integrating **Gemini, BigQuery, BigQuery ML, Python and Google Agent Development Kit (ADK)**.
 
+## V3 · US equity research terminal
+
+Compare 30 long-only strategies with a daily rolling refit, transaction costs,
+simulated portfolio values, drawdown stops and an interactive stock ranking.
+The [V3 report](evaluation/v3/README.md) covers 502 stocks and documents the
+research limitations. The selected strategy returned **3.34%** after costs
+versus **21.97%** for SPY in the historical test. Paper trading only.
+
+```bash
+python -m pip install -r requirements-forecast.txt
+python -m v3.universe
+python -m v3 us.csv
+```
+
+Open `results/v3/StockPulse.html` for a portable dashboard. Add `--record`
+to the last command to keep dated signals for paper tracking.
+The local pipeline needs no paid cloud services. See [private cloud setup](deploy/README.md)
+for optional scheduled runs.
+
 ## Run the V2 forecast locally
 
 The [V2 evaluation](evaluation/README.md) compares the original feature set, expanded models

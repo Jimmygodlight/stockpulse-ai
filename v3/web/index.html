@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1015">
+  <link rel="icon" href="data:,">
+  <title>StockPulse · Research terminal</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header><div class="bar wrap">
+    <a class="logo" href="#overview" aria-label="StockPulse overview">
+      <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <rect x="1" y="1" width="34" height="34" rx="10" fill="currentColor"/>
+        <path d="M6 20h6l4-10 5 16 4-10h5" stroke="#071815" stroke-width="3" stroke-linejoin="round"/>
+      </svg>StockPulse<span>V3</span>
+    </a>
+    <nav aria-label="Sections">
+      <a href="#overview">Overview</a><a href="#rankings">Rankings</a><a href="#trades">Trades</a><a href="#guide">Method</a>
+    </nav>
+    <div class="stamp"><span class="dot"></span> Research snapshot <time id="asof"></time></div>
+  </div></header>
+  <main class="wrap" id="main">
+    <div role="status" id="loading">Loading historical results…</div>
+    <div id="terminal" hidden>
+      <section class="title">
+        <div><small id="kicker">US EQUITIES</small><h1 id="title"></h1></div>
+        <div class="filters" id="filters">
+          <label>Ranking<select id="ranker"></select></label>
+          <label>Holding period<select id="horizon"></select></label>
+          <label>Selection rule<select id="policy"></select></label>
+          <label>Capital · USD<select id="capital"></select></label>
+        </div>
+      </section>
+      <div id="report"></div>
+    </div>
+    <noscript>Enable JavaScript to view the historical research dashboard.</noscript>
+  </main>
+  <footer class="wrap"><span>StockPulse AI · Quantitative research</span><a class="link" href="StockPulse.html" download>Save dashboard ↓</a><span>Historical simulation only · No live orders</span></footer>
+</body>
+</html>

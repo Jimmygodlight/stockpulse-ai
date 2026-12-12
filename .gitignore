@@ -28,3 +28,7 @@ Thumbs.db
 # Local market history and walk-forward results
 /history.csv
 /results/
+
+# V3 market history and cache
+/bars/
+/us.csv
