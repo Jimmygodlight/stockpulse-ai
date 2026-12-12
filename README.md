@@ -7,9 +7,18 @@
   <a href="evaluation/v4/metrics.csv">Data</a>
 </p>
 
-StockPulse AI tests whether companies with growing sales and strong financials
-make better momentum trades. The V4 backtest ranked **502 US stocks** using price history and
-SEC filings, then simulated buying at the next market open.
+## 🧠 What it does
+
+StockPulse AI ranks US stocks using price momentum, sales growth and financial
+quality. The V4 backtest compared **12 strategies across 502 stocks**, using only
+SEC filings available before each signal. It simulated buying at the next market
+open and holding for 10, 20 or 40 trading sessions.
+
+## 🎯 Why it matters
+
+A strategy can win more trades and still earn less than an index fund.
+StockPulse shows how much money each strategy made after costs, how far the
+portfolio fell from its peak and what buying and holding SPY would have earned.
 
 ## V4 results
 
@@ -55,20 +64,44 @@ also changed which stocks qualified for a trade.
 
 </details>
 
-<details>
-<summary><strong>Preview the research dashboard</strong></summary>
+## 📸 Dashboard demo
+
+The **Overview** compares V4 with SPY. In the local dashboard, switch between
+return and drawdown, inspect the latest **Signals** or open **Trades** to
+review individual positions.
 
 ![V4 dashboard showing the simulated portfolio against SPY, trade win rates and alternative allocations](evaluation/v4/dashboard.png)
 
-</details>
+## 🛠️ Tech stack
 
-## Quick start
+| Component | Technology |
+| :--- | :--- |
+| Market and financial data | Yahoo Finance daily prices and SEC EDGAR Company Facts |
+| V4 research | Python, pandas, NumPy and daily ridge regression |
+| Dashboard | HTML, CSS and JavaScript, with an offline HTML export |
+| Optional cloud tools | BigQuery ML, Gemini and Google ADK |
 
-Run V4 locally with **Python 3.11 or 3.12** and an internet connection. It needs
-no Google Cloud account or paid API keys. StockPulse simulates trades and sends
-no orders to a broker.
+<a name="quick-start"></a>
 
-From the repository root, use a fresh virtual environment. Replace the example
+## 📦 Install and run
+
+V4 runs locally with **Git**, **Python 3.11 or 3.12** and internet access for
+the downloads. It needs no Google Cloud account or paid API keys. It sends no
+orders to a broker.
+
+**1. Get the code and create a virtual environment.**
+
+```bash
+git clone https://github.com/Jimmygodlight/stockpulse-aistockpulse-ai.git
+cd stockpulse-aistockpulse-ai
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+On Windows, replace the last two commands with `py -3.12 -m venv .venv`
+and `.venv\Scripts\activate.bat` in Command Prompt. Use `-3.11` for Python 3.11.
+
+**2. Install the dependencies and run the backtest.** Replace the example
 organisation and email with your own [SEC contact details](https://www.sec.gov/about/developer-resources).
 
 ```bash
@@ -79,7 +112,7 @@ python -m v4.fundamentals bars/constituents.csv facts --output filings.csv
 python -m v4 us.csv filings.csv
 ```
 
-Open **`results/v4/StockPulse.html`** in your browser. The same folder contains
+**3. Open `results/v4/StockPulse.html` in your browser.** The same folder contains
 `trades.csv` for closed positions, `latest.csv` for signals and `metrics.csv`
 for strategy comparisons.
 
@@ -167,6 +200,47 @@ in the final test.
 </details>
 
 ## Google Cloud research tools
+
+<a name="cloud-v4"></a>
+
+<details>
+<summary><strong>Run V4 once on a temporary Google Cloud VM</strong></summary>
+
+Use this option if you want to run a backtest while your computer is off.
+The [existing scheduled deployment](deploy/README.md) runs V3 only.
+
+1. Choose a dedicated project in [Google Cloud](https://console.cloud.google.com/).
+   In **Billing**, check your [account type](https://cloud.google.com/free/docs/free-cloud-features),
+   credit eligibility and expiry. Review the cost estimate before creating
+   resources. A [budget alert](https://cloud.google.com/billing/docs/how-to/budgets)
+   only sends a notification.
+2. In **Compute Engine → VM instances → Create instance**, choose Debian 12,
+   an `e2-standard-2` CPU machine and a 20 GB boot disk. Set the boot disk to
+   delete with the VM. The backtest needs outbound internet access and no
+   service account or public web server.
+3. Under **Availability policies → VM provisioning model advanced settings**,
+   enable **Set a time limit for the VM**. Choose **By date** and check the
+   time zone. Pick a deadline a few hours from now, safely before your credit
+   expires. Set **On VM termination → Delete**. Check the
+   [termination time](https://cloud.google.com/compute/docs/instances/limit-vm-runtime)
+   after creation.
+4. Click **SSH** next to the VM. Run
+   `sudo apt-get update && sudo apt-get install -y git python3-venv tmux`.
+   Start a session with `tmux new -s stockpulse` and follow steps 1 and 2 of
+   [Install and run](#quick-start) inside it. To disconnect during the run,
+   press `Ctrl+B`, release, then press `D`. Reconnect over SSH and run
+   `tmux attach -t stockpulse` before the deadline.
+5. **Save the results before deletion.** Run `tar -czf ~/stockpulse-v4.tar.gz results/v4`
+   in the repository and `realpath ~/stockpulse-v4.tar.gz` to get the path.
+   Use **Download file** in the SSH window to copy the archive to your computer.
+   Extract it and open `results/v4/StockPulse.html`.
+
+Once the download is verified, delete the temporary VM early or let its timer
+run out. Check **VM instances** and **Disks** for leftover resources. The
+timer applies only to this VM. Other jobs, disks and storage can still incur
+charges.
+
+</details>
 
 The optional [Gemini agent](agent.py) uses Google ADK to coordinate four
 specialists. They analyse market data, backtest strategies, audit risk and
