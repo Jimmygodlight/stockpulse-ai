@@ -6,10 +6,22 @@ A Google Cloud-based financial research prototype integrating **Gemini, BigQuery
 
 ## V4 · Fundamental growth and momentum
 
-V4 combines stock prices with SEC reports available before each signal. The selected
-40-session portfolio returned **21.94%** after fees versus **21.97%** for SPY.
-It won 53.62% of trades with a 15.72% maximum drawdown. All high-confidence
-signals came from 21 dates during one market rebound. Results are historical.
+**73.02% of V4’s high-confidence trades were profitable after costs** in the
+historical test from January 2, 2025 through December 10, 2026. The strategy
+combined stock prices with previously published SEC reports and held each
+position for 40 trading sessions.
+
+| V4 test group | Profitable trades | Win rate |
+|---|---:|---:|
+| All closed trades | 719 of 1,341 | 53.62% |
+| High-confidence subset | 46 of 63 | **73.02%** |
+
+The high-confidence subset covered only 4.70% of trades. All 63 signals came
+from 21 trading dates between April 9 and May 8, 2025. The same rule won
+44.39% of trades in 2022–2024 validation, so the higher rate may not persist.
+
+The portfolio returned **21.94%** after fees versus **21.97%** for SPY.
+Maximum drawdown was **15.72%**.
 
 [Research report and local setup](evaluation/v4/README.md) · [All 12 comparisons](evaluation/v4/metrics.csv)
 
@@ -128,6 +140,9 @@ Predict whether the next trading day's adjusted closing price will be higher tha
 
 ### Validation Results
 
+These tables measure next-day direction accuracy for the original BigQuery models.
+The [V4 results](evaluation/v4/README.md) measure profitability after trading costs.
+
 1,155 validation observations.
 
 | Metric | Logistic Regression | Boosted Trees | Baseline |
@@ -185,3 +200,7 @@ The Python agent requires Google Cloud authentication and access to the configur
 - BigQuery read-only tool execution: verified
 - Agent delegation: partially verified
 - Multi-agent end-to-end response:
+
+## License
+
+StockPulse AI is available under the [MIT License](LICENSE).
