@@ -1,0 +1,43 @@
+{
+  "sha256": "cbbf57162470877b4a3c194536c99089785b37c82f8ab869fbeccbf9b2d951a2",
+  "sklearn": "1.8.0",
+  "numpy": "2.3.5",
+  "pandas": "2.2.3",
+  "validation_year": 2019,
+  "test_year": 2025,
+  "last_session": "2026-12-10",
+  "runs": {
+    "1": {
+      "model": "stack",
+      "cutoff": 0.5835768071838912,
+      "accuracy_gain_interval": [
+        0.0,
+        0.00205761316872428
+      ]
+    },
+    "3": {
+      "model": "reversal",
+      "cutoff": 0.6068130027414103,
+      "accuracy_gain_interval": [
+        0.0,
+        0.00371900826446281
+      ]
+    },
+    "5": {
+      "model": "pooled",
+      "cutoff": 0.6267845167292504,
+      "accuracy_gain_interval": [
+        -0.004564315352697096,
+        0.008298755186721992
+      ]
+    },
+    "10": {
+      "model": "reversal",
+      "cutoff": 0.673894689028697,
+      "accuracy_gain_interval": [
+        0.0,
+        0.0
+      ]
+    }
+  }
+}

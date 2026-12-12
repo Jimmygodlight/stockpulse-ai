@@ -24,3 +24,7 @@ Thumbs.db
 # Large raw data or artifacts: keep only small approved samples
 *.parquet
 *.feather
+
+# Local market history and walk-forward results
+/history.csv
+/results/
