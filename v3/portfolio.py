@@ -63,7 +63,17 @@ def _orders(picks, dates):
     return groups
 
 
-def simulate(picks, prices, horizon, capital=10000, bps=5, limit=0.20):
+def simulate(
+    picks,
+    prices,
+    horizon,
+    capital=10000,
+    bps=5,
+    limit=0.20,
+    *,
+    invest_residual=False,
+    liquidate_at_end=False,
+):
     """Backtest preselected orders. All reported returns are fractions.
 
     Capital starts in H independent cash sleeves (one for overnight). Each
@@ -73,6 +83,9 @@ def simulate(picks, prices, horizon, capital=10000, bps=5, limit=0.20):
     drawdown reaches the limit, no new entries occur, but exits stay fixed.
     Overnight losses realized at the open can halt that day's close entries.
     A halt cannot guarantee a drawdown cap.
+    For positive horizons only, invest_residual sends any unallocated portion
+    of a nonempty order basket to SPY at the same execution times and fees.
+    liquidate_at_end marks remaining positions as exits at the final close.
     """
     if not isinstance(horizon, Integral) or horizon < 0:
         raise ValueError("Horizon must be a nonnegative session count")
@@ -84,6 +97,13 @@ def simulate(picks, prices, horizon, capital=10000, bps=5, limit=0.20):
         raise ValueError("Check capital, trading costs and drawdown limit")
     bars, dates, spy = _calendar(prices)
     orders = _orders(picks, dates)
+    if horizon == 0 and (invest_residual or liquidate_at_end):
+        raise ValueError("Sensitivity scenarios require a positive holding period")
+    if invest_residual:
+        for basket in orders.values():
+            residual = 1.0 - sum(w for _, w in basket)
+            if residual > 1e-10:
+                basket.append(("SPY", residual))
     labels = dates.strftime("%Y-%m-%d").tolist()
     fee = float(bps) / 10000
     capital = float(capital)
@@ -146,6 +166,8 @@ def simulate(picks, prices, horizon, capital=10000, bps=5, limit=0.20):
 
         picks_today = orders.get(dates[i - 1], [])
         exit_day = i + 1 if horizon == 0 else i + horizon - 1
+        if liquidate_at_end:
+            exit_day = min(exit_day, len(dates) - 1)
         if exit_day >= len(dates) or halted:
             skipped += len(picks_today)
         elif picks_today:
