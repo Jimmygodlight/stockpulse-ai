@@ -20,11 +20,26 @@ A strategy can win more trades and still earn less than an index fund.
 StockPulse shows how much money each strategy made after costs, how far the
 portfolio fell from its peak and what buying and holding SPY would have earned.
 
-## V5 research preview
+## V5.1 · Forecasting and paper trading
 
-[Explore the dashboard and run V5](evaluation/v5/README.md) · [Saved model](evaluation/v5/model.json) · [16 validation trials](evaluation/v5/validation.csv)
+[View the dashboard and run V5.1](evaluation/v5.1/README.md) · [32 validation trials](evaluation/v5.1/validation.csv) · [Original V5](evaluation/v5/README.md)
 
-V5 compares XGBoost, LightGBM, CatBoost and an ensemble. The selected CatBoost blend returned **17.14%** after costs against **21.94% for V4** and **21.97% for SPY** on identical dates from January 2, 2025 through December 10, 2026. V4 stays the default. This historical replay uses previously studied dates.
+V5.1 combines XGBoost rankings with a daily profitability check. It records new paper picks and compares them with SPY over the same 40 trading sessions.
+
+| Historical replay | V5 | V5.1 | V4 | SPY |
+|---|---:|---:|---:|---:|
+| Net return | 17.14% | **18.59%** | 21.94% | 21.97% |
+| Profitable trades | 52.87% | **53.62%** | 53.62% | — |
+| Maximum drawdown | −17.71% | **−16.48%** | −15.72% | −18.76% |
+
+January 2, 2025 through December 10, 2026 · five basis points per side. V5.1 won 10 more trades than V5 across 1,341 trades. The improvement is uncertain, and V4 remains the default. These dates were previously studied.
+
+<details>
+<summary>Preview the V5.1 dashboard</summary>
+
+![V5.1 performance comparison and forecast diagnostics](evaluation/v5.1/dashboard.png)
+
+</details>
 
 ## V4 results
 
@@ -95,6 +110,7 @@ review individual positions.
 | Component | Technology |
 | :--- | :--- |
 | Market and financial data | Yahoo Finance daily prices and SEC EDGAR Company Facts |
+| V5.1 research | XGBoost, LightGBM, CatBoost, daily ridge regression and an offline HTML dashboard |
 | V4 research | Python, pandas, NumPy and daily ridge regression |
 | Dashboard | HTML, CSS and JavaScript, with an offline HTML export |
 | Optional cloud tools | BigQuery ML, Gemini and Google ADK |

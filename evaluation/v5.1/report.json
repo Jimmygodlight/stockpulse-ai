@@ -1,0 +1,181 @@
+{
+  "test": {
+    "total_return": 0.1858799932011499,
+    "sharpe": 0.642857620278634,
+    "drawdown": -0.16475663400641138,
+    "win_rate": 0.5361670395227442,
+    "trades": 1341,
+    "profit_factor": 1.4251235489726963,
+    "spy_return": 0.21968866399907028,
+    "halted": false,
+    "halt_date": null,
+    "unfilled": 0,
+    "skipped": 120,
+    "cutoff": 0.6958845538016809,
+    "exceptional_count": 348,
+    "exceptional_dates": 272,
+    "exceptional_rate": 0.5603448275862069
+  },
+  "v5": {
+    "total_return": 0.17136267353570656,
+    "sharpe": 0.6334530448849005,
+    "drawdown": -0.17708873194252261,
+    "win_rate": 0.5287099179716629,
+    "trades": 1341,
+    "profit_factor": 1.3817906849818062,
+    "spy_return": 0.21968866399907028,
+    "halted": false,
+    "halt_date": null,
+    "unfilled": 0,
+    "skipped": 120
+  },
+  "paired_vs_v5": {
+    "return_gap": [
+      -0.10967461374849925,
+      0.11302422810858716
+    ],
+    "win_gap": [
+      -0.02126200274348422,
+      0.035354130931961124
+    ]
+  },
+  "v4_return": 0.21941973189858532,
+  "v4_win": 0.5361670395227442,
+  "v4_drawdown": -0.157197416173262,
+  "start": "2025-01-02",
+  "end": "2026-12-10",
+  "intervals": {
+    "win_rate": [
+      0.43955616042150253,
+      0.6235420769960243
+    ],
+    "exceptional_rate": [
+      0.41761097546331505,
+      0.6788861412751316
+    ],
+    "excess_return": [
+      -0.36103606405834177,
+      0.22181579529385306
+    ]
+  },
+  "diagnostics": {
+    "rank_ic": -0.016779819377009633,
+    "spread": 0.0022377296252350026,
+    "rank_days": 447,
+    "spread_days": 447,
+    "scored_trades": 1341,
+    "brier": 0.24784629700062463,
+    "base_brier": 0.24964801543023182,
+    "base_rate": 0.5670874240299205,
+    "liquidation_return": 0.1516753047182342
+  },
+  "costs": [
+    {
+      "bps": 0,
+      "total_return": 0.19564713073157192,
+      "sharpe": 0.6699708224222096,
+      "drawdown": -0.1643180623904439,
+      "win_rate": 0.5369127516778524,
+      "trades": 1341,
+      "profit_factor": 1.4496281785721146,
+      "spy_return": 0.22090896281247607,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 120,
+      "same_weights_spy": 0.13193797060793266
+    },
+    {
+      "bps": 5,
+      "total_return": 0.1858799932011499,
+      "sharpe": 0.642857620278634,
+      "drawdown": -0.16475663400641138,
+      "win_rate": 0.5361670395227442,
+      "trades": 1341,
+      "profit_factor": 1.4251235489726963,
+      "spy_return": 0.21968866399907028,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 120,
+      "same_weights_spy": 0.12268960418631059
+    },
+    {
+      "bps": 10,
+      "total_return": 0.17619515672582486,
+      "sharpe": 0.6157459367465934,
+      "drawdown": -0.16519482802645535,
+      "win_rate": 0.5324384787472036,
+      "trades": 1341,
+      "profit_factor": 1.4010430147088244,
+      "spy_return": 0.2184695842653983,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 120,
+      "same_weights_spy": 0.11351917649674426
+    },
+    {
+      "bps": 20,
+      "total_return": 0.15706952454716117,
+      "sharpe": 0.5615271523731065,
+      "drawdown": -0.1660700854159881,
+      "win_rate": 0.5287099179716629,
+      "trades": 1341,
+      "profit_factor": 1.354118479551244,
+      "spy_return": 0.2160350747373765,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 120,
+      "same_weights_spy": 0.09540942655509865
+    },
+    {
+      "bps": 50,
+      "total_return": 0.10159458172487135,
+      "sharpe": 0.3989079385184454,
+      "drawdown": -0.1686868506623671,
+      "win_rate": 0.5152870991797166,
+      "trades": 1341,
+      "profit_factor": 1.2227678102704571,
+      "spy_return": 0.20876061492379483,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 120,
+      "same_weights_spy": 0.04288131617365787
+    }
+  ],
+  "folds": [
+    {
+      "first_signal": "2022-01-03",
+      "training_through": "2021-12-31",
+      "last_exit": "2021-12-17",
+      "examples": 42471
+    },
+    {
+      "first_signal": "2023-01-03",
+      "training_through": "2022-12-30",
+      "last_exit": "2022-12-16",
+      "examples": 45542
+    },
+    {
+      "first_signal": "2024-01-02",
+      "training_through": "2023-12-29",
+      "last_exit": "2023-12-15",
+      "examples": 48135
+    },
+    {
+      "first_signal": "2025-01-02",
+      "training_through": "2024-12-31",
+      "last_exit": "2024-12-17",
+      "examples": 49923
+    },
+    {
+      "first_signal": "2026-01-02",
+      "training_through": "2025-12-31",
+      "last_exit": "2025-12-17",
+      "examples": 51581
+    }
+  ]
+}

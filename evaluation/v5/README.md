@@ -19,7 +19,9 @@ Keep V4 as the reference. V5 beat SPY in validation (29.64% vs 27.66%) but lagge
 
 The high-score threshold is the 90th percentile of closed validation trades. The share above it rose to 41% in the replay. This shift makes the label less selective. Scores are relative ranks and convey no calibrated probability. Many positions overlap. Current index members and sectors introduce survivorship bias. This snapshot ends a session earlier than the V4 VM report, so the dashboard reruns both strategies on the same dates.
 
-## Run on the existing VM
+## Load the original model or run V5.1
+
+The current CLI trains [V5.1](../v5.1/README.md). For the original 16-trial training code, see [the V5 release](https://github.com/Jimmygodlight/stockpulse-ai/tree/2f770830750368af5ce1f58a909bfb8bea4235c0).
 
 From the repository with V4's us.csv and filings.csv and the activated Python environment, run
 
