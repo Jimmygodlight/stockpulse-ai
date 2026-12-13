@@ -112,30 +112,57 @@ def direction(panel, x):
     return est[:, :, 0], est[:, :, 1].clip(0, 1)
 
 
-def samples(panel, x, cutoff, *, universe=None, audit=None):
+def samples(
+    panel,
+    x,
+    cutoff,
+    *,
+    universe=None,
+    audit=None,
+    stride=10,
+    window=1260,
+    weighted=False,
+    wins=False,
+):
     # cutoff is the first prediction index. Even the latest exit must precede it.
-    lo, hi = max(0, cutoff - 1260), cutoff - H
+    if stride < 1 or not 0 < cutoff <= len(panel.close):
+        raise ValueError("Invalid training stride or cutoff")
+    lo, hi = 0 if window is None else max(0, cutoff - window), cutoff - H
     if hi <= lo:
         raise ValueError("Insufficient price history")
-    rows = slice(lo, hi, 10)
-    y = net_label(panel.close[lo:cutoff], panel.opening[lo:cutoff], H, BPS)[:-H:10]
+    rows = slice(lo, hi, stride)
+    y = net_label(panel.close[lo:cutoff], panel.opening[lo:cutoff], H, BPS)[:-H:stride]
     mask = panel.eligible if universe is None else universe
     valid = mask[rows] & np.isfinite(y) & np.isfinite(x[rows]).all(2)
-    clipped = np.where(valid, y.clip(-0.4, 0.4), 0)
-    target = clipped - (clipped.sum(1) / valid.sum(1).clip(1))[:, None]
+    # Compare with the same day's peers. A win target bounds the influence of
+    # a handful of unusually large moves. Neither target is a probability.
+    outcome = (y > 0).astype(float) if wins else y.clip(-0.4, 0.4)
+    outcome = np.where(valid, outcome, 0)
+    target = outcome - (outcome.sum(1) / valid.sum(1).clip(1))[:, None]
     if valid.sum() < 1000:
         raise ValueError("Too few matured training examples")
     if audit is not None:
-        last_signal = np.arange(lo, hi, 10)[valid.any(axis=1)][-1]
+        signals = np.arange(lo, hi, stride)[valid.any(axis=1)]
         audit.append(
             {
-                "first_signal": str(panel.dates[cutoff].date()),
+                "first_signal": str(panel.dates[cutoff].date())
+                if cutoff < len(panel.dates)
+                else None,
+                "training_start": str(panel.dates[signals[0]].date()),
+                "sessions": len(signals),
                 "training_through": str(panel.dates[cutoff - 1].date()),
-                "last_exit": str(panel.dates[last_signal + H].date()),
+                "last_exit": str(panel.dates[signals[-1] + H].date()),
                 "examples": int(valid.sum()),
             }
         )
-    return x[rows][valid], target[valid]
+    data = x[rows][valid], target[valid]
+    if weighted:
+        # The daily labels overlap. Keep roughly the original total influence per
+        # ten sessions. Only history beyond the original window decays.
+        age = np.maximum(cutoff - 1260 - np.arange(lo, hi, stride), 0)
+        weight = (stride / 10.0) * np.exp2(-age / 1260.0)
+        return (*data, np.repeat(weight, valid.sum(axis=1)).astype("float32"))
+    return data
 
 
 def estimator(engine, depth):

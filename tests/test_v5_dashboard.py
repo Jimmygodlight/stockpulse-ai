@@ -92,3 +92,48 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("<td>NA</td>", page)
         self.assertIn("28.00%", page)
         self.assertIn("−2.00 pp", page)
+
+    def test_expansion_labels_data_and_validation_candidates(self):
+        original = self.render()
+        self.report["expansion"] = {
+            "first_date": "2010-01-04",
+            "bars": 1_345_678,
+            "equities": 502,
+            "final_examples": 500_000,
+            "baseline_examples": 50_000,
+            "features": 33,
+            "first_signal": "2011-01-04",
+            "last_exit": "2026-12-09",
+            "recipe": "<b>daily</b>",
+            "sessions": 3_234,
+            "context_bars": 16_123,
+        }
+        self.report["costs"] = [
+            {**self.report["test"], "bps": 5, "same_weights_spy": 0.0}
+        ]
+        self.report["paired_vs_v5"] = {"return_gap": [-0.1, 0.2]}
+        with (self.folder / "validation.csv").open("a") as stream:
+            stream.write("control,0.1,0.09,-0.1,0.48,20\n")
+        page = self.render()
+        for text in (
+            "StockPulse V5.1+",
+            '<span class="v5">V5.1</span>',
+            "V5.1+ minus V5.1",
+            "V5.1+ drawdown",
+            "500,000",
+            "10.0× V5.1 (50,000)",
+            "16,123 ETF bars",
+            "3,234",
+            "2011-01-04 to 2026-12-09",
+            "&lt;b&gt;daily&lt;/b&gt;",
+            "<td>control</td>",
+            "<td>test</td>",
+            "<details open><summary>Validation candidates",
+        ):
+            self.assertIn(text, page)
+        self.assertNotIn("<b>daily</b>", page)
+        self.assertNotIn(">V5<", page)
+        self.assertNotIn("V5.1+", original)
+        self.assertNotIn("Training data", original)
+        del self.report["expansion"]
+        self.assertIn('<span class="v5">V5</span>', self.render())

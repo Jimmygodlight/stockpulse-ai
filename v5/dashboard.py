@@ -82,30 +82,30 @@ def _plot(frame, mode):
     <div class="axis">{ticks}</div></div>"""
 
 
-def _chart(frame):
+def _chart(frame, series):
     if len(frame) < 2:
         return "<p>At least two sessions are needed to plot performance.</p>"
-    legend = "".join(f'<span class="{k}">{v}</span>' for k, v in _SERIES.items())
+    legend = "".join(f'<span class="{k}">{v}</span>' for k, v in series.items())
     return f"""<fieldset><legend>Portfolio history</legend>
     <input type="radio" id="ret" name="chart" checked><label for="ret">Return</label>
     <input type="radio" id="dd" name="chart"><label for="dd">Drawdown</label>
     <div class="key">{legend}</div>{_plot(frame, "return")}{_plot(frame, "drawdown")}</fieldset>"""
 
 
-def _comparison(report, frame):
+def _comparison(report, frame, series):
     test, prior, d = report["test"], report["v5"], report["diagnostics"]
     spy_dd = None if frame.empty else (frame.spy / frame.spy.cummax() - 1).min()
     body = _table(
         ["Strategy", "Net", "Drawdown", "Wins"],
         [
             [
-                "V5.1",
+                series["value"],
                 _pct(test["total_return"]),
                 _pct(test["drawdown"]),
                 _pct(test["win_rate"]),
             ],
             [
-                "V5",
+                series["v5"],
                 _pct(prior["total_return"]),
                 _pct(prior["drawdown"]),
                 _pct(prior["win_rate"]),
@@ -124,11 +124,11 @@ def _comparison(report, frame):
     )
     return f"""<h2>Benchmark results</h2>{body}
     <dl><dt>SPY at strategy weights</dt><dd>{_pct(matched)}</dd>
-    <dt>V5.1 with final liquidation</dt><dd>{_pct(d["liquidation_return"])}</dd></dl>
+    <dt>{series["value"]} with final liquidation</dt><dd>{_pct(d["liquidation_return"])}</dd></dl>
     <p class="sub">The main replay skips trades that cannot finish. Final liquidation includes late entries and closes them on the last day.</p>"""
 
 
-def _diagnostics(report, choice):
+def _diagnostics(report, choice, series):
     m, d = report["test"], report["diagnostics"]
 
     def coverage(row):
@@ -169,7 +169,7 @@ def _diagnostics(report, choice):
     gaps = report.get("paired_vs_v5", {})
     extra = (
         _table(
-            ["V5.1 minus V5 · 95%", "Low", "High"],
+            [f"{series['value']} minus {series['v5']} · 95%", "Low", "High"],
             [
                 [
                     label,
@@ -200,9 +200,17 @@ def _diagnostics(report, choice):
     <p class="sub">The bootstrap resamples blocks of 80 sessions because positions overlap. Sparse intervals are omitted.</p></section>"""
 
 
-def _details(report, trials, ranks):
+def _details(report, trials, ranks, series):
+    expanded = " open" if "expansion" in report else ""
     costs = _table(
-        ["Per side", "V5.1", "SPY", "SPY at same weights", "V5.1 drawdown", "Win rate"],
+        [
+            "Per side",
+            series["value"],
+            "SPY",
+            "SPY at same weights",
+            f"{series['value']} drawdown",
+            "Win rate",
+        ],
         [
             [
                 f"{r['bps']} bp",
@@ -274,11 +282,29 @@ def _details(report, trials, ranks):
     return f"""<details><summary>Latest research watchlist</summary>
     <p>Up to ten ranked stocks before portfolio constraints. The linear model's win estimates are uncalibrated. Weights are fractions of a daily allocation.</p>{watch}</details>
     <details><summary>Trading cost sensitivity</summary>{costs}</details>
-    <details><summary>Validation candidates · 2022–24</summary>{board}</details>
+    <details{expanded}><summary>Validation candidates · 2022–24</summary>{board}</details>
     <details><summary>Training windows</summary>{dates}</details>"""
 
 
+def _training(data):
+    examples, prior = data["final_examples"], data["baseline_examples"]
+    comparison = (
+        f"{examples / prior:.1f}× V5.1 ({prior:,})" if prior else "No baseline sample"
+    )
+    return f"""<section class="training"><h2>Training data · {_text(data["recipe"])}</h2>
+    <div class="sample">
+    <div>Final training examples<strong>{examples:,}</strong>{comparison}</div>
+    <div>Distinct training sessions<strong>{data["sessions"]:,}</strong>{_text(data["first_signal"])} to {_text(data["last_exit"])} · first signal to last exit</div>
+    <div>Model features<strong>{data["features"]:,}</strong>{data["equities"]:,} equities + SPY</div>
+    <div>Stock and SPY bars<strong>{data["bars"]:,}</strong>From {_text(data["first_date"])} · {data["context_bars"]:,} ETF bars evaluated</div>
+    </div><p class="sub">Training examples share market dates and overlapping 40-session returns. The sample size overstates the number of independent observations.</p></section>
+    """
+
+
 def dashboard(folder, report, choice):
+    expanded = "expansion" in report
+    series = _SERIES | {"value": "V5.1+", "v5": "V5.1"} if expanded else _SERIES
+    training = _training(report["expansion"]) if expanded else ""
     frame = pd.read_csv(folder / "curve.csv")
     trials = pd.read_csv(folder / "validation.csv")
     ranks = pd.read_csv(folder / "watchlist.csv", keep_default_na=False)
@@ -305,18 +331,22 @@ def dashboard(folder, report, choice):
         if m.get("halted")
         else ""
     )
+    if expanded:
+        gap = _delta(m["total_return"], report["v5"]["total_return"])
+        win_gap = _delta(m["win_rate"], report["v5"]["win_rate"])
+        alert += f'<p class="review"><b>Research comparison only.</b> V5.1+ vs V5.1 · net return {gap} · profitable trades {win_gap}. The saved V5.1 remains available.</p>'
     page = f"""<!doctype html><html lang="en"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>StockPulse V5.1 · Historical replay</title>
-    <style>{_STYLE}</style>
+    <title>StockPulse {series["value"]} · Historical replay</title>
+    <style>{_STYLE}{_TRAINING_STYLE if expanded else ""}</style>
     <header><div><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 17H9L14 5L19 27L23 14H30" fill="none" stroke="#76e2b3" stroke-width="3" stroke-linejoin="round"/></svg>
     <b>StockPulse</b><span>Research</span><small>Historical replay</small></div></header>
-    <main><div class="title"><h1>Strategy comparison</h1><b>V5.1</b></div>
+    <main><div class="title"><h1>Strategy comparison</h1><b>{series["value"]}</b></div>
     <p class="meta">{_text(report["start"])} — {_text(report["end"])} &nbsp; · &nbsp; 5 bp per side &nbsp; · &nbsp; {_text(choice["id"])}</p>
     {alert}<div class="cards">{cards}</div>
-    <div class="row"><section>{_chart(frame)}</section><section class="compare">{_comparison(report, frame)}</section></div>
-    <div class="analysis">{_diagnostics(report, choice)}</div>
-    {_details(report, trials, ranks)}
+    <div class="row"><section>{_chart(frame, series)}</section><section class="compare">{_comparison(report, frame, series)}</section></div>
+    {training}<div class="analysis">{_diagnostics(report, choice, series)}</div>
+    {_details(report, trials, ranks, series)}
     <footer>Research only. Current index members introduce survivorship bias. Earlier experiments used these dates. Past returns do not establish future performance.</footer>
     </main></html>"""
     (folder / "dashboard.html").write_text(page, encoding="utf-8")
@@ -393,4 +423,13 @@ fieldset{text-align:left;padding-top:36px}.key{justify-content:space-between;gap
 .graph{height:180px}.axis span:nth-child(even){display:none}
 th,td{padding:9px 4px;font-size:12px}h2,legend{font-size:16px}
 }
+"""
+
+_TRAINING_STYLE = """
+.review{background:#fff4da;color:#72400e;padding:12px 16px;border-radius:10px}
+.training{margin-bottom:16px;overflow-wrap:anywhere}
+.sample{margin:12px 0;display:grid;grid-template-columns:1fr 1.5fr 1fr 1.5fr;gap:12px;font-size:13px;color:#526779}
+.sample strong{display:block;color:#12344a;font-size:22px}
+@media(max-width:1000px){.sample{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:500px){.sample{grid-template-columns:1fr}}
 """

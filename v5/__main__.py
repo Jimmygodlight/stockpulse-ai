@@ -24,6 +24,7 @@ from v3.__main__ import stress_test
 from v3.portfolio import simulate
 from v4.signals import orders, train
 from v4.uncertainty import intervals
+from v5 import expansion
 from v5.artifacts import archive, digest, validate_manifest
 from v5.dashboard import dashboard
 from v5.data import read_panel
@@ -63,13 +64,25 @@ def save(path, data):
     path.write_text(json.dumps(data, allow_nan=False, indent=2), encoding="utf-8")
 
 
+def expanded_recipe(manifest):
+    choice = manifest.get("choice")
+    if not isinstance(choice, dict) or choice.get("id") not in expansion.RECIPES:
+        raise ValueError("Unknown V5.1+ model inputs")
+    return choice["id"]
+
+
 def score(panel, x, folder, manifest, screen=None):
-    new = manifest.get("version") == "5.1"
+    expanded = manifest.get("version") == "5.1+"
+    new = expanded or manifest.get("version") == "5.1"
     if "version" in manifest and not new:
         raise ValueError("Unsupported saved model version")
-    engines = validate_manifest(
-        manifest, folder, panel.dates[-1], EXTENDED if new else FEATURES
-    )
+    expected = EXTENDED if new else FEATURES
+    if expanded:
+        recipe = expanded_recipe(manifest)
+        if any(manifest["choice"].get(k) != v for k, v in expansion.POLICY.items()):
+            raise ValueError("Unsupported V5.1+ policy")
+        expected = expansion.names(recipe)
+    engines = validate_manifest(manifest, folder, panel.dates[-1], expected)
     choice = manifest["choice"]
     if new and (
         type(choice.get("defensive")) is not bool
@@ -81,7 +94,7 @@ def score(panel, x, folder, manifest, screen=None):
     if not new and (choice["mix"] == 0.85 or "defensive" in choice):
         raise ValueError("Incompatible legacy policy")
     if new and screen is None:
-        screen = direction(panel, x)
+        screen = direction(panel, x[:, :, : len(EXTENDED)])
     preds = []
     for e in engines:
         path = folder / f"{e}.{SUFFIX[e]}"
@@ -89,10 +102,21 @@ def score(panel, x, folder, manifest, screen=None):
     return watchlist(panel, np.mean(preds, axis=0), choice, screen)
 
 
-def references(panel, base, start, test):
+def references(panel, base, start, test, control=None):
     """Reproduce each published baseline including its original cooldown start."""
     ref = orders(panel, H, "growth", train(panel, H, BPS, True), START)
     v4 = simulate(ref[ref.date >= TEST], test, H, bps=BPS)
+    if control is not None:
+        raw, row, screen = control
+        signals = basket(
+            panel,
+            raw,
+            row["mix"],
+            panel.dates.searchsorted(START),
+            len(panel.dates),
+            screen,
+        )
+        return v4, evaluate(signals[signals.date >= TEST], test, row["cutoff"])
     # Refit the original locked CatBoost policy annually. Never use final weights on older dates.
     pred = walk(panel, base, start, len(panel.dates), [("cat", 5)], 1, [])
     v5 = simulate(
@@ -101,7 +125,7 @@ def references(panel, base, start, test):
     return v4, v5
 
 
-def replay(panel, prices, base, x, screen, folder, jobs):
+def original_search(panel, prices, x, screen, folder, jobs):
     print("Validating 32 policies on 2022–24", flush=True)
     audit = []
     rows, b, outputs = search(panel, x, prices, jobs, audit, screen)
@@ -116,6 +140,24 @@ def replay(panel, prices, base, x, screen, folder, jobs):
     stop = len(panel.dates)
     pred = walk(panel, x, b, stop, specs, jobs, audit, universe=eligible(panel))
     raw[b:] = forecast(pred, engine, d)[b:]
+    return choice, b, raw, audit, specs
+
+
+def replay(panel, prices, base, x, screen, folder, jobs, expanded=False):
+    if expanded:
+        choice, b, raw, audit, prior, row = expansion.experiment(
+            panel, prices, x, screen, folder, jobs
+        )
+        control = prior, row, screen
+        specs = [("xgb", 5)]
+        current_label, prior_label = "V5.1+", "V5.1"
+    else:
+        choice, b, raw, audit, specs = original_search(
+            panel, prices, x, screen, folder, jobs
+        )
+        control = None
+        current_label, prior_label = "V5.1", "V5"
+    stop = len(panel.dates)
     # Carry cooldown across the split, but start the test portfolio with cash.
     all_picks = basket(
         panel,
@@ -129,8 +171,8 @@ def replay(panel, prices, base, x, screen, folder, jobs):
     picks = all_picks[all_picks.date >= TEST]
     test = prices[prices.date >= TEST]
     run = evaluate(picks, test, choice["cutoff"])
-    print("Replaying published V4 and V5 policies", flush=True)
-    v4, v5 = references(panel, base, b, test)
+    print(f"Replaying V4 and {prior_label} on the same inputs", flush=True)
+    v4, v5 = references(panel, base, b, test, control)
     scores, _ = ranking(
         panel, raw[b:], choice["mix"], slice(b, None), screen, choice["defensive"]
     )
@@ -150,6 +192,12 @@ def replay(panel, prices, base, x, screen, folder, jobs):
         "costs": stress_test(picks, test, H, BPS),
         "folds": audit,
     }
+    if expanded:
+        report["comparison"] = {
+            "value": current_label,
+            "v5": prior_label,
+            "validation_control": row,
+        }
     save(folder / "report.json", report)
     pd.DataFrame(run["trades"]).to_csv(folder / "trades.csv", index=False)
     curve = pd.DataFrame(run["curve"])
@@ -160,19 +208,34 @@ def replay(panel, prices, base, x, screen, folder, jobs):
     wins = f"{m['win_rate']:.2%}" if m["win_rate"] is not None else "n/a"
     print(
         f"{report['start']} to {report['end']} | {m['trades']} trades | wins {wins}\n"
-        f"Net V5.1 {m['total_return']:.2%} | V5 {v5['metrics']['total_return']:.2%} | "
+        f"Net {current_label} {m['total_return']:.2%} | {prior_label} {v5['metrics']['total_return']:.2%} | "
         f"V4 {report['v4_return']:.2%} | SPY {m['spy_return']:.2%} | drawdown {m['drawdown']:.2%}",
         flush=True,
     )
     return report, choice, specs
 
 
-def export(panel, x, screen, folder, report, choice, specs, inputs):
-    data = samples(panel, x, len(panel.dates), universe=eligible(panel))
+def export(panel, x, screen, folder, report, choice, specs, inputs, prices, jobs):
+    expanded = "comparison" in report
+    if expanded:
+        columns = expansion.names(choice["id"])
+        x = x[:, :, : len(columns)]
+        model, summary = expansion.refit(
+            panel, x, choice["id"], jobs, prices, "context" in inputs
+        )
+        report["expansion"] = summary
+        save(folder / "report.json", report)
+    else:
+        columns = EXTENDED
+        data = samples(panel, x, len(panel.dates), universe=eligible(panel))
     hashes = {}
     for e, d in specs:
         path = folder / f"{e}.{SUFFIX[e]}"
-        before = fit(e, d, data, x[-1], path)
+        if expanded:
+            before = model.predict(x[-1])
+            model.save_model(str(path))
+        else:
+            before = fit(e, d, data, x[-1], path)
         np.testing.assert_allclose(
             before, predict(e, reload_model(e, d, path), x[-1]), atol=1e-7
         )
@@ -184,13 +247,13 @@ def export(panel, x, screen, folder, report, choice, specs, inputs):
         for dist in packages.get(name, [])
     }
     manifest = dict(
-        version="5.1",
+        version="5.1+" if expanded else "5.1",
         horizon=H,
         bps=BPS,
         asof=report["end"],
         choice=choice,
         hashes=hashes,
-        features=EXTENDED,
+        features=columns,
         versions=versions,
         **inputs,
     )
@@ -206,7 +269,8 @@ def load(args, prices, panel, base, inputs):
     manifest = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(manifest, dict):
         raise TypeError("Invalid model manifest")
-    new = manifest.get("version") == "5.1"
+    expanded = manifest.get("version") == "5.1+"
+    new = expanded or manifest.get("version") == "5.1"
     if args.journal and not new:
         raise ValueError("Use a V5.1 model for paper logging")
     today = str(panel.dates[-1].date())
@@ -217,6 +281,8 @@ def load(args, prices, panel, base, inputs):
             "Warning: same date but input hashes differ from training. Rankings may change."
         )
     x = extended_features(panel, base) if new else base
+    if expanded:
+        x = expansion.augment(panel, prices, x, expanded_recipe(manifest), args.context)
     ranks = score(panel, x, args.load, manifest)
     print(
         f"Close {today} | model {manifest['asof']} | research candidates before portfolio rules"
@@ -241,6 +307,16 @@ def main():
         action="store_true",
         help="Download current bars and SEC facts into the local caches and use a separate input snapshot",
     )
+    p.add_argument(
+        "--expand",
+        action="store_true",
+        help="Compare denser sampling, longer history and new features against the fixed V5.1 reference",
+    )
+    p.add_argument(
+        "--context",
+        type=Path,
+        help="ETF closes for expanded experiments or an ETF model (QQQ, IWM, TLT, GLD)",
+    )
     p.add_argument("--filings", type=Path)
     p.add_argument("--jobs", type=int, choices=range(1, 7), default=2)
     p.add_argument(
@@ -259,6 +335,10 @@ def main():
         help="New run directory, or a new watchlist CSV with --load",
     )
     args = p.parse_args()
+    if args.expand and args.load:
+        p.error("Use --expand to train or --load to reuse existing models")
+    if args.context and not (args.expand or args.load):
+        p.error("--context requires --expand or --load")
     if args.journal and not args.load:
         p.error("--journal requires --load")
     folder = args.output or Path("results/v5") / datetime.now(UTC).strftime(
@@ -271,7 +351,7 @@ def main():
     if args.load and args.output and args.output.exists():
         p.error("Choose a new watchlist file")
     if args.refresh:
-        if args.prices or args.filings:
+        if args.prices or args.filings or args.context:
             p.error("--refresh cannot be combined with input files")
         from v4.run import collect
 
@@ -280,7 +360,31 @@ def main():
         )
         snapshot.mkdir(parents=True, exist_ok=False)
         print("Saving refreshed inputs in", snapshot, flush=True)
-        args.prices, args.filings = collect(True, snapshot)
+        use_etfs = args.expand
+        if args.load:
+            manifest = json.loads(
+                (args.load / "model.json").read_text(encoding="utf-8")
+            )
+            if not isinstance(manifest, dict):
+                raise TypeError("Invalid model manifest")
+            use_etfs = (
+                manifest.get("version") == "5.1+"
+                and expanded_recipe(manifest) == expansion.CONTEXT
+            )
+        args.prices, args.filings = collect(
+            True, snapshot, start="2010-01-01" if args.expand else "2015-01-01"
+        )
+        if use_etfs:
+            from datetime import date, timedelta
+
+            from v5.context import collect_context
+
+            dates = pd.read_csv(args.prices, usecols=["date"]).date
+            args.context = collect_context(
+                snapshot / "etfs.csv",
+                date.fromisoformat(dates.min()),
+                date.fromisoformat(dates.max()) + timedelta(days=1),
+            )
     else:
         args.prices = args.prices or Path("us.csv")
         args.filings = args.filings or Path("filings.csv")
@@ -289,6 +393,8 @@ def main():
         flush=True,
     )
     inputs = {"prices": digest(args.prices), "filings": digest(args.filings)}
+    if args.context:
+        inputs["context"] = digest(args.context)
     prices, panel = read_panel(args.prices, args.filings)
     base = features(panel)
     if args.load:
@@ -296,8 +402,13 @@ def main():
     folder.mkdir(parents=True, exist_ok=False)
     x = extended_features(panel, base)
     screen = direction(panel, x)
-    report, choice, specs = replay(panel, prices, base, x, screen, folder, args.jobs)
-    export(panel, x, screen, folder, report, choice, specs, inputs)
+    if args.expand:
+        richest = expansion.CONTEXT if args.context else expansion.FACTORS
+        x = expansion.augment(panel, prices, x, richest, args.context)
+    report, choice, specs = replay(
+        panel, prices, base, x, screen, folder, args.jobs, args.expand
+    )
+    export(panel, x, screen, folder, report, choice, specs, inputs, prices, args.jobs)
 
 
 if __name__ == "__main__":

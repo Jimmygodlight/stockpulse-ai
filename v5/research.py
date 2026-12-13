@@ -143,6 +143,25 @@ def forecast(outputs, engine, depth):
     return outputs[engine, depth]
 
 
+def validation_metrics(picks, val):
+    r = evaluate(picks, val)
+    m = r["metrics"]
+    nav = pd.Series(
+        [v["value"] for v in r["curve"]],
+        index=pd.to_datetime([v["date"] for v in r["curve"]]),
+    )
+    levels = nav.groupby(nav.index.year).last()
+    yearly = levels / levels.shift(fill_value=nav.iloc[0]) - 1
+    # Keep the V5 return-first objective and add a modest win-rate term.
+    objective = (
+        m["total_return"]
+        + 0.25 * m["sharpe"]
+        + 0.5 * yearly.min()
+        + 0.5 * ((m["win_rate"] or 0) - 0.5)
+    )
+    return {"objective": float(objective), "worst_year": float(yearly.min()), **m}
+
+
 def search(panel, x, prices, jobs, audit, screen):
     a, b = (panel.dates.searchsorted(day) for day in (START, TEST))
     if (
@@ -171,21 +190,6 @@ def search(panel, x, prices, jobs, audit, screen):
             for mix in (0.5, 0.85):
                 for defensive in (False, True):
                     picks = basket(panel, pred, mix, a, b, screen, defensive)
-                    r = evaluate(picks, val)
-                    m = r["metrics"]
-                    nav = pd.Series(
-                        [v["value"] for v in r["curve"]],
-                        index=pd.to_datetime([v["date"] for v in r["curve"]]),
-                    )
-                    levels = nav.groupby(nav.index.year).last()
-                    yearly = levels / levels.shift(fill_value=nav.iloc[0]) - 1
-                    # Keep the V5 return-first objective and add a modest win-rate term.
-                    objective = (
-                        m["total_return"]
-                        + 0.25 * m["sharpe"]
-                        + 0.5 * yearly.min()
-                        + 0.5 * ((m["win_rate"] or 0) - 0.5)
-                    )
                     rows.append(
                         dict(
                             id=f"{e}-{d}-{mix:g}" + ("-def" if defensive else ""),
@@ -193,9 +197,7 @@ def search(panel, x, prices, jobs, audit, screen):
                             engine=e,
                             depth=d,
                             mix=mix,
-                            objective=float(objective),
-                            worst_year=float(yearly.min()),
-                            **m,
+                            **validation_metrics(picks, val),
                         )
                     )
     return rows, b, outputs
