@@ -2,9 +2,10 @@
 
 <p align="center">
   <a href="#quick-start"><strong>Run&nbsp;V4</strong></a>&nbsp;·
-  <a href="#v4-results">Results</a>&nbsp;·
-  <a href="evaluation/v4/README.md">Report</a>&nbsp;·
-  <a href="evaluation/v4/metrics.csv">Data</a>
+  <a href="#latest-vm-results"><strong>Latest VM results</strong></a>&nbsp;·
+  <a href="#v4-results">V4 results</a>&nbsp;·
+  <a href="evaluation/v4/README.md">V4 report</a>&nbsp;·
+  <a href="evaluation/v4/metrics.csv">Chart data</a>
 </p>
 
 ## 🧠 What it does
@@ -20,13 +21,45 @@ A strategy can win more trades and still earn less than an index fund.
 StockPulse shows how much money each strategy made after costs, how far the
 portfolio fell from its peak and what buying and holding SPY would have earned.
 
-## Does more training data help?
+## Latest VM results
 
-[View the V5.1+ experiment](evaluation/v5.1-plus/README.md) · [Seven validation results](evaluation/v5.1-plus/validation.csv) · [Dashboard](evaluation/v5.1-plus/dashboard.png)
+**Google Cloud · December 13, 2026** · [StockPulse 3eb2271](https://github.com/Jimmygodlight/stockpulse-ai/commit/3eb22712a1b406ed4034764c4fc8ebfdba20a582)
 
-We tested daily training, longer histories from 2010, trading volume, changes in SEC filings and signals from four ETFs. The selected model used **533,260 examples** in its final fit, about ten times as many as V5.1. On the refreshed historical data it earned 14.75% after costs, behind V5.1 at 20.21%. The same comparison on the original snapshot also favored V5.1.
+V5.1+ won **53.42% of 1,344 closed trades** and had a **−16.41% maximum drawdown**.
+Its cumulative return was 5.69 percentage points below V5.1. V4 earned the most
+among the StockPulse models, and buying and holding SPY earned slightly more.
 
-The expanded experiment is optional. Use `python -m v5 --expand` to compare models on your own V4 exports. The original V5.1 results below use the earlier price file.
+| Historical replay | V5.1+ | V5.1 | V4 | SPY |
+| :--- | ---: | ---: | ---: | ---: |
+| Net return | **15.47%** | 21.16% | 21.59% | 22.28% |
+
+The VM compared all four strategies on the same data from **January 2, 2025 through
+December 11, 2026**, with simulated costs of 0.05% per side. These dates were
+previously studied. Using current index members introduces survivorship bias.
+
+<details>
+<summary>How V5.1+ was selected · 2022–24 validation returns</summary>
+
+The experiment compared six changes to V5.1. The **daily win target** ranked
+first on the validation score, which weighs net return, Sharpe ratio, worst
+calendar year and win rate. StockPulse locked that choice before the replay.
+
+| Training variant | Validation net return |
+| :--- | ---: |
+| V5.1 reference | 42.89% |
+| Daily sampling | 43.92% |
+| Long history | 40.35% |
+| Long history with volume and filings | 41.10% |
+| Long history with volume, filings and ETFs | 40.31% |
+| **Daily win target** | **44.66%** |
+| Long history with win target | 44.04% |
+
+</details>
+
+[Run the expanded experiment](evaluation/v5.1-plus/README.md#run-locally-or-on-a-vm) · [Earlier V5.1+ report](evaluation/v5.1-plus/README.md) · [Earlier dashboard](evaluation/v5.1-plus/dashboard.png)
+
+The chart at the top and the linked dashboards use earlier snapshots ending
+December 10. The table above uses the December 13 VM output.
 
 ## V5.1 · Forecasting and paper trading
 
