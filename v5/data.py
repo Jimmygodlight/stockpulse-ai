@@ -36,6 +36,54 @@ def _days(values, field):
     return dates
 
 
+def _outside_range(frame):
+    return (frame.high < np.maximum(frame.open, frame.close)) | (
+        frame.low > np.minimum(frame.open, frame.close)
+    )
+
+
+def _verify_ohlc(frame, path):
+    """Recheck suspect bars from the source decimals before rejecting them.
+
+    The fast CSV converter can reverse adjacent floats. Match the cache's
+    round-trip converter for those bars only. Leave all other model inputs
+    unchanged and never widen a bad range or drop a bar.
+    """
+    suspect = _outside_range(frame)
+    if not suspect.any():
+        return
+    if hasattr(path, "seek"):
+        path.seek(0)
+    fields = ["open", "high", "low", "close"]
+    # Read in chunks to keep peak memory bounded on full-universe exports.
+    with pd.read_csv(
+        path,
+        usecols=fields,
+        keep_default_na=False,
+        float_precision="round_trip",
+        dtype={field: float for field in fields},
+        chunksize=65536,
+    ) as reader:
+        for part in reader:
+            rows = part.index[suspect.iloc[part.index].to_numpy()]
+            if rows.empty:
+                continue
+            exact = part.loc[rows, fields]
+            valid = (np.isfinite(exact) & (exact > 0)).all(axis=1) & ~_outside_range(
+                exact
+            )
+            if not valid.all():
+                i = valid[~valid].index[0]
+                values = ", ".join(f"{key}={exact.at[i, key]!s}" for key in fields)
+                raise ValueError(
+                    f"Invalid OHLC range for {frame.at[i, 'ticker']} on "
+                    f"{frame.at[i, 'date']:%Y-%m-%d} ({values})"
+                )
+            frame.loc[rows, fields] = exact
+    if _outside_range(frame).any():
+        raise ValueError("Price file changed during OHLC validation")
+
+
 def _prices(path):
     frame = _read(
         path, ("ticker", "date", "open", "close", "volume", "sector", "added")
@@ -55,11 +103,8 @@ def _prices(path):
         elif (values <= 0).any():
             raise ValueError(f"Non-positive {field}")
         frame[field] = values
-    if "high" in frame and (
-        (frame.high < np.maximum(frame.open, frame.close)).any()
-        or (frame.low > np.minimum(frame.open, frame.close)).any()
-    ):
-        raise ValueError("Invalid OHLC range")
+    if "high" in frame:
+        _verify_ohlc(frame, path)
 
     # V4 takes metadata from the first row for each ticker. Do not let row
     # order retroactively change a stock's membership or sector.
