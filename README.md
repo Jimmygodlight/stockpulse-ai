@@ -2,6 +2,7 @@
 
 <p align="center">
   <a href="#quick-start"><strong>Run&nbsp;V4</strong></a>&nbsp;·
+  <a href="evaluation/v6/README.md"><strong>V6 research</strong></a>&nbsp;·
   <a href="#latest-vm-results"><strong>Latest VM results</strong></a>&nbsp;·
   <a href="#v4-results">V4 results</a>&nbsp;·
   <a href="evaluation/v4/README.md">V4 report</a>&nbsp;·
@@ -20,6 +21,31 @@ open and holding for 10, 20 or 40 trading sessions.
 A strategy can win more trades and still earn less than an index fund.
 StockPulse shows how much money each strategy made after costs, how far the
 portfolio fell from its peak and what buying and holding SPY would have earned.
+
+## V6 · Sizing V4 trades
+
+V6 changes how much capital goes into each V4 pick as market volatility changes.
+In the January 2025 to December 2026 replay, both strategies won **720 of 1,344 trades (53.57%)**.
+Position sizing added **1.65 percentage points** to V4's cumulative return, with a slightly deeper drawdown.
+
+| Replay after 0.05% costs per side | V6 | V4 | SPY |
+| :--- | ---: | ---: | ---: |
+| Only complete 40-session trades | **23.24%** | 21.59% | 22.28% |
+| Include open trades and sell at the final close | 18.89% | 17.73% | **22.28%** |
+| Maximum drawdown | −16.31% | −15.72% | −18.76% |
+
+**V4 remains the default.** SPY led when open trades were included. These dates
+have been studied before, and the estimated return advantage over V4 is uncertain.
+V6 can now record both strategies side by side on new paper trades.
+
+[Run V6](evaluation/v6/README.md#run-v6) · [Compare new signals](evaluation/v6/README.md#track-new-signals) · [Study and limitations](evaluation/v6/README.md) · [Results](evaluation/v6/report.json)
+
+<details>
+<summary>Preview the V6 dashboard</summary>
+
+![StockPulse V6 returns, drawdowns and position sizing compared with V4 and SPY](evaluation/v6/dashboard.png)
+
+</details>
 
 ## Latest VM results
 
@@ -58,8 +84,7 @@ calendar year and win rate. StockPulse locked that choice before the replay.
 
 [Run the expanded experiment](evaluation/v5.1-plus/README.md#run-locally-or-on-a-vm) · [Earlier V5.1+ report](evaluation/v5.1-plus/README.md) · [Earlier dashboard](evaluation/v5.1-plus/dashboard.png)
 
-The chart at the top and the linked dashboards use earlier snapshots ending
-December 10. The table above uses the December 13 VM output.
+The banner and V5 dashboards use earlier snapshots ending December 10. The table above uses the December 13 VM output.
 
 ## V5.1 · Forecasting and paper trading
 
@@ -151,6 +176,7 @@ review individual positions.
 | Component | Technology |
 | :--- | :--- |
 | Market and financial data | Yahoo Finance daily prices and SEC EDGAR Company Facts |
+| V6 research | Volatility sizing, Treasury yields, filing changes and paired paper tracking |
 | V5.1 research | XGBoost, LightGBM, CatBoost, daily ridge regression and an offline HTML dashboard |
 | V4 research | Python, pandas, NumPy and daily ridge regression |
 | Dashboard | HTML, CSS and JavaScript, with an offline HTML export |

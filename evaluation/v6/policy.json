@@ -1,0 +1,14 @@
+{
+  "version": "6.0",
+  "key": "volatility",
+  "asof": "2026-12-11",
+  "first_session": "2010-01-04",
+  "start": "2022-01-01",
+  "horizon": 40,
+  "bps": 5,
+  "inputs": {
+    "prices": "3bc3413404f09c36bbc5ec3c42e54d2570591c818a47768f78a76cd27d9acf60",
+    "filings": "a88b93b32d9afae2198094dc76c397134de77638e0f1ffbdb726bb85f3d3810c",
+    "rates": "ed34a070e599642f906be17bde619b0b6b48f0ccef0d86c802c8dbae7b8cc716"
+  }
+}

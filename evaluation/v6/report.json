@@ -1,0 +1,289 @@
+{
+  "start": "2025-01-02",
+  "end": "2026-12-11",
+  "policy": "Volatility budget",
+  "candidates": [
+    {
+      "key": "v4",
+      "label": "V4 reference",
+      "qualified": true,
+      "threshold": 0.6439287385871513,
+      "total_return": 0.47029568026474533,
+      "sharpe": 1.0722145417587383,
+      "drawdown": -0.1118252859189196,
+      "win_rate": 0.5652173913043478,
+      "trades": 2139,
+      "profit_factor": 1.9417303794656184,
+      "spy_return": 0.27662475412578114,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 120,
+      "exceptional_dates": 133,
+      "exceptional_start": "2022-01-06",
+      "exceptional_end": "2022-12-02",
+      "exceptional_count": 214,
+      "exceptional_rate": 0.4439252336448598
+    },
+    {
+      "key": "breadth",
+      "label": "Market breadth",
+      "qualified": true,
+      "threshold": 0.6439287385871513,
+      "total_return": 0.46695040062740945,
+      "sharpe": 1.0404202884597027,
+      "drawdown": -0.12491604847364712,
+      "win_rate": 0.5652173913043478,
+      "trades": 2139,
+      "profit_factor": 1.9220094938387011,
+      "spy_return": 0.27662475412578114,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 120,
+      "exceptional_dates": 133,
+      "exceptional_start": "2022-01-06",
+      "exceptional_end": "2022-12-02",
+      "exceptional_count": 214,
+      "exceptional_rate": 0.4439252336448598
+    },
+    {
+      "key": "volatility",
+      "label": "Volatility budget",
+      "qualified": true,
+      "threshold": 0.6439287385871513,
+      "total_return": 0.5040211438420719,
+      "sharpe": 1.1326401660728367,
+      "drawdown": -0.1139951681166752,
+      "win_rate": 0.5652173913043478,
+      "trades": 2139,
+      "profit_factor": 2.039143090634108,
+      "spy_return": 0.27662475412578114,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 120,
+      "exceptional_dates": 133,
+      "exceptional_start": "2022-01-06",
+      "exceptional_end": "2022-12-02",
+      "exceptional_count": 214,
+      "exceptional_rate": 0.4439252336448598
+    },
+    {
+      "key": "filings",
+      "label": "Growth confirmation",
+      "qualified": true,
+      "threshold": 0.6421649943522921,
+      "total_return": 0.44281484527473824,
+      "sharpe": 1.023567896411332,
+      "drawdown": -0.11237312798589161,
+      "win_rate": 0.5698924731182796,
+      "trades": 2139,
+      "profit_factor": 1.8901642963253082,
+      "spy_return": 0.27662475412578114,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 120,
+      "exceptional_dates": 128,
+      "exceptional_start": "2022-01-06",
+      "exceptional_end": "2022-12-02",
+      "exceptional_count": 214,
+      "exceptional_rate": 0.4532710280373832
+    },
+    {
+      "key": "macro",
+      "label": "Breadth and rates",
+      "qualified": true,
+      "threshold": 0.6472305011218675,
+      "total_return": 0.45867205590446347,
+      "sharpe": 1.0623916263481346,
+      "drawdown": -0.112647397144511,
+      "win_rate": 0.5750350631136045,
+      "trades": 2139,
+      "profit_factor": 1.9648483345725316,
+      "spy_return": 0.27662475412578114,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 120,
+      "exceptional_dates": 122,
+      "exceptional_start": "2022-01-07",
+      "exceptional_end": "2022-12-01",
+      "exceptional_count": 214,
+      "exceptional_rate": 0.46261682242990654
+    },
+    {
+      "key": "combined",
+      "label": "Breadth and growth",
+      "qualified": true,
+      "threshold": 0.6421649943522921,
+      "total_return": 0.43460496519892855,
+      "sharpe": 0.9835707273579187,
+      "drawdown": -0.12980903654783638,
+      "win_rate": 0.5698924731182796,
+      "trades": 2139,
+      "profit_factor": 1.859240177981985,
+      "spy_return": 0.27662475412578114,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 120,
+      "exceptional_dates": 128,
+      "exceptional_start": "2022-01-06",
+      "exceptional_end": "2022-12-02",
+      "exceptional_count": 214,
+      "exceptional_rate": 0.4532710280373832
+    }
+  ],
+  "costs": [
+    {
+      "bps": 0,
+      "spy": 0.22401543078237163,
+      "v4": 0.22623882383354887,
+      "v6": 0.2436300658392807
+    },
+    {
+      "bps": 5,
+      "spy": 0.22279202705345358,
+      "v4": 0.2158945944153603,
+      "v6": 0.2324082390957165
+    },
+    {
+      "bps": 10,
+      "spy": 0.22156984550608327,
+      "v4": 0.20564018685026886,
+      "v6": 0.22128948475127097
+    },
+    {
+      "bps": 20,
+      "spy": 0.2191291416375316,
+      "v4": 0.18539762520956327,
+      "v6": 0.19935733276429102
+    },
+    {
+      "bps": 50,
+      "spy": 0.21183617276463673,
+      "v4": 0.12674347543100195,
+      "v6": 0.13593589440993625
+    }
+  ],
+  "liquidation_return": {
+    "v4": 0.17727197473818346,
+    "v6": 0.18894216929439334
+  },
+  "liquidation_metrics": {
+    "v4": {
+      "total_return": 0.17727197473818346,
+      "sharpe": 0.6053289015975993,
+      "drawdown": -0.1571973869037635,
+      "win_rate": 0.5160848733744011,
+      "trades": 1461,
+      "profit_factor": 1.3725856060160677,
+      "spy_return": 0.22279202705345358,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 3
+    },
+    "v6": {
+      "total_return": 0.18894216929439334,
+      "sharpe": 0.5788346866389643,
+      "drawdown": -0.16307618330563123,
+      "win_rate": 0.5160848733744011,
+      "trades": 1461,
+      "profit_factor": 1.3455762722773201,
+      "spy_return": 0.22279202705345358,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 3
+    }
+  },
+  "contribution": {
+    "shared": {
+      "trades": 1344,
+      "gap": 0.016513644680356043
+    },
+    "v6_only": {
+      "trades": 0,
+      "gap": 0.0
+    },
+    "v4_only": {
+      "trades": 0,
+      "gap": 0.0
+    }
+  },
+  "v6_intervals": {
+    "win_rate": [
+      0.44026632576968144,
+      0.6153373207599262
+    ],
+    "exceptional_rate": [
+      null,
+      null
+    ],
+    "excess_return": [
+      -0.4042008725196123,
+      0.44588759140973633
+    ]
+  },
+  "intervals": {
+    "return_gap": [
+      -0.04332119085508125,
+      0.13485936124990944
+    ],
+    "win_gap": [
+      0.0,
+      0.0
+    ]
+  },
+  "v4": {
+    "total_return": 0.2158945944153603,
+    "sharpe": 0.7260373217985985,
+    "drawdown": -0.1571973869037635,
+    "win_rate": 0.5357142857142857,
+    "trades": 1344,
+    "profit_factor": 1.504474583654386,
+    "spy_return": 0.22279202705345358,
+    "halted": false,
+    "halt_date": null,
+    "unfilled": 0,
+    "skipped": 120,
+    "exceptional_dates": 21,
+    "exceptional_start": "2025-04-09",
+    "exceptional_end": "2025-05-08",
+    "exceptional_count": 63,
+    "exceptional_rate": 0.7301587301587301
+  },
+  "v6": {
+    "total_return": 0.2324082390957165,
+    "sharpe": 0.6972724244827551,
+    "drawdown": -0.16307618330563123,
+    "win_rate": 0.5357142857142857,
+    "trades": 1344,
+    "profit_factor": 1.4692737814670969,
+    "spy_return": 0.22279202705345358,
+    "halted": false,
+    "halt_date": null,
+    "unfilled": 0,
+    "skipped": 120,
+    "exceptional_dates": 21,
+    "exceptional_start": "2025-04-09",
+    "exceptional_end": "2025-05-08",
+    "exceptional_count": 63,
+    "exceptional_rate": 0.7301587301587301
+  },
+  "inputs": {
+    "prices": "3bc3413404f09c36bbc5ec3c42e54d2570591c818a47768f78a76cd27d9acf60",
+    "filings": "a88b93b32d9afae2198094dc76c397134de77638e0f1ffbdb726bb85f3d3810c",
+    "rates": "ed34a070e599642f906be17bde619b0b6b48f0ccef0d86c802c8dbae7b8cc716"
+  },
+  "events": null,
+  "regime": "Mixed",
+  "equities": 502,
+  "price_rows": 2001340,
+  "first_session": "2010-01-04",
+  "missing_rates": 0,
+  "status": "Historical replay on previously studied dates. V4 remains the reference."
+}
