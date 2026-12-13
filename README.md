@@ -25,23 +25,23 @@ portfolio fell from its peak and what buying and holding SPY would have earned.
 <!-- stockpulse:latest:start -->
 
 **Growth + momentum · 40 trading sessions**<br>
-Offline replay · Completed 2026-12-13 06:32 UTC
+Google Cloud VM (reported) · 8 vCPUs available · Completed 2026-12-13 12:34 UTC
 
 V4 compared 12 strategies across 502 stocks using 2022–24 validation data.
-The historical test ran from 2025-01-02 to 2026-12-10.
+The historical test ran from 2025-01-02 to 2026-12-11.
 Simulated costs were 0.05% per side.
 
 | Metric | Validation | Test |
 | :--- | ---: | ---: |
-| Net return | 47.03% | **21.94%** |
-| SPY return | 27.66% | 21.97% |
+| Net return | 47.03% | **21.59%** |
+| SPY return | 27.66% | 22.28% |
 | Max drawdown | -11.18% | -15.72% |
-| Profitable trades | 56.52% | **53.62%** |
+| Profitable trades | 56.52% | **53.57%** |
 | High-confidence wins | 44.39% | **73.02%** |
 
-**Test wins** · 719 / 1,341 overall · 46 / 63 high confidence
+**Test wins** · 720 / 1,344 overall · 46 / 63 high confidence
 
-> High-confidence signals covered **4.70%** of trades across 21 signal dates (2025-04-09 to 2025-05-08). Overlapping positions can share the same market move.
+> High-confidence signals covered **4.69%** of trades across 21 signal dates (2025-04-09 to 2025-05-08). Overlapping positions can share the same market move.
 
 <!-- stockpulse:latest:end -->
 
