@@ -1,12 +1,14 @@
 import unittest
-from types import SimpleNamespace
+from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from importlib.util import find_spec
+from types import SimpleNamespace
+
 import numpy as np
-from v5.models import samples, fit, predict, reload_model, ENGINES, SUFFIX, FEATURES
-from v5.research import select
+
 from v5.__main__ import score
+from v5.models import ENGINES, FEATURES, SUFFIX, fit, predict, reload_model, samples
+from v5.research import select
 
 
 class ResearchTests(unittest.TestCase):
@@ -27,21 +29,21 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(len(after[1]), 1440)
 
     def test_risk_gates(self):
-        ok = dict(
-            id="a",
-            trades=250,
-            drawdown=-0.19,
-            halted=False,
-            total_return=0.1,
-            objective=1,
-        )
+        ok = {
+            "id": "a",
+            "trades": 250,
+            "drawdown": -0.19,
+            "halted": False,
+            "total_return": 0.1,
+            "objective": 1,
+        }
         rejected = [
             dict(ok, objective=2, **change)
             for change in [
-                dict(trades=249),
-                dict(drawdown=-0.20),
-                dict(halted=True),
-                dict(total_return=0),
+                {"trades": 249},
+                {"drawdown": -0.20},
+                {"halted": True},
+                {"total_return": 0},
             ]
         ]
         self.assertEqual(select(rejected + [ok]), ok)
@@ -59,12 +61,17 @@ class ResearchTests(unittest.TestCase):
                     panel,
                     None,
                     Path(tmp),
-                    dict(
-                        choice=dict(engine="cat"),
-                        features=FEATURES,
-                        asof="2026-01-01",
-                        hashes={"cat": "invalid"},
-                    ),
+                    {
+                        "choice": {
+                            "engine": "cat",
+                            "depth": 5,
+                            "mix": 0.5,
+                            "cutoff": 0.7,
+                        },
+                        "features": FEATURES,
+                        "asof": "2026-01-01",
+                        "hashes": {"cat": "invalid"},
+                    },
                 )
 
     @unittest.skipUnless(

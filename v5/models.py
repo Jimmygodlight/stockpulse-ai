@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed
 
-from v3.model import net_label
+from v3.model import fit_daily, net_label
 
 H = 40
 BPS = 5
@@ -52,25 +52,99 @@ def features(panel):
     ).astype("float32")
 
 
-def samples(panel, x, cutoff):
+EXTENDED = FEATURES + [
+    "quarter_momentum",
+    "downside_risk",
+    "volatility_change",
+    "drawdown_63",
+]
+
+
+def eligible(panel):
+    # The tree, the absolute-return screen and the ranking use the same universe.
+    return (
+        panel.eligible
+        & np.isfinite(panel.reports["roa"])
+        & np.isfinite(panel.reports["growth"])
+    )
+
+
+def extended_features(panel, base):
+    """All rolling statistics include only bars through this close."""
+    price = pd.DataFrame(panel.close)
+    daily = price.pct_change(fill_method=None)
+    risk = daily.rolling(126).std().clip(lower=0.004)
+    mask = eligible(panel)
+
+    def rank(values):
+        return (
+            (values.where(mask).rank(axis=1, pct=True) * 2 - 1)
+            .fillna(0)
+            .to_numpy(dtype="float32")
+        )
+
+    # Skip the last week in the trend measurement to reduce short-term reversal noise.
+    extra = np.stack(
+        [
+            rank((price.shift(5) / price.shift(63) - 1) / risk),
+            rank(daily.clip(upper=0).pow(2).rolling(63).mean()),
+            rank(daily.rolling(21).std() / risk),
+            rank(price / price.rolling(63).max()),
+        ],
+        axis=2,
+    )
+    return np.concatenate([base, extra], axis=2)
+
+
+def direction(panel, x):
+    """Adaptive ridge estimates of after-cost returns and the win indicator.
+
+    A forecast for date t can only use labels with exits through t-1.
+    Compute on the supplied history for both backtests and loaded models.
+    """
+    y = net_label(panel.close, panel.opening, H, BPS)
+    valid = eligible(panel) & np.isfinite(y) & np.isfinite(x).all(axis=2)
+    targets = np.stack(
+        [np.where(valid, y.clip(-0.4, 0.4), 0.0), valid & (y > 0)], axis=-1
+    )
+    predictors = np.concatenate([np.ones((*x.shape[:2], 1)), x], axis=-1)
+    est = fit_daily(predictors, targets, valid, lag=H + 1, window=1260)
+    return est[:, :, 0], est[:, :, 1].clip(0, 1)
+
+
+def samples(panel, x, cutoff, *, universe=None, audit=None):
     # cutoff is the first prediction index. Even the latest exit must precede it.
     lo, hi = max(0, cutoff - 1260), cutoff - H
     if hi <= lo:
         raise ValueError("Insufficient price history")
     rows = slice(lo, hi, 10)
     y = net_label(panel.close[lo:cutoff], panel.opening[lo:cutoff], H, BPS)[:-H:10]
-    valid = panel.eligible[rows] & np.isfinite(y) & np.isfinite(x[rows]).all(2)
+    mask = panel.eligible if universe is None else universe
+    valid = mask[rows] & np.isfinite(y) & np.isfinite(x[rows]).all(2)
     clipped = np.where(valid, y.clip(-0.4, 0.4), 0)
     target = clipped - (clipped.sum(1) / valid.sum(1).clip(1))[:, None]
     if valid.sum() < 1000:
         raise ValueError("Too few matured training examples")
+    if audit is not None:
+        last_signal = np.arange(lo, hi, 10)[valid.any(axis=1)][-1]
+        audit.append(
+            {
+                "first_signal": str(panel.dates[cutoff].date()),
+                "training_through": str(panel.dates[cutoff - 1].date()),
+                "last_exit": str(panel.dates[last_signal + H].date()),
+                "examples": int(valid.sum()),
+            }
+        )
     return x[rows][valid], target[valid]
 
 
 def estimator(engine, depth):
-    common = dict(
-        n_estimators=80, max_depth=depth, learning_rate=0.055, random_state=42
-    )
+    common = {
+        "n_estimators": 80,
+        "max_depth": depth,
+        "learning_rate": 0.055,
+        "random_state": 42,
+    }
     if engine == "xgb":
         from xgboost import XGBRegressor
 
@@ -124,19 +198,12 @@ def reload_model(engine, depth, path):
     return model
 
 
-def walk(panel, x, start, stop, specs, jobs, audit):
+def walk(panel, x, start, stop, specs, jobs, audit, *, universe=None):
     scores = {key: np.full(panel.close.shape, np.nan) for key in specs}
     for year in sorted(set(panel.dates.year[start:stop])):
         a = max(start, panel.dates.searchsorted(pd.Timestamp(year, 1, 1)))
         b = min(stop, panel.dates.searchsorted(pd.Timestamp(year + 1, 1, 1)))
-        train = samples(panel, x, a)
-        audit.append(
-            dict(
-                first_signal=str(panel.dates[a].date()),
-                training_through=str(panel.dates[a - 1].date()),
-                examples=len(train[1]),
-            )
-        )
+        train = samples(panel, x, a, universe=universe, audit=audit)
         print(
             f"Year {year} | {len(train[1]):,} examples | {len(specs)} fits", flush=True
         )
