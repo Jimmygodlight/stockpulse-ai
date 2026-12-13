@@ -20,6 +20,12 @@ A strategy can win more trades and still earn less than an index fund.
 StockPulse shows how much money each strategy made after costs, how far the
 portfolio fell from its peak and what buying and holding SPY would have earned.
 
+## V5 research preview
+
+[Explore the dashboard and run V5](evaluation/v5/README.md) · [Saved model](evaluation/v5/model.json) · [16 validation trials](evaluation/v5/validation.csv)
+
+V5 compares XGBoost, LightGBM, CatBoost and an ensemble. The selected CatBoost blend returned **17.14%** after costs against **21.94% for V4** and **21.97% for SPY** on identical dates from January 2, 2025 through December 10, 2026. V4 stays the default. This historical replay uses previously studied dates.
+
 ## V4 results
 
 <!-- stockpulse:latest:start -->

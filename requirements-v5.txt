@@ -1,0 +1,5 @@
+-r requirements-forecast.txt
+xgboost-cpu>=3.1,<4; sys_platform == "linux" and platform_machine == "x86_64"
+xgboost>=3.1,<4; sys_platform != "linux" or platform_machine != "x86_64"
+lightgbm>=4.6,<5
+catboost>=1.2.8,<2

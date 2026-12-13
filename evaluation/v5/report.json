@@ -1,0 +1,142 @@
+{
+  "test": {
+    "total_return": 0.17136267353570656,
+    "sharpe": 0.6334530448849005,
+    "drawdown": -0.17708873194252261,
+    "win_rate": 0.5287099179716629,
+    "trades": 1341,
+    "profit_factor": 1.3817906849818062,
+    "spy_return": 0.21968866399907028,
+    "halted": false,
+    "halt_date": null,
+    "unfilled": 0,
+    "skipped": 120,
+    "cutoff": 0.6909101373463005,
+    "exceptional_count": 553,
+    "exceptional_dates": 358,
+    "exceptional_rate": 0.5316455696202531
+  },
+  "v4_return": 0.21941973189858532,
+  "v4_win": 0.5361670395227442,
+  "v4_drawdown": -0.157197416173262,
+  "start": "2025-01-02",
+  "end": "2026-12-10",
+  "intervals": {
+    "win_rate": [
+      0.4218962810322834,
+      0.6268925898306957
+    ],
+    "exceptional_rate": [
+      0.40039837628162644,
+      0.6314929912721502
+    ],
+    "excess_return": [
+      -0.30112234947888306,
+      0.1647093340405021
+    ]
+  },
+  "costs": [
+    {
+      "bps": 0,
+      "total_return": 0.18009453474959947,
+      "sharpe": 0.6596989444510019,
+      "drawdown": -0.1766737285811113,
+      "win_rate": 0.5302013422818792,
+      "trades": 1341,
+      "profit_factor": 1.4029726443249628,
+      "spy_return": 0.22090896281247607,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 120,
+      "same_weights_spy": 0.10681337272350255
+    },
+    {
+      "bps": 5,
+      "total_return": 0.17136267353570656,
+      "sharpe": 0.6334530448849005,
+      "drawdown": -0.17708873194252261,
+      "win_rate": 0.5287099179716629,
+      "trades": 1341,
+      "profit_factor": 1.3817906849818062,
+      "spy_return": 0.21968866399907028,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 120,
+      "same_weights_spy": 0.09864647823265016
+    },
+    {
+      "bps": 10,
+      "total_return": 0.16269818346919163,
+      "sharpe": 0.6072087484195535,
+      "drawdown": -0.17750335161079522,
+      "win_rate": 0.5279642058165548,
+      "trades": 1341,
+      "profit_factor": 1.3609430598825296,
+      "spy_return": 0.2184695842653983,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 120,
+      "same_weights_spy": 0.09054241171161315
+    },
+    {
+      "bps": 20,
+      "total_return": 0.14556914933782106,
+      "sharpe": 0.554725015673784,
+      "drawdown": -0.17833144206129214,
+      "win_rate": 0.522744220730798,
+      "trades": 1341,
+      "profit_factor": 1.3202191327558601,
+      "spy_return": 0.2160350747373765,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 120,
+      "same_weights_spy": 0.07452074744246073
+    },
+    {
+      "bps": 50,
+      "total_return": 0.09574341463698777,
+      "sharpe": 0.39731361003420496,
+      "drawdown": -0.18080656161385078,
+      "win_rate": 0.5085756897837435,
+      "trades": 1341,
+      "profit_factor": 1.2054530468836446,
+      "spy_return": 0.20876061492379483,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 120,
+      "same_weights_spy": 0.027911986448508008
+    }
+  ],
+  "folds": [
+    {
+      "first_signal": "2022-01-03",
+      "training_through": "2021-12-31",
+      "examples": 47382
+    },
+    {
+      "first_signal": "2023-01-03",
+      "training_through": "2022-12-30",
+      "examples": 49022
+    },
+    {
+      "first_signal": "2024-01-02",
+      "training_through": "2023-12-29",
+      "examples": 50600
+    },
+    {
+      "first_signal": "2025-01-02",
+      "training_through": "2024-12-31",
+      "examples": 52167
+    },
+    {
+      "first_signal": "2026-01-02",
+      "training_through": "2025-12-31",
+      "examples": 53682
+    }
+  ]
+}
