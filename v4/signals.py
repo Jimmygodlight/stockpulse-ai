@@ -51,7 +51,7 @@ def asof_reports(filings, dates, names):
             right_on="filed",
             direction="backward",
             allow_exact_matches=False,
-            tolerance=pd.Timedelta(days=185),
+            tolerance=pd.Timedelta(185, unit="D"),
         )
         stale = (row.date - row.period).dt.days > 270
         for k in cols:

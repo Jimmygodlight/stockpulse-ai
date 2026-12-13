@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="#quick-start"><strong>Run&nbsp;V4</strong></a>&nbsp;·
-  <a href="evaluation/v4/dashboard.png">Dashboard</a>&nbsp;·
+  <a href="#v4-results">Results</a>&nbsp;·
   <a href="evaluation/v4/README.md">Report</a>&nbsp;·
   <a href="evaluation/v4/metrics.csv">Data</a>
 </p>
@@ -10,7 +10,7 @@
 ## 🧠 What it does
 
 StockPulse AI ranks US stocks using price momentum, sales growth and financial
-quality. The V4 backtest compared **12 strategies across 502 stocks**, using only
+quality. The original V4 study compared **12 strategies across 502 stocks**, using only
 SEC filings available before each signal. It simulated buying at the next market
 open and holding for 10, 20 or 40 trading sessions.
 
@@ -22,27 +22,38 @@ portfolio fell from its peak and what buying and holding SPY would have earned.
 
 ## V4 results
 
-From **January 2, 2025 to December 10, 2026**, a simulated &#36;10,000 grew to
-**&#36;12,194** with StockPulse and **&#36;12,197** with SPY, an S&P 500 index fund.
-Both simulations charged 0.05% on entry and exit.
+<!-- stockpulse:latest:start -->
 
-| Trades | Wins | Win rate |
+**Growth + momentum · 40 trading sessions**<br>
+Offline replay · Completed 2026-12-13 06:32 UTC
+
+V4 compared 12 strategies across 502 stocks using 2022–24 validation data.
+The historical test ran from 2025-01-02 to 2026-12-10.
+Simulated costs were 0.05% per side.
+
+| Metric | Validation | Test |
 | :--- | ---: | ---: |
-| All closed | 719 / 1,341 | **53.62%** |
-| High confidence | 46 / 63 | **73.02%** |
+| Net return | 47.03% | **21.94%** |
+| SPY return | 27.66% | 21.97% |
+| Max drawdown | -11.18% | -15.72% |
+| Profitable trades | 56.52% | **53.62%** |
+| High-confidence wins | 44.39% | **73.02%** |
 
-> **How to read the 73.02% win rate**
->
-> All 63 high-confidence trades came from just 21 signal dates between April 9
-> and May 8, 2025. They accounted for 4.70% of all trades. The same rule won
-> **44.39%** of trades in 2022–2024 validation.
+**Test wins** · 719 / 1,341 overall · 46 / 63 high confidence
+
+> High-confidence signals covered **4.70%** of trades across 21 signal dates (2025-04-09 to 2025-05-08). Overlapping positions can share the same market move.
+
+<!-- stockpulse:latest:end -->
+
+[Resume training on a VM](#cloud-v4) · [How to publish a run](evaluation/v4/README.md#resume-and-report)
 
 ### Did the filings help?
 
-With a 40-session holding period, the price-only strategy returned
-**14.13%**. The strategy using SEC filings returned **21.94%**, just behind SPY
-at **21.97%**. V4's maximum drawdown was **15.72%**. Requiring financial data
-also changed which stocks qualified for a trade.
+In the [original V4 study](evaluation/v4/README.md), a simulated &#36;10,000
+grew to **&#36;12,194** with StockPulse and **&#36;12,197** with SPY.
+The 40-session price-only strategy returned **14.13%**, compared with
+**21.94%** using SEC filings. Requiring financial data also changed which
+stocks qualified for a trade.
 
 <details>
 <summary><strong>How V4 ranks stocks and tests trades</strong></summary>
@@ -66,6 +77,7 @@ also changed which stocks qualified for a trade.
 
 ## 📸 Dashboard demo
 
+The banner and screenshot show the original study through December 10, 2026.
 The **Overview** compares V4 with SPY. In the local dashboard, switch between
 return and drawdown, inspect the latest **Signals** or open **Trades** to
 review individual positions.
@@ -85,15 +97,15 @@ review individual positions.
 
 ## 📦 Install and run
 
-V4 runs locally with **Git**, **Python 3.11 or 3.12** and internet access for
+V4 runs locally with **Git**, **Python 3.11–3.13** and internet access for
 the downloads. It needs no Google Cloud account or paid API keys. It sends no
 orders to a broker.
 
 **1. Get the code and create a virtual environment.**
 
 ```bash
-git clone https://github.com/Jimmygodlight/stockpulse-aistockpulse-ai.git
-cd stockpulse-aistockpulse-ai
+git clone https://github.com/Jimmygodlight/stockpulse-ai.git
+cd stockpulse-ai
 python3 -m venv .venv
 source .venv/bin/activate
 ```
@@ -203,6 +215,21 @@ in the final test.
 
 <a name="cloud-v4"></a>
 
+### Resume training on a VM
+
+From an existing checkout with the Python environment installed, run this
+in the VM's SSH terminal. The `tmux` session keeps working if SSH disconnects.
+
+```bash
+git pull --ff-only && tmux new-session -A -s stockpulse-v4 '.venv/bin/python -m v4.run --gce; exec bash'
+```
+
+Enter your public SEC contact when prompted. The run reuses cached prices,
+builds the filing history, fits the models and prints the paths to the offline
+dashboard and a shareable `summary.md`. To reconnect, run
+`tmux attach -t stockpulse-v4`. [Publishing instructions](evaluation/v4/README.md#resume-and-report)
+explain how to update the results above after a completed run.
+
 <details>
 <summary><strong>Run V4 once on a temporary Google Cloud VM</strong></summary>
 
@@ -226,14 +253,13 @@ The [existing scheduled deployment](deploy/README.md) runs V3 only.
    after creation.
 4. Click **SSH** next to the VM. Run
    `sudo apt-get update && sudo apt-get install -y git python3-venv tmux`.
-   Start a session with `tmux new -s stockpulse` and follow steps 1 and 2 of
-   [Install and run](#quick-start) inside it. To disconnect during the run,
-   press `Ctrl+B`, release, then press `D`. Reconnect over SSH and run
-   `tmux attach -t stockpulse` before the deadline.
-5. **Save the results before deletion.** Run `tar -czf ~/stockpulse-v4.tar.gz results/v4`
+   Follow step 1 of [Install and run](#quick-start), install the dependencies
+   with `python -m pip install -r requirements-forecast.txt` and use the VM
+   command above. To disconnect, press `Ctrl+B`, release, then press `D`.
+5. **Save the results before deletion.** Run `tar -czf ~/stockpulse-v4.tar.gz results/v4-runs`
    in the repository and `realpath ~/stockpulse-v4.tar.gz` to get the path.
    Use **Download file** in the SSH window to copy the archive to your computer.
-   Extract it and open `results/v4/StockPulse.html`.
+   Extract it and open `StockPulse.html` inside the timestamped run folder.
 
 Once the download is verified, delete the temporary VM early or let its timer
 run out. Check **VM instances** and **Disks** for leftover resources. The

@@ -2,6 +2,7 @@
 
 import argparse
 import gzip
+from getpass import getpass
 import json
 import threading
 import time
@@ -57,11 +58,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("constituents", type=Path)
     parser.add_argument("--output", type=Path, default=Path("facts"))
-    parser.add_argument("--contact", required=True, help="Public contact for SEC User-Agent")
+    contact = parser.add_mutually_exclusive_group(required=True)
+    contact.add_argument("--contact", help="Public contact for SEC User-Agent")
+    contact.add_argument("--prompt", action="store_true", help="Read the SEC contact privately")
     parser.add_argument(
         "--refresh", action="store_true", help="Update existing cached facts before a new run"
     )
     args = parser.parse_args()
+    if args.prompt:
+        args.contact = getpass("Name or organisation and email for the SEC (input hidden): ").strip()
+        if "@" not in args.contact or "\r" in args.contact or "\n" in args.contact:
+            parser.error("Enter your public SEC contact, including an email address.")
     args.output.mkdir(exist_ok=True, parents=True)
     ids = sorted(set(pd.read_csv(args.constituents).CIK.astype(int)))
     with ThreadPoolExecutor(max_workers=4) as pool:

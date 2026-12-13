@@ -131,3 +131,49 @@ after verifying the latest bars and before the next open. Preserve the output
 folder. This archives the first stock signal per date for later replay, excluding
 the exploratory SPY variant. Use a separate folder for changed rules. The existing
 V3 cloud deployment remains unchanged. No live orders are submitted.
+
+## Resume and report
+
+Run `python -m v4.run` from the repository root in the active Python
+environment. On a Google Cloud VM, add `--gce` to label the run and include
+the number of CPUs available to the process. The label is supplied by the
+operator. No cloud credentials or instance metadata are read.
+
+1. **Prices.** The runner reuses the most recent cached SPY end date for data
+   starting in 2015, even after midnight in New York. It checks each ticker
+   again, so the counter starts at zero. Only missing files need downloading.
+   Invalid price ranges can exclude individual stocks. Check the final count.
+2. **Filings.** At the hidden prompt enter your name or organisation and a
+   contact email. The SEC receives this as part of the request header. It is
+   excluded from the report. If a provider blocks access, wait and review
+   its terms before retrying.
+3. **Backtest.** V4 fits its regressions again using only outcomes known
+   at each date. It exports a historical simulation and research signals.
+   There is no permanent model checkpoint or broker connection.
+4. **Review.** Each run gets a new directory under `results/v4-runs/`.
+   Open `StockPulse.html` offline. Check `metrics.csv`, `trades.csv` and
+   `latest.csv`. The final `summary.md` contains aggregate results suitable
+   for sharing. An interrupted run does not publish a summary.
+
+To fetch through the latest complete session and refresh cached SEC responses,
+use `python -m v4.run --fresh`. The cached member list stays fixed.
+To rerun an existing pair of CSVs without using the network, use
+`python -m v4.run --inputs us.csv filings.csv`. Both commands produce a new
+dashboard. The daily signal archive still uses the separate `--record` workflow
+above.
+
+### Publishing to GitHub
+
+The README shows the last **published** run. GitHub cannot read a VM's
+filesystem. Review `summary.md` and replace just the block between
+`<!-- stockpulse:latest:start -->` and `<!-- stockpulse:latest:end -->`
+in the root README through GitHub's editor. Keep both markers. Propose the
+edit in a pull request.
+
+Alternatively, add `--update-readme` to the run command to replace that
+block locally on success. Review `git diff -- README.md` and submit only
+the README change from an authenticated checkout. The runner never pushes,
+uploads data, or changes GitHub settings. The banner, original study and
+dashboard screenshot stay tied to the original research dates.
+
+Save the dashboard and any CSVs you want to keep before deleting the VM.
