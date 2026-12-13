@@ -33,17 +33,17 @@ def run_module(module, *args):
     subprocess.run([sys.executable, "-m", module, *map(str, args)], check=True)
 
 
-def collect(fresh, destination=None):
+def collect(fresh, destination=None, *, start=START):
     today = datetime.now(NY).date()
     end = today if fresh else cached_end(Path("bars"), today)
-    count = sum(1 for _ in Path("bars").glob(f"*_{START}_{end}.csv"))
+    count = sum(1 for _ in Path("bars").glob(f"*_{start}_{end}.csv"))
     print(f"[1/4] Prices through the day before {end}. Found {count} cached files.", flush=True)
     print("Progress counts cached stocks too. A single skipped stock need not stop the run.", flush=True)
     prices, filings = "us.csv", "filings.csv"
     if destination is not None:
         prices, filings = destination / prices, destination / filings
     output_args = ["--output", prices] if destination is not None else []
-    run_module("v3.universe", "--start", START, "--end", end, *output_args)
+    run_module("v3.universe", "--start", start, "--end", end, *output_args)
     print("[2/4] SEC Company Facts. Your contact goes to the SEC and stays out of the report.", flush=True)
     members = "bars/constituents.csv"
     run_module("v4.fetch", members, "--prompt", *(["--refresh"] if fresh else []))

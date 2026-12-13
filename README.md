@@ -20,6 +20,14 @@ A strategy can win more trades and still earn less than an index fund.
 StockPulse shows how much money each strategy made after costs, how far the
 portfolio fell from its peak and what buying and holding SPY would have earned.
 
+## Does more training data help?
+
+[View the V5.1+ experiment](evaluation/v5.1-plus/README.md) · [Seven validation results](evaluation/v5.1-plus/validation.csv) · [Dashboard](evaluation/v5.1-plus/dashboard.png)
+
+We tested daily training, longer histories from 2010, trading volume, changes in SEC filings and signals from four ETFs. The selected model used **533,260 examples** in its final fit, about ten times as many as V5.1. On the refreshed historical data it earned 14.75% after costs, behind V5.1 at 20.21%. The same comparison on the original snapshot also favored V5.1.
+
+The expanded experiment is optional. Use `python -m v5 --expand` to compare models on your own V4 exports. The original V5.1 results below use the earlier price file.
+
 ## V5.1 · Forecasting and paper trading
 
 [View the dashboard and run V5.1](evaluation/v5.1/README.md) · [32 validation trials](evaluation/v5.1/validation.csv) · [Original V5](evaluation/v5/README.md)
