@@ -303,6 +303,11 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--prices", type=Path)
     p.add_argument(
+        "--snapshot",
+        type=Path,
+        help="Reuse us.csv, filings.csv and optional etfs.csv in a previous refresh directory without downloading",
+    )
+    p.add_argument(
         "--refresh",
         action="store_true",
         help="Download current bars and SEC facts into the local caches and use a separate input snapshot",
@@ -350,6 +355,24 @@ def main():
         p.error("Supply a saved model folder containing model.json")
     if args.load and args.output and args.output.exists():
         p.error("Choose a new watchlist file")
+    if args.snapshot:
+        if args.refresh or args.prices or args.filings or args.context:
+            p.error("--snapshot takes the place of --refresh and individual CSV paths")
+        args.prices = args.snapshot / "us.csv"
+        args.filings = args.snapshot / "filings.csv"
+        for path in (args.prices, args.filings):
+            if not path.is_file():
+                p.error(f"Incomplete input snapshot, missing {path}")
+        if args.expand or args.load:
+            etfs = args.snapshot / "etfs.csv"
+            if etfs.is_file():
+                args.context = etfs
+            elif args.expand:
+                print(
+                    "No etfs.csv in snapshot. Skipping the optional ETF comparison.",
+                    flush=True,
+                )
+        print("Reusing saved inputs from", args.snapshot, flush=True)
     if args.refresh:
         if args.prices or args.filings or args.context:
             p.error("--refresh cannot be combined with input files")
@@ -385,6 +408,11 @@ def main():
                 date.fromisoformat(dates.min()),
                 date.fromisoformat(dates.max()) + timedelta(days=1),
             )
+        print(
+            "To reuse these inputs, replace --refresh with --snapshot",
+            snapshot,
+            flush=True,
+        )
     else:
         args.prices = args.prices or Path("us.csv")
         args.filings = args.filings or Path("filings.csv")

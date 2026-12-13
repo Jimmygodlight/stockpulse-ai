@@ -67,6 +67,41 @@ class DataTests(unittest.TestCase):
         self.assertEqual(roa[390], 0.16)
         self.assertTrue(np.isnan(roa[-1]))
 
+    def test_adjusted_price_precision(self):
+        # These adjacent prices reverse order under pandas' fast CSV parser.
+        fields = ["open", "high", "low", "close"]
+        prices = self.prices.astype({key: float for key in fields})
+        near_low, near_high = 211.4731750488281, 211.47317504882812
+        prices.loc[500, fields] = [near_low, near_high, near_low, near_high]
+        before, _ = self.read()
+        bars, panel = self.read(prices=prices)
+        self.assertEqual(bars.at[500, "open"], near_low)
+        self.assertEqual(panel.close[500, 0], near_high)
+        self.assertTrue((bars.high >= bars.open).all())
+        self.assertTrue((bars.low <= bars.close).all())
+        pd.testing.assert_frame_equal(bars.drop(500), before.drop(500))
+
+    def test_adjusted_low_below_close_by_one_float(self):
+        fields = ["open", "high", "low", "close"]
+        prices = self.prices.astype({key: float for key in fields})
+        prices.loc[500, fields] = [
+            3.970158446230534,
+            3.995325829406411,
+            3.8569052219390865,
+            3.856905221939087,
+        ]
+        bars, _ = self.read(prices=prices)
+        self.assertLessEqual(bars.at[500, "low"], bars.at[500, "close"])
+        self.assertEqual(bars.at[500, "close"], 3.856905221939087)
+
+    def test_real_violation_names_stock_and_date(self):
+        prices = self.prices.copy()
+        prices.loc[500, "high"] = 99
+        with self.assertRaisesRegex(
+            ValueError, f"Invalid OHLC range for NA on {self.days[500].date()}"
+        ):
+            self.read(prices=prices)
+
     def test_bad_bars_and_metadata(self):
         for key, value, error in [
             ("close", np.inf, "close"),

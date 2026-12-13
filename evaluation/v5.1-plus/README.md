@@ -61,7 +61,15 @@ This uses the complete available history in us.csv and filings.csv. Without ETF 
 python -m v5 --expand --refresh --jobs 6
 ```
 
-To reuse a saved input directory, pass its files via `--prices PATH/us.csv --filings PATH/filings.csv --context PATH/etfs.csv` with `--expand`. Each run exports a separate research ZIP. Keep the inputs under results/v5-inputs separately. Changing vendor data can change the selected variant.
+### Restart after the downloads finish
+
+Use the timestamped folder printed by the refresh. Replace `TIMESTAMP` with your folder name.
+
+```bash
+python -m v5 --expand --snapshot results/v5-inputs/TIMESTAMP --jobs 6
+```
+
+This restarts training using the saved prices, SEC filings and optional ETF data. It makes no network requests. The CSV reader rechecks apparent high or low violations using full precision. A genuine violation still stops training and identifies the symbol, date and prices. Each run exports a separate research ZIP. Keep the inputs under results/v5-inputs separately. Changing vendor data can change the selected variant.
 
 The original model and the experimental snapshot can also rank existing inputs without repeating the data comparison.
 

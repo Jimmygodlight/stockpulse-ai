@@ -179,3 +179,27 @@ class RefreshTests(unittest.TestCase):
                 download.call_args.args[1:], (date(2010, 1, 4), date(2026, 12, 11))
             )
             self.assertFalse(Path("us.csv").exists())
+
+    def test_resume_snapshot_without_downloading(self):
+        from v5.__main__ import main
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = [root / name for name in ("us.csv", "filings.csv", "etfs.csv")]
+            for path in paths:
+                path.touch()
+            argv = ["v5", "--expand", "--snapshot", tmp, "--jobs", "6"]
+            with (
+                patch("sys.argv", argv),
+                patch("v4.run.collect") as download,
+                patch("v5.__main__.digest", return_value="abc") as hashed,
+                patch(
+                    "v5.__main__.read_panel", side_effect=ValueError("read local")
+                ) as read,
+                self.assertRaisesRegex(ValueError, "read local"),
+                redirect_stdout(io.StringIO()),
+            ):
+                main()
+            download.assert_not_called()
+            read.assert_called_once_with(*paths[:2])
+            self.assertEqual([c.args[0] for c in hashed.call_args_list], paths)
