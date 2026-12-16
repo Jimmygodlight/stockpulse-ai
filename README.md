@@ -38,6 +38,8 @@ January 2, 2025 through December 11, 2026 · 0.05% per side · open positions so
 The expanded study restored 45 former members. Another 45 were missing at some point
 during 2022–26. These previously studied dates leave the live performance question open.
 
+**[First paper forecasts · December 16](evaluation/v6.1/paper/README.md)** — V6 and V6.1 chose identical positions. Check the outcome locally with `python -m v61.scorecard --refresh`. The first 40-session holding period is scheduled to end February 16, 2027.
+
 [Run V6.1](evaluation/v6.1/README.md#run-on-a-vm) · [Compare new paper trades](evaluation/v6.1/README.md#track-new-trades) · [Methods and limitations](evaluation/v6.1/README.md) · [Expanded report](evaluation/v6.1/expanded/report.json)
 
 <details>

@@ -21,6 +21,7 @@ from v5.models import BPS, H
 from v6.__main__ import save
 from v6.events import overlay
 
+from .coverage import check_coverage
 from .dashboard import dashboard
 from .earnings import build, earnings
 from .journal import SESSION, _capture, prior_decisions, record
@@ -65,6 +66,22 @@ def read_policy(path):
     if lock["asof"] < TEST or lock["first_session"] >= "2019-01-01":
         raise ValueError("Invalid policy timeline")
     return lock
+
+
+def matching_report(policy, lock):
+    """Read the original study only when it belongs to this paper experiment."""
+    report = json.loads(policy.with_name("report.json").read_text(encoding="utf-8"))
+    if (
+        not isinstance(report, dict)
+        or report.get("key") != lock["key"]
+        or report.get("end") != lock["asof"]
+        or not lock.get("inputs")
+        or report.get("inputs") != lock["inputs"]
+        or type(report.get("equities")) is not int
+        or report["equities"] < 1
+    ):
+        raise ValueError("The study report does not match this policy")
+    return report
 
 
 def load(root, member_path):
@@ -177,6 +194,10 @@ def run(args):
             or pd.Timestamp(lock["asof"]) not in panel.dates
         ):
             raise ValueError("Missing locked history in SPY calendar")
+        expected = None
+        if args.policy.with_name("report.json").is_file():
+            expected = matching_report(args.policy, lock)["equities"]
+        check_coverage(prices, lock, args.historical, expected_equities=expected)
     if args.sec:
         args.earnings = Path("results/v61-inputs") / stamp / "earnings.csv"
         args.earnings.parent.mkdir(parents=True, exist_ok=True)
