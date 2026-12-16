@@ -1,0 +1,15 @@
+{
+  "version": "6.1",
+  "horizon": 40,
+  "bps": 5,
+  "start": "2022-01-01",
+  "key": "earnings_base",
+  "asof": "2026-12-11",
+  "first_session": "2010-01-04",
+  "historical": false,
+  "inputs": {
+    "prices": "3bc3413404f09c36bbc5ec3c42e54d2570591c818a47768f78a76cd27d9acf60",
+    "filings": "a88b93b32d9afae2198094dc76c397134de77638e0f1ffbdb726bb85f3d3810c",
+    "earnings": "6f39de29d1a9752c6674119d208488b41b9a0ba348677016eeaaba50a6efe827"
+  }
+}

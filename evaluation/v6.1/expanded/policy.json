@@ -1,0 +1,18 @@
+{
+  "version": "6.1",
+  "horizon": 40,
+  "bps": 5,
+  "start": "2022-01-01",
+  "key": "earnings_base",
+  "asof": "2026-12-11",
+  "first_session": "2010-01-04",
+  "historical": true,
+  "inputs": {
+    "prices": "df2a224cef051387cc3e1523a0e70ac4d9d64deae5d0bfdf6ee4735477bd644e",
+    "filings": "93ee9177ca8602fa04d935cbad901455e54cbdfa6fbc5afa5c4db65318924858",
+    "membership": "d55646fabbc70b75f05e1be046f9d0ca803163b750c35ffc03d6b69ec251647c",
+    "earnings": "19777d4d0a8d21fb6ea4052cbc0a8c50984b9275e9c9a42cd44ab52bf8c36b94",
+    "events_0": "81f275c1768e4e7ae3d6b924dc82c5b82fb507dfdbe9754c19899e0650e006dd",
+    "events_1": "2c355cbf5a66ae67df6ac4671fb372232787b406217f511f96dc644c89214122"
+  }
+}
