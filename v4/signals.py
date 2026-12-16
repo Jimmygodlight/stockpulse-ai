@@ -59,7 +59,7 @@ def asof_reports(filings, dates, names):
     return {k: np.column_stack(values) for k, values in result.items()}
 
 
-def prepare(prices, filings):
+def prepare(prices, filings, *, members=None):
     if (
         prices.duplicated(["date", "ticker"]).any()
         or not (prices[["open", "close"]] > 0).all().all()
@@ -81,7 +81,12 @@ def prepare(prices, filings):
     c, o, v = wide("close"), wide("open"), wide("volume")
     r = c.pct_change(fill_method=None)
     risk = r.rolling(63).std().clip(lower=0.004)
-    valid = (days.to_numpy()[:, None] >= added[None, :]) & (c.rolling(253).count() == 253) & (v > 0)
+    # A historical universe must apply before all cross-sectional ranks and fits.
+    if members is None:
+        members = days.to_numpy()[:, None] >= added[None, :]
+    elif members.shape != c.shape or members.dtype != bool:
+        raise ValueError("Expected a boolean membership mask aligned with sessions and tickers")
+    valid = members & (c.rolling(253).count() == 253) & (v > 0)
     valid &= v.rolling(20).min() > 0
     reports = asof_reports(filings, days, symbols)
 

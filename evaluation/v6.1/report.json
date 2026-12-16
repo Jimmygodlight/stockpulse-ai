@@ -1,0 +1,667 @@
+{
+  "start": "2025-01-02",
+  "end": "2026-12-11",
+  "policy": "Reported earnings \u00b7 V6 sizing",
+  "key": "earnings_base",
+  "costs": [
+    {
+      "bps": 0,
+      "spy": 0.22401543078237163,
+      "v4": 0.18811001222128687,
+      "v6": 0.20049066125375603,
+      "v61": 0.18913875984579565
+    },
+    {
+      "bps": 5,
+      "spy": 0.22279202705345358,
+      "v4": 0.17727197473818346,
+      "v6": 0.18894216929439334,
+      "v61": 0.17770627991797205
+    },
+    {
+      "bps": 10,
+      "spy": 0.22156984550608327,
+      "v4": 0.16653545756119437,
+      "v6": 0.17750672521838462,
+      "v61": 0.1663855880706373
+    },
+    {
+      "bps": 20,
+      "spy": 0.2191291416375316,
+      "v4": 0.14536307943586224,
+      "v6": 0.1549704729151562,
+      "v61": 0.14407511733021305
+    },
+    {
+      "bps": 50,
+      "spy": 0.21183617276463673,
+      "v4": 0.08418263595594233,
+      "v6": 0.08995971320568708,
+      "v61": 0.07971290756322813
+    }
+  ],
+  "candidates": [
+    {
+      "key": "v4",
+      "label": "V4 growth",
+      "qualified": true,
+      "objective": 0.5281180714744841,
+      "years": {
+        "2022": 0.005975111526700605,
+        "2023": 0.12969280396944805,
+        "2024": 0.2581153829490379
+      },
+      "total_return": 0.4297762244626102,
+      "sharpe": 0.9774433585920379,
+      "drawdown": -0.1118252859189196,
+      "win_rate": 0.5465425531914894,
+      "trades": 2256,
+      "profit_factor": 1.7696649920332619,
+      "spy_return": 0.27662475412578114,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 3,
+      "threshold": 0.6439287385871495
+    },
+    {
+      "key": "v6",
+      "label": "V6 volatility",
+      "qualified": true,
+      "objective": 0.5666863112297041,
+      "years": {
+        "2022": 0.005377436432953964,
+        "2023": 0.13759113324563277,
+        "2024": 0.279053305750645
+      },
+      "total_return": 0.46286408306230875,
+      "sharpe": 1.032844845241,
+      "drawdown": -0.1139951681166752,
+      "win_rate": 0.5465425531914894,
+      "trades": 2256,
+      "profit_factor": 1.8431756531102448,
+      "spy_return": 0.27662475412578114,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 3,
+      "threshold": 0.6439287385871495
+    },
+    {
+      "key": "limits",
+      "label": "Concentration limits",
+      "qualified": true,
+      "objective": 0.44545830908715295,
+      "years": {
+        "2022": 0.004839194008990466,
+        "2023": 0.10112962667885239,
+        "2024": 0.22159604116472975
+      },
+      "total_return": 0.35164496486184715,
+      "sharpe": 0.9332942482440677,
+      "drawdown": -0.10163241289139391,
+      "win_rate": 0.5474290780141844,
+      "trades": 2256,
+      "profit_factor": 1.7019630889412085,
+      "spy_return": 0.27662475412578114,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 3
+    },
+    {
+      "key": "sector",
+      "label": "Sector leadership \u00b7 capped",
+      "qualified": true,
+      "objective": 0.43064154797567333,
+      "years": {
+        "2022": -0.007112680575080965,
+        "2023": 0.10130755845774875,
+        "2024": 0.22539592947147846
+      },
+      "total_return": 0.3399389679403755,
+      "sharpe": 0.9141384809280596,
+      "drawdown": -0.10228596531389678,
+      "win_rate": 0.5394503546099291,
+      "trades": 2256,
+      "profit_factor": 1.6805500610882065,
+      "spy_return": 0.27662475412578114,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 3
+    },
+    {
+      "key": "sector_base",
+      "label": "Sector leadership \u00b7 V6 sizing",
+      "qualified": true,
+      "objective": 0.5255757962191379,
+      "years": {
+        "2022": -0.006852337451516699,
+        "2023": 0.12780015583604198,
+        "2024": 0.2743309275140309
+      },
+      "total_return": 0.4273425035359497,
+      "sharpe": 0.989185264283399,
+      "drawdown": -0.1174545775085607,
+      "win_rate": 0.535904255319149,
+      "trades": 2256,
+      "profit_factor": 1.8049664949416602,
+      "spy_return": 0.27662475412578114,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 3
+    },
+    {
+      "key": "trend",
+      "label": "Trend consistency \u00b7 capped",
+      "qualified": true,
+      "objective": 0.41675510918202,
+      "years": {
+        "2022": 0.00533352778549645,
+        "2023": 0.10378880452934469,
+        "2024": 0.19339923776080936
+      },
+      "total_return": 0.32428636461429505,
+      "sharpe": 0.9193539178917529,
+      "drawdown": -0.10494806444721327,
+      "win_rate": 0.5500886524822695,
+      "trades": 2256,
+      "profit_factor": 1.7015422771713862,
+      "spy_return": 0.27662475412578114,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 3
+    },
+    {
+      "key": "trend_base",
+      "label": "Trend consistency \u00b7 V6 sizing",
+      "qualified": true,
+      "objective": 0.4709946583459445,
+      "years": {
+        "2022": 0.006712043636529774,
+        "2023": 0.11996950800655615,
+        "2024": 0.2214226786859761
+      },
+      "total_return": 0.37713793793138084,
+      "sharpe": 0.9318551605091069,
+      "drawdown": -0.11317649802272056,
+      "win_rate": 0.5487588652482269,
+      "trades": 2256,
+      "profit_factor": 1.7277456551995023,
+      "spy_return": 0.27662475412578114,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 3
+    },
+    {
+      "key": "confidence",
+      "label": "Calibrated wins \u00b7 capped",
+      "qualified": true,
+      "objective": 0.4115767397875572,
+      "years": {
+        "2022": -0.006317995667522225,
+        "2023": 0.0898787193695667,
+        "2024": 0.22250710203512036
+      },
+      "total_return": 0.3239664754470677,
+      "sharpe": 0.8824206390724173,
+      "drawdown": -0.11673526508905285,
+      "win_rate": 0.5567375886524822,
+      "trades": 2256,
+      "profit_factor": 1.6491408769686606,
+      "spy_return": 0.27662475412578114,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 3
+    },
+    {
+      "key": "confidence_base",
+      "label": "Calibrated wins \u00b7 V6 sizing",
+      "qualified": true,
+      "objective": 0.5196488087601029,
+      "years": {
+        "2022": -0.006259445580538703,
+        "2023": 0.14214687340595233,
+        "2024": 0.2535492737744227
+      },
+      "total_return": 0.42277550146286336,
+      "sharpe": 0.9749925185529339,
+      "drawdown": -0.12402149151525932,
+      "win_rate": 0.56072695035461,
+      "trades": 2256,
+      "profit_factor": 1.7764675225466593,
+      "spy_return": 0.27662475412578114,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 3
+    },
+    {
+      "key": "edge",
+      "label": "Relative return model \u00b7 capped",
+      "qualified": true,
+      "objective": 0.42489670782894434,
+      "years": {
+        "2022": -0.00919233520603946,
+        "2023": 0.0926576878606089,
+        "2024": 0.23491329649772008
+      },
+      "total_return": 0.3369339445867148,
+      "sharpe": 0.8888199676283355,
+      "drawdown": -0.10614213883871926,
+      "win_rate": 0.5407801418439716,
+      "trades": 2256,
+      "profit_factor": 1.6706755458264135,
+      "spy_return": 0.27662475412578114,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 3
+    },
+    {
+      "key": "edge_base",
+      "label": "Relative return model \u00b7 V6 sizing",
+      "qualified": true,
+      "objective": 0.5159764826110111,
+      "years": {
+        "2022": -0.009916288489283387,
+        "2023": 0.13191101521358628,
+        "2024": 0.26953908014131844
+      },
+      "total_return": 0.4227555102475049,
+      "sharpe": 0.9421260121243459,
+      "drawdown": -0.11771554949183005,
+      "win_rate": 0.5398936170212766,
+      "trades": 2256,
+      "profit_factor": 1.7448851697706194,
+      "spy_return": 0.27662475412578114,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 3
+    },
+    {
+      "key": "earnings",
+      "label": "Reported earnings \u00b7 capped",
+      "qualified": true,
+      "objective": 0.46612996705644966,
+      "years": {
+        "2022": 0.00406502945657361,
+        "2023": 0.11191130385465109,
+        "2024": 0.22608425212004257
+      },
+      "total_return": 0.3688387816272125,
+      "sharpe": 0.9688468248357979,
+      "drawdown": -0.10837617154236423,
+      "win_rate": 0.5487588652482269,
+      "trades": 2256,
+      "profit_factor": 1.7428266018661798,
+      "spy_return": 0.27662475412578114,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 3
+    },
+    {
+      "key": "earnings_base",
+      "label": "Reported earnings \u00b7 V6 sizing",
+      "qualified": true,
+      "objective": 0.5454987079417967,
+      "years": {
+        "2022": 0.00415603754459104,
+        "2023": 0.1467403409628678,
+        "2024": 0.2547643601185512
+      },
+      "total_return": 0.44486898648347983,
+      "sharpe": 1.0021411770385766,
+      "drawdown": -0.11728660728478346,
+      "win_rate": 0.5429964539007093,
+      "trades": 2256,
+      "profit_factor": 1.8138133642986605,
+      "spy_return": 0.27662475412578114,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 3,
+      "threshold": 0.6441115171919702
+    }
+  ],
+  "intervals": {
+    "return_gap": [
+      -0.04049439859878592,
+      0.02168323961798394
+    ],
+    "win_gap": [
+      -0.012323846808292942,
+      0.020834458243340456
+    ]
+  },
+  "vs_v4": {
+    "return_gap": [
+      -0.06684054277779677,
+      0.1256545434353793
+    ],
+    "win_gap": [
+      -0.012323846808292942,
+      0.020834458243340456
+    ]
+  },
+  "full_intervals": {
+    "win_rate": [
+      0.43839024799589305,
+      0.6276574513227491
+    ],
+    "exceptional_rate": [
+      null,
+      null
+    ],
+    "excess_return": [
+      -0.4018057410220871,
+      0.4248481845226623
+    ]
+  },
+  "vs_spy": [
+    -0.4224705847658869,
+    0.38855806451853536
+  ],
+  "contribution_vs_v6": {
+    "shared": {
+      "trades": 735,
+      "gap": 0.005208559497176829
+    },
+    "v6_only": {
+      "trades": 726,
+      "gap": 0.014698608767073228
+    },
+    "v61_only": {
+      "trades": 726,
+      "gap": -0.031143057640671257
+    }
+  },
+  "calibration": {
+    "n": 1344,
+    "raw_brier": 0.24955283796177752,
+    "brier": 0.249461944293044
+  },
+  "full": {
+    "v4": {
+      "total_return": 0.2158945944153603,
+      "sharpe": 0.7260373217985985,
+      "drawdown": -0.1571973869037635,
+      "win_rate": 0.5357142857142857,
+      "trades": 1344,
+      "profit_factor": 1.504474583654386,
+      "spy_return": 0.22279202705345358,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 120,
+      "threshold": 0.6439287385871495,
+      "exceptional_dates": 21,
+      "exceptional_count": 63,
+      "exceptional_rate": 0.7301587301587301,
+      "exceptional_start": "2025-04-09",
+      "exceptional_end": "2025-05-08"
+    },
+    "v6": {
+      "total_return": 0.2324082390957165,
+      "sharpe": 0.6972724244827551,
+      "drawdown": -0.16307618330563123,
+      "win_rate": 0.5357142857142857,
+      "trades": 1344,
+      "profit_factor": 1.4692737814670969,
+      "spy_return": 0.22279202705345358,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 120,
+      "threshold": 0.6439287385871495,
+      "exceptional_dates": 21,
+      "exceptional_count": 63,
+      "exceptional_rate": 0.7301587301587301,
+      "exceptional_start": "2025-04-09",
+      "exceptional_end": "2025-05-08"
+    },
+    "v61": {
+      "total_return": 0.22457363307373002,
+      "sharpe": 0.6790724589912547,
+      "drawdown": -0.1631832258900997,
+      "win_rate": 0.5416666666666666,
+      "trades": 1344,
+      "profit_factor": 1.4569416865081395,
+      "spy_return": 0.22279202705345358,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "skipped": 120,
+      "threshold": 0.6441115171919702,
+      "exceptional_dates": 21,
+      "exceptional_count": 52,
+      "exceptional_rate": 0.6153846153846154,
+      "exceptional_start": "2025-04-09",
+      "exceptional_end": "2025-05-08"
+    }
+  },
+  "status": "Previously studied dates. Historical data may contain revisions and omit former constituents.",
+  "v4": {
+    "total_return": 0.17727197473818346,
+    "sharpe": 0.6053289015975993,
+    "drawdown": -0.1571973869037635,
+    "win_rate": 0.5160848733744011,
+    "trades": 1461,
+    "profit_factor": 1.3725856060160677,
+    "spy_return": 0.22279202705345358,
+    "halted": false,
+    "halt_date": null,
+    "unfilled": 0,
+    "skipped": 3,
+    "exceptional_dates": 21,
+    "exceptional_count": 63,
+    "exceptional_rate": 0.7301587301587301,
+    "exceptional_start": "2025-04-09",
+    "exceptional_end": "2025-05-08"
+  },
+  "v6": {
+    "total_return": 0.18894216929439334,
+    "sharpe": 0.5788346866389643,
+    "drawdown": -0.16307618330563123,
+    "win_rate": 0.5160848733744011,
+    "trades": 1461,
+    "profit_factor": 1.3455762722773201,
+    "spy_return": 0.22279202705345358,
+    "halted": false,
+    "halt_date": null,
+    "unfilled": 0,
+    "skipped": 3,
+    "exceptional_dates": 21,
+    "exceptional_count": 63,
+    "exceptional_rate": 0.7301587301587301,
+    "exceptional_start": "2025-04-09",
+    "exceptional_end": "2025-05-08"
+  },
+  "v61": {
+    "total_return": 0.17770627991797205,
+    "sharpe": 0.5506700808963406,
+    "drawdown": -0.1631832258900997,
+    "win_rate": 0.5201916495550992,
+    "trades": 1461,
+    "profit_factor": 1.3256626673910896,
+    "spy_return": 0.22279202705345358,
+    "halted": false,
+    "halt_date": null,
+    "unfilled": 0,
+    "skipped": 3,
+    "exceptional_dates": 21,
+    "exceptional_count": 52,
+    "exceptional_rate": 0.6153846153846154,
+    "exceptional_start": "2025-04-09",
+    "exceptional_end": "2025-05-08"
+  },
+  "events": null,
+  "earnings": {
+    "events": 25610,
+    "matched_events": 20046,
+    "tickers": 489,
+    "sessions": 4010,
+    "covered_stock_days": 849156,
+    "eligible_stock_days": 1513667
+  },
+  "validation_days": {
+    "earnings": 713
+  },
+  "price_rows": 2001340,
+  "equities": 502,
+  "inputs": {
+    "prices": "3bc3413404f09c36bbc5ec3c42e54d2570591c818a47768f78a76cd27d9acf60",
+    "filings": "a88b93b32d9afae2198094dc76c397134de77638e0f1ffbdb726bb85f3d3810c",
+    "earnings": "6f39de29d1a9752c6674119d208488b41b9a0ba348677016eeaaba50a6efe827"
+  },
+  "membership": {
+    "start": "2022-01-03",
+    "end": "2026-12-11",
+    "stale": false,
+    "snapshots": [
+      {
+        "date": "2022-01-03",
+        "members": 505,
+        "covered": 424,
+        "coverage": 0.8396039603960396
+      },
+      {
+        "date": "2023-01-03",
+        "members": 503,
+        "covered": 438,
+        "coverage": 0.8707753479125249
+      },
+      {
+        "date": "2024-01-02",
+        "members": 503,
+        "covered": 450,
+        "coverage": 0.8946322067594433
+      },
+      {
+        "date": "2025-01-02",
+        "members": 503,
+        "covered": 464,
+        "coverage": 0.9224652087475149
+      },
+      {
+        "date": "2026-01-02",
+        "members": 503,
+        "covered": 481,
+        "coverage": 0.9562624254473161
+      },
+      {
+        "date": "2026-12-11",
+        "members": 503,
+        "covered": 502,
+        "coverage": 0.9980119284294234
+      }
+    ],
+    "latest": {
+      "date": "2026-12-11",
+      "members": 503,
+      "covered": 502,
+      "coverage": 0.9980119284294234
+    },
+    "missing_tickers": [
+      "AAL",
+      "AAP",
+      "ABMD",
+      "AES",
+      "ALK",
+      "AMTM",
+      "ANSS",
+      "ATVI",
+      "AVB",
+      "BBWI",
+      "BIO",
+      "BLDR",
+      "BWA",
+      "CAG",
+      "CE",
+      "CERN",
+      "CMA",
+      "CPB",
+      "CTLT",
+      "CTRA",
+      "CTVA",
+      "CTXS",
+      "CZR",
+      "DAY",
+      "DFS",
+      "DISCA",
+      "DISCK",
+      "DISH",
+      "DRE",
+      "DXC",
+      "EA",
+      "EMN",
+      "ENPH",
+      "EPAM",
+      "ETSY",
+      "FBHS",
+      "FMC",
+      "FRC",
+      "GPS",
+      "HES",
+      "HOLX",
+      "HUBB",
+      "INFO",
+      "IPG",
+      "IPGP",
+      "JNPR",
+      "K",
+      "KMX",
+      "KVUE",
+      "LKQ",
+      "LNC",
+      "LUMN",
+      "LW",
+      "MBC",
+      "MHK",
+      "MKTX",
+      "MOH",
+      "MRO",
+      "MTCH",
+      "NLSN",
+      "NWL",
+      "OGN",
+      "PAYC",
+      "PBCT",
+      "PENN",
+      "POOL",
+      "PVH",
+      "PXD",
+      "QRVO",
+      "RHI",
+      "SBNY",
+      "SEDG",
+      "SEE",
+      "SIVB",
+      "SOLS",
+      "TAP",
+      "TECH",
+      "TFX",
+      "TTD",
+      "TWTR",
+      "UA",
+      "UAA",
+      "VFC",
+      "VNO",
+      "WBA",
+      "WBD",
+      "WHR",
+      "XLNX",
+      "XRAY",
+      "ZION"
+    ],
+    "missing_count": 90
+  },
+  "membership_mode": "Snapshot"
+}

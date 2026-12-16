@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="#quick-start"><strong>Run&nbsp;V4</strong></a>&nbsp;·
-  <a href="evaluation/v6/README.md"><strong>V6 research</strong></a>&nbsp;·
+  <a href="evaluation/v6.1/README.md"><strong>V6.1 research</strong></a>&nbsp;·
   <a href="#latest-vm-results"><strong>Latest VM results</strong></a>&nbsp;·
   <a href="#v4-results">V4 results</a>&nbsp;·
   <a href="evaluation/v4/README.md">V4 report</a>&nbsp;·
@@ -21,6 +21,31 @@ open and holding for 10, 20 or 40 trading sessions.
 A strategy can win more trades and still earn less than an index fund.
 StockPulse shows how much money each strategy made after costs, how far the
 portfolio fell from its peak and what buying and holding SPY would have earned.
+
+## V6.1 · Stock selection and historical membership
+
+V6.1 tested seasonal earnings changes, analyst estimates, news sentiment and
+portfolio limits. Both studies selected **reported earnings with V6 position sizing**.
+V6.1 won six more trades than V6 on the original data but earned less money.
+**V4 remains the default.**
+
+| Cumulative return after costs | V6.1 | V6 | V4 | SPY |
+| :--- | ---: | ---: | ---: | ---: |
+| Original 502 stocks | 17.77% | 18.89% | 17.73% | **22.28%** |
+| 547 stocks with historical membership | 14.07% | 16.77% | 16.54% | **22.28%** |
+
+January 2, 2025 through December 11, 2026 · 0.05% per side · open positions sold at the final close.
+The expanded study restored 45 former members. Another 45 were missing at some point
+during 2022–26. These previously studied dates leave the live performance question open.
+
+[Run V6.1](evaluation/v6.1/README.md#run-on-a-vm) · [Compare new paper trades](evaluation/v6.1/README.md#track-new-trades) · [Methods and limitations](evaluation/v6.1/README.md) · [Expanded report](evaluation/v6.1/expanded/report.json)
+
+<details>
+<summary>Preview the V6.1 dashboard</summary>
+
+![V6.1 historical portfolio comparison, drawdowns, stock selections and calibration](evaluation/v6.1/dashboard.png)
+
+</details>
 
 ## V6 · Sizing V4 trades
 
@@ -48,6 +73,14 @@ V6 can now record both strategies side by side on new paper trades.
 </details>
 
 ## Latest VM results
+
+**Google Cloud · December 14, 2026** · [StockPulse 9756df9](https://github.com/Jimmygodlight/stockpulse-ai/commit/9756df915f085a0627ed5ec782ffb756149d0604)
+
+The VM reproduced the [V6 study](evaluation/v6/README.md) at the reported precision.
+V6 earned **18.89%** including open positions sold at the final close and **23.24%**
+on complete 40-session holdings. The V6.1 studies above were run separately.
+
+### Earlier V5.1+ VM run
 
 **Google Cloud · December 13, 2026** · [StockPulse 3eb2271](https://github.com/Jimmygodlight/stockpulse-ai/commit/3eb22712a1b406ed4034764c4fc8ebfdba20a582)
 
@@ -176,6 +209,7 @@ review individual positions.
 | Component | Technology |
 | :--- | :--- |
 | Market and financial data | Yahoo Finance daily prices and SEC EDGAR Company Facts |
+| V6.1 research | Dated index membership, earnings, news, probability calibration and three paper portfolios |
 | V6 research | Volatility sizing, Treasury yields, filing changes and paired paper tracking |
 | V5.1 research | XGBoost, LightGBM, CatBoost, daily ridge regression and an offline HTML dashboard |
 | V4 research | Python, pandas, NumPy and daily ridge regression |
