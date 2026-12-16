@@ -127,8 +127,8 @@ def _load(folder, identity, today):
     return log, previous
 
 
-def _score(log, name, history, sessions):
-    latest = log[sessions[-1]][name]
+def _score(log, name, history, sessions, *, include_fills=False):
+    latest = log.get(sessions[-1], {}).get(name, [])
     stats = {
         "latest_picks": latest,
         "pending": len(latest),
@@ -141,6 +141,8 @@ def _score(log, name, history, sessions):
         "calibrated_brier": None,
         "if_closed_today": None,
     }
+    if include_fills:
+        stats["fills"] = []
     if len(sessions) < 2:
         return stats
     forecasts = {
@@ -187,6 +189,11 @@ def _score(log, name, history, sessions):
     observations = [
         (forecasts[t["signal_date"], t["ticker"]], t["pnl"] > 0) for t in trades
     ]
+    if include_fills:
+        stats["fills"] = [
+            {**trade, "forecast": pick.get("calibrated", pick["probability"])}
+            for trade, (pick, _) in zip(trades, observations, strict=True)
+        ]
     for field, key in (("probability", "brier"), ("calibrated", "calibrated_brier")):
         if observations and all(field in pick for pick, _ in observations):
             stats[key] = sum(

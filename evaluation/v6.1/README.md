@@ -1,6 +1,6 @@
 # StockPulse V6.1 · Can earnings improve stock selection?
 
-[Run on a VM](#run-on-a-vm) · [Expanded study](#rebuild-the-expanded-study) · [Paper journal](#track-new-trades) · [Code](../../v61)
+[Run on a VM](#run-on-a-vm) · [Expanded study](#rebuild-the-expanded-study) · [First paper forecasts](paper/README.md) · [Paper journal](#track-new-trades) · [Code](../../v61)
 
 **V6.1 remains experimental.** Using reported earnings changed which stocks the strategy picked. On the original 502-stock dataset it won six more trades than V6 but earned less money. With 45 former index members added and dated index membership applied, V6.1 trailed both V4 and V6. SPY earned the highest cumulative return in both comparisons.
 
@@ -72,11 +72,17 @@ The simulator charges proportional execution costs on both sides. It models frac
 
 ## Track new trades
 
+**Check the [December 16 forecasts](paper/README.md)** with `python -m v61.scorecard --refresh`. It values the frozen decisions without retraining or using an SEC account. V6 and V6.1 chose the same three positions. This single observation can compare probability estimates and V4 sizing, but it cannot establish a V6.1 return advantage.
+
+### Record your own signals
+
 The [original policy](policy.json) works with the standard price and SEC caches. Use the following once per US trading day **after midnight in New York and before the next 09:30 market open**, allowing time for collection. A complete newer snapshot can also be supplied with `--snapshot` after the close. The expanded rule needs an updated dated membership file for sessions after December 11.
 
 ```bash
 python -m v61 --refresh --sec --policy evaluation/v6.1/policy.json --journal results/v61-paper
 ```
+
+The recorder checks SPY sessions and positive-volume bars for active stocks since the locked date. For a standard snapshot it also checks the minimum number of equities when the original report is available. This count cannot detect a stock replaced by another symbol. An incomplete update stops before recording. Correct the source data and rerun within the capture window. For a changing universe use a policy trained with dated membership.
 
 The rule stays fixed while the regressions update from newly completed outcomes. A refresh first checks for a timely SPY close. The journal accepts signals from 16:00 New York until the next scheduled open, stores the three portfolios together and preserves the first record on a rerun. Missed sessions stay in cash. Prior records determine cooldowns and exposure. The linked checksums catch accidental changes to earlier observations. Save the journal outside an expiring VM.
 
