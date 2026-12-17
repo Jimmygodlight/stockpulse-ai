@@ -19,7 +19,7 @@ From the repository root, serve the bundled site with Python.
 python3 -m http.server 8000 --bind 127.0.0.1 --directory v8/public
 ```
 
-Open [localhost](http://127.0.0.1:8000/). Each load first shows the bundled snapshot and checks the published GitHub feed for a newer recorded close. Open **Data & methodology** to check which source responded. The site contains no broker integration or API keys.
+Open [localhost](http://127.0.0.1:8000/). Each load first shows the bundled snapshot and checks the published GitHub feed for a newer recorded close or revised prices for the same date. Open **Data & methodology** to check which source responded. The site contains no broker integration or API keys.
 
 ### Rebuild the research feed
 
@@ -45,6 +45,10 @@ The [GitHub Actions workflow](../.github/workflows/stockpulse.yml) runs at **05:
 - **To refresh company filings**, add a repository secret called `SEC_USER_AGENT` in [Settings → Secrets and variables → Actions](https://github.com/Jimmygodlight/stockpulse-ai/settings/secrets/actions). Use your name or organization followed by your contact email. It goes to SEC EDGAR in the request header. Never put it in the public feed. Without this secret the job keeps prior ratios, initially through December 11, 2026. New records stop when the newest usable filing exceeds 90 days of age, after March 11, 2027 with the initial file. Individual company data can age out earlier.
 - **If a run fails**, inspect the first error on the Actions page. Invalid or missing bars, incomplete requested SEC updates, an outdated calendar or a missed deadline stop publication. A delisting or ticker change may need a reviewed roster and policy migration. Retry temporary outages with **Run workflow** on `main` before the next open. Skipped sessions remain visible. No retrospective trades are fabricated.
 - **To pause**, disable the workflow in GitHub Actions. Hosting and the last valid snapshot remain available. The site uses a separate static deployment of `v8/public`. A new interface build requires redeploying those files. Daily data updates require no redeployment or Google Cloud VM.
+
+## Release checks
+
+Run `python -m unittest discover -s tests -p 'test_v8*.py'` for the Python checks. With Node.js 24, run `node --test tests/test_v8_dashboard.mjs` to exercise feed revisions, input handling and page selection offline.
 
 ## Model notes and safeguards
 

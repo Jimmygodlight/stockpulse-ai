@@ -681,7 +681,7 @@ async function start() {
       '<p class="empty" role="alert">Market data unavailable. Reload the page to try again.</p>'
     return
   }
-  // Use the checked-in close immediately. Only replace it with a complete newer session.
+  // Use the checked-in close immediately. Recorded feeds may revise prices for this same session.
   try {
     remote = await json(source, {
       cache: 'no-store',
@@ -691,11 +691,14 @@ async function start() {
     if (!valid(remote) || remote.asof < data.asof || !remote.paper.recorded)
       throw Error('Invalid feed')
     status = 'Published close'
-    if (remote.asof > data.asof) {
-      if (dlg.open) dlg.close()
-      mount(remote)
-      notify('Updated to ' + dateLabel(data.asof))
-    }
+    const newer = remote.asof > data.asof
+    if (!newer && JSON.stringify(remote) === JSON.stringify(data)) return
+    const focused = document.activeElement === $('#query') && !!$('#query')
+    mount(remote)
+    if (focused && $('#query')) $('#query').focus()
+    if (dlg.open && dlg.classList.contains('detail')) stock(detail)
+    if (dlg.open && dlg.classList.contains('method')) method()
+    if (newer) notify('Updated to ' + dateLabel(data.asof))
   } catch {
     status = 'Bundled snapshot (daily feed unavailable or older)'
   }
