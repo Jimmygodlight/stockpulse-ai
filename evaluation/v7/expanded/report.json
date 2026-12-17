@@ -1,0 +1,540 @@
+{
+  "start": "2025-01-02",
+  "end": "2026-12-11",
+  "selection": {
+    "qualified": true,
+    "key": "cash",
+    "challenger": "cash",
+    "scores": {
+      "cash": {
+        "min_gain": 0.00015073725592018583,
+        "years_ahead": 2,
+        "qualified": true
+      },
+      "select": {
+        "min_gain": -0.29055713632552593,
+        "years_ahead": 0,
+        "qualified": false
+      },
+      "combined": {
+        "min_gain": -0.2703388868045409,
+        "years_ahead": 0,
+        "qualified": false
+      }
+    }
+  },
+  "validation": {
+    "v6": {
+      "5": {
+        "total_return": 0.43293593213865256,
+        "sharpe": 0.987254059648715,
+        "drawdown": -0.12866179376211584,
+        "halted": false,
+        "halt_date": null,
+        "unfilled": 0,
+        "stock_trades": 2256,
+        "stock_win_rate": 0.5456560283687943,
+        "stock_pnl": 4329.359321386524,
+        "spy_trades": 0,
+        "spy_pnl": 0,
+        "years": {
+          "2022": 0.003510064320548567,
+          "2023": 0.12355496921431786,
+          "2024": 0.27089805731289407
+        },
+        "threshold": 0.6398735971377688
+      },
+      "10": {
+        "total_return": 0.4126439342404782,
+        "sharpe": 0.9507471070731224,
+        "drawdown": -0.13020440755067142,
+        "halted": false,
+        "halt_date": null,
+        "unfilled": 0,
+        "stock_trades": 2256,
+        "stock_win_rate": 0.5412234042553191,
+        "stock_pnl": 4126.439342404779,
+        "spy_trades": 0,
+        "spy_pnl": 0,
+        "years": {
+          "2022": 0.0012664341005428348,
+          "2023": 0.11735256204213718,
+          "2024": 0.2626786070302387
+        }
+      }
+    },
+    "cash": {
+      "5": {
+        "total_return": 0.43340914066710945,
+        "sharpe": 0.9777381404740092,
+        "drawdown": -0.12890675935476448,
+        "halted": false,
+        "halt_date": null,
+        "unfilled": 0,
+        "stock_trades": 2256,
+        "stock_win_rate": 0.5456560283687943,
+        "stock_pnl": 4321.500000890206,
+        "spy_trades": 180,
+        "spy_pnl": 12.591405780886062,
+        "years": {
+          "2022": -0.0005253325524687824,
+          "2023": 0.12411606837513345,
+          "2024": 0.2758135865940663
+        },
+        "threshold": 0.6398735971377688
+      },
+      "10": {
+        "total_return": 0.41279467149639837,
+        "sharpe": 0.9411032324587918,
+        "drawdown": -0.13045589317759243,
+        "halted": false,
+        "halt_date": null,
+        "unfilled": 0,
+        "stock_trades": 2256,
+        "stock_win_rate": 0.5412234042553191,
+        "stock_pnl": 4118.513738864452,
+        "spy_trades": 180,
+        "spy_pnl": 9.432976099530482,
+        "years": {
+          "2022": -0.002819355157461345,
+          "2023": 0.11784539304074615,
+          "2024": 0.26742849412073055
+        }
+      }
+    },
+    "select": {
+      "5": {
+        "total_return": 0.14237879581312662,
+        "sharpe": 0.44648244536182524,
+        "drawdown": -0.17007429926200957,
+        "halted": false,
+        "halt_date": null,
+        "unfilled": 0,
+        "stock_trades": 1741,
+        "stock_win_rate": 0.530729465824239,
+        "stock_pnl": 1423.7879581312657,
+        "spy_trades": 0,
+        "spy_pnl": 0,
+        "years": {
+          "2022": -0.031292727688293054,
+          "2023": 0.11984305060197942,
+          "2024": 0.05307769466238921
+        },
+        "threshold": 0.6435243031956802
+      },
+      "10": {
+        "total_return": 0.12980467203684865,
+        "sharpe": 0.4141566299523561,
+        "drawdown": -0.17132356167919882,
+        "halted": false,
+        "halt_date": null,
+        "unfilled": 0,
+        "stock_trades": 1741,
+        "stock_win_rate": 0.5284319356691557,
+        "stock_pnl": 1298.046720368487,
+        "spy_trades": 0,
+        "spy_pnl": 0,
+        "years": {
+          "2022": -0.03255471387463493,
+          "2023": 0.1142157248146014,
+          "2024": 0.04811194407550379
+        }
+      }
+    },
+    "combined": {
+      "5": {
+        "total_return": 0.16259704533411168,
+        "sharpe": 0.47308469467689995,
+        "drawdown": -0.17072998137129258,
+        "halted": false,
+        "halt_date": null,
+        "unfilled": 0,
+        "stock_trades": 1741,
+        "stock_win_rate": 0.530729465824239,
+        "stock_pnl": 1409.055449493894,
+        "spy_trades": 363,
+        "spy_pnl": 216.91500384722136,
+        "years": {
+          "2022": -0.040316076889108876,
+          "2023": 0.12298316156993039,
+          "2024": 0.07876724442696825
+        },
+        "threshold": 0.6435243031956802
+      },
+      "10": {
+        "total_return": 0.14830099036121402,
+        "sharpe": 0.4392893209415269,
+        "drawdown": -0.1719965967970235,
+        "halted": false,
+        "halt_date": null,
+        "unfilled": 0,
+        "stock_trades": 1741,
+        "stock_win_rate": 0.5284319356691557,
+        "stock_pnl": 1283.2825394517097,
+        "spy_trades": 363,
+        "spy_pnl": 199.72736416042815,
+        "years": {
+          "2022": -0.04170402821976604,
+          "2023": 0.11707648133387871,
+          "2024": 0.07268737303649919
+        }
+      }
+    }
+  },
+  "challenger": "Dynamic cash allocation",
+  "gate": {
+    "key": "v6",
+    "decision": "Keep V6",
+    "reasons": [
+      "The 95% interval for V7 minus V6 spans -0.63 to +4.10 pp.",
+      "V7 failed to beat SPY at 5, 10, 20 bp per side.",
+      "The 95% interval for V7 minus SPY spans -42.55 to +42.08 pp."
+    ]
+  },
+  "costs": [
+    {
+      "bps": 5,
+      "spy": 0.22279202705345358,
+      "spy_drawdown": -0.18755232257133658,
+      "v6": {
+        "total_return": 0.1677187918685039,
+        "sharpe": 0.5288114417047963,
+        "drawdown": -0.1644297781835976,
+        "halted": false,
+        "halt_date": null,
+        "unfilled": 0,
+        "stock_trades": 1461,
+        "stock_win_rate": 0.5160848733744011,
+        "stock_pnl": 1677.1879186850385,
+        "spy_trades": 0,
+        "spy_pnl": 0
+      },
+      "v7": {
+        "total_return": 0.1786988350358969,
+        "sharpe": 0.5459619002574189,
+        "drawdown": -0.1669840746530875,
+        "halted": false,
+        "halt_date": null,
+        "unfilled": 0,
+        "stock_trades": 1461,
+        "stock_win_rate": 0.5160848733744011,
+        "stock_pnl": 1669.6993078861267,
+        "spy_trades": 283,
+        "spy_pnl": 117.28904247284083
+      }
+    },
+    {
+      "bps": 10,
+      "spy": 0.22156984550608327,
+      "spy_drawdown": -0.18755232257133647,
+      "v6": {
+        "total_return": 0.1564657998162211,
+        "sharpe": 0.5015238676696923,
+        "drawdown": -0.16489817482473457,
+        "halted": false,
+        "halt_date": null,
+        "unfilled": 0,
+        "stock_trades": 1461,
+        "stock_win_rate": 0.5133470225872689,
+        "stock_pnl": 1564.6579981622092,
+        "spy_trades": 0,
+        "spy_pnl": 0
+      },
+      "v7": {
+        "total_return": 0.16668302653451006,
+        "sharpe": 0.5178029039062173,
+        "drawdown": -0.16746344387128387,
+        "halted": false,
+        "halt_date": null,
+        "unfilled": 0,
+        "stock_trades": 1461,
+        "stock_win_rate": 0.5133470225872689,
+        "stock_pnl": 1556.869366336787,
+        "spy_trades": 283,
+        "spy_pnl": 109.96089900831342
+      }
+    },
+    {
+      "bps": 20,
+      "spy": 0.2191291416375316,
+      "spy_drawdown": -0.18755232257133647,
+      "v6": {
+        "total_return": 0.13428952726732168,
+        "sharpe": 0.44696135254660535,
+        "drawdown": -0.1658338494596303,
+        "halted": false,
+        "halt_date": null,
+        "unfilled": 0,
+        "stock_trades": 1461,
+        "stock_win_rate": 0.5051334702258727,
+        "stock_pnl": 1342.895272673215,
+        "spy_trades": 0,
+        "spy_pnl": 0
+      },
+      "v7": {
+        "total_return": 0.1430219372655055,
+        "sharpe": 0.4614975898857535,
+        "drawdown": -0.16842105831942922,
+        "halted": false,
+        "halt_date": null,
+        "unfilled": 0,
+        "stock_trades": 1461,
+        "stock_win_rate": 0.5051334702258727,
+        "stock_pnl": 1334.6379753728438,
+        "spy_trades": 283,
+        "spy_pnl": 95.58139728221214
+      }
+    }
+  ],
+  "fixed_half_costs": [
+    {
+      "bps": 5,
+      "total_return": 0.22524338945487754,
+      "sharpe": 0.6281291340653161,
+      "drawdown": -0.18248089273175505,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "stock_trades": 1461,
+      "stock_win_rate": 0.5160848733744011,
+      "stock_pnl": 1723.201401673074,
+      "spy_trades": 373,
+      "spy_pnl": 529.2324928757008
+    },
+    {
+      "bps": 10,
+      "total_return": 0.21189551002100426,
+      "sharpe": 0.5996051372997275,
+      "drawdown": -0.18302179478526326,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "stock_trades": 1461,
+      "stock_win_rate": 0.5133470225872689,
+      "stock_pnl": 1605.9826687769003,
+      "spy_trades": 373,
+      "spy_pnl": 512.9724314331404
+    },
+    {
+      "bps": 20,
+      "total_return": 0.185638231423221,
+      "sharpe": 0.5425687403355521,
+      "drawdown": -0.1841020738646113,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "stock_trades": 1461,
+      "stock_win_rate": 0.5051334702258727,
+      "stock_pnl": 1375.3757280509421,
+      "spy_trades": 373,
+      "spy_pnl": 481.00658618126437
+    }
+  ],
+  "decisions": {
+    "kept": 1461,
+    "replaced": 0,
+    "rejected": 0
+  },
+  "screen": {
+    "kept": 87,
+    "replaced": 981,
+    "rejected": 393
+  },
+  "completed": {
+    "v6": {
+      "trades": 1344,
+      "win_rate": 0.5394345238095238,
+      "beat_rate": 0.46279761904761907,
+      "matched_spy_gap": 0.009638380021150833,
+      "beat_brier": 0.25162849939909926,
+      "threshold": 0.6398735971377688,
+      "exceptional_trades": 64,
+      "exceptional_dates": 22,
+      "exceptional_rate": 0.703125,
+      "exceptional_gap": -0.06196705664398172
+    },
+    "v7": {
+      "trades": 1344,
+      "win_rate": 0.5394345238095238,
+      "beat_rate": 0.46279761904761907,
+      "matched_spy_gap": 0.009589091603992688,
+      "beat_brier": 0.25162849939909926,
+      "threshold": 0.6398735971377688,
+      "exceptional_trades": 64,
+      "exceptional_dates": 22,
+      "exceptional_rate": 0.703125,
+      "exceptional_gap": -0.06196116781296426
+    }
+  },
+  "intervals": {
+    "v6": [
+      -0.006302212640694199,
+      0.04103811547262171
+    ],
+    "spy": [
+      -0.42547439531146913,
+      0.420751461757191
+    ]
+  },
+  "diagnostics": {
+    "select": {
+      "total_return": 0.03546835301618456,
+      "sharpe": 0.197545044528961,
+      "drawdown": -0.16845325741200723,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "stock_trades": 1068,
+      "stock_win_rate": 0.5149812734082397,
+      "stock_pnl": 354.6835301618433,
+      "spy_trades": 0,
+      "spy_pnl": 0
+    },
+    "combined": {
+      "total_return": 0.042185420064502877,
+      "sharpe": 0.21244893646024504,
+      "drawdown": -0.1762213514559562,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "stock_trades": 1068,
+      "stock_win_rate": 0.5149812734082397,
+      "stock_pnl": 312.70244046976035,
+      "spy_trades": 370,
+      "spy_pnl": 109.1517601752679
+    },
+    "fixed_50": {
+      "total_return": 0.22524338945487754,
+      "sharpe": 0.6281291340653161,
+      "drawdown": -0.18248089273175505,
+      "halted": false,
+      "halt_date": null,
+      "unfilled": 0,
+      "stock_trades": 1461,
+      "stock_win_rate": 0.5160848733744011,
+      "stock_pnl": 1723.201401673074,
+      "spy_trades": 373,
+      "spy_pnl": 529.2324928757008
+    },
+    "fixed_100": {
+      "total_return": -0.06661921731863729,
+      "sharpe": -0.22937793151749114,
+      "drawdown": -0.2003833569305542,
+      "halted": true,
+      "halt_date": "2025-04-08",
+      "unfilled": 0,
+      "stock_trades": 195,
+      "stock_win_rate": 0.40512820512820513,
+      "stock_pnl": -779.7515553880431,
+      "spy_trades": 48,
+      "spy_pnl": 113.55938220166898
+    }
+  },
+  "version": "7.0",
+  "historical": true,
+  "equities": 547,
+  "membership": {
+    "start": "2022-01-03",
+    "end": "2026-12-11",
+    "stale": false,
+    "snapshots": [
+      {
+        "date": "2022-01-03",
+        "members": 505,
+        "covered": 465,
+        "coverage": 0.9207920792079208
+      },
+      {
+        "date": "2023-01-03",
+        "members": 503,
+        "covered": 476,
+        "coverage": 0.9463220675944334
+      },
+      {
+        "date": "2024-01-02",
+        "members": 503,
+        "covered": 481,
+        "coverage": 0.9562624254473161
+      },
+      {
+        "date": "2025-01-02",
+        "members": 503,
+        "covered": 486,
+        "coverage": 0.9662027833001988
+      },
+      {
+        "date": "2026-01-02",
+        "members": 503,
+        "covered": 493,
+        "coverage": 0.9801192842942346
+      },
+      {
+        "date": "2026-12-11",
+        "members": 503,
+        "covered": 502,
+        "coverage": 0.9980119284294234
+      }
+    ],
+    "latest": {
+      "date": "2026-12-11",
+      "members": 503,
+      "covered": 502,
+      "coverage": 0.9980119284294234
+    },
+    "missing_tickers": [
+      "ABMD",
+      "AES",
+      "ANSS",
+      "ATVI",
+      "AVB",
+      "CERN",
+      "CMA",
+      "CTLT",
+      "CTRA",
+      "CTXS",
+      "DAY",
+      "DFS",
+      "DISCA",
+      "DISCK",
+      "DISH",
+      "DRE",
+      "EA",
+      "FBHS",
+      "FRC",
+      "GPS",
+      "HES",
+      "HOLX",
+      "HUBB",
+      "INFO",
+      "IPG",
+      "JNPR",
+      "K",
+      "KVUE",
+      "MBC",
+      "MRO",
+      "NLSN",
+      "OGN",
+      "PBCT",
+      "PXD",
+      "QRVO",
+      "SBNY",
+      "SEE",
+      "SIVB",
+      "SOLS",
+      "TECH",
+      "TWTR",
+      "UA",
+      "WBA",
+      "WBD",
+      "XLNX"
+    ],
+    "missing_count": 45
+  },
+  "inputs": {
+    "prices": "df2a224cef051387cc3e1523a0e70ac4d9d64deae5d0bfdf6ee4735477bd644e",
+    "filings": "93ee9177ca8602fa04d935cbad901455e54cbdfa6fbc5afa5c4db65318924858",
+    "membership": "d55646fabbc70b75f05e1be046f9d0ca803163b750c35ffc03d6b69ec251647c"
+  },
+  "price_rows": 2177642,
+  "status": "Research on previously studied dates. Historical membership and revisions can bias returns."
+}

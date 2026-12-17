@@ -2,7 +2,8 @@
 
 <p align="center">
   <a href="#quick-start"><strong>Run&nbsp;V4</strong></a>&nbsp;·
-  <a href="evaluation/v6.1/README.md"><strong>V6.1 research</strong></a>&nbsp;·
+  <a href="evaluation/v7/README.md"><strong>V7 research</strong></a>&nbsp;·
+  <a href="evaluation/v6.1/README.md">V6.1</a>&nbsp;·
   <a href="#latest-vm-results"><strong>Latest VM results</strong></a>&nbsp;·
   <a href="#v4-results">V4 results</a>&nbsp;·
   <a href="evaluation/v4/README.md">V4 report</a>&nbsp;·
@@ -21,6 +22,28 @@ open and holding for 10, 20 or 40 trading sessions.
 A strategy can win more trades and still earn less than an index fund.
 StockPulse shows how much money each strategy made after costs, how far the
 portfolio fell from its peak and what buying and holding SPY would have earned.
+
+## V7 · Cash allocation and stock selection
+
+V7 tested how much of each day's unused budget to put into SPY and whether to replace individual stocks based on their expected returns relative to SPY. **Dynamic cash allocation improved returns on both datasets.** The stock filter hurt returns, and neither study cleared all the paper-trading requirements. The comparison retains V6. V4 remains the default workflow.
+
+| Cumulative return after costs | V7 dynamic cash | V6 | SPY |
+| :--- | ---: | ---: | ---: |
+| Original 502 stocks | 19.91% | 18.89% | **22.28%** |
+| 547 stocks with historical membership | 17.87% | 16.77% | **22.28%** |
+
+January 2, 2025 through December 11, 2026 · 0.05% per side · all positions sold at the final close.
+
+On the expanded dataset, V7 kept the same 1,461 stock trades as V6. **51.61% were profitable.** Extra SPY exposure increased maximum drawdown from 16.44% to 16.70%. A separate fixed allocation earned 22.52% at 0.05% costs per side but fell behind SPY when those costs doubled. These dates have been studied before.
+
+[Run V7 on saved inputs](evaluation/v7/README.md#run-the-study) · [Results and decision rules](evaluation/v7/README.md) · [Expanded report](evaluation/v7/expanded/report.json)
+
+<details>
+<summary>Preview the V7 comparison</summary>
+
+![V7 portfolio returns, risk, trading costs and decision to retain V6](evaluation/v7/dashboard.png)
+
+</details>
 
 ## V6.1 · Stock selection and historical membership
 
