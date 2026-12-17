@@ -230,9 +230,10 @@ function screener() {
     title() +
     `<section class="card">
     <div class="filters">${choices(['All stocks', 'Signals', 'Watchlist'], screen.mode, 'mode')}
-    <label class="input">${ic('search')}<input id="query" type="search" aria-label="Filter by stock" placeholder="Ticker or company" value="${escape(screen.term)}"></label>
+    <label class="input">${ic('search')}<input id="query" type="search" aria-label="Filter by stock" placeholder="Ticker or company"></label>
     <label class="select"><select id="sector" aria-label="Filter by sector"><option value="">All sectors</option>${sectors.map((v) => `<option ${v === screen.sector ? 'selected' : ''}>${escape(v)}</option>`).join('')}</select>${ic('chevron-down')}</label></div>
     <div id="table"></div></section><p class="caption">V6 ranks stocks by price trend, revenue growth and quality. Win and net estimates cover 40 trading sessions. Volatility uses 63 sessions. Select a company for details.</p>`
+  $('#query').value = screen.term
   $('#query').oninput = (e) => {
     screen.term = e.target.value
     screen.page = 1
@@ -487,7 +488,19 @@ function render() {
         ? a.setAttribute('aria-current', 'page')
         : a.removeAttribute('aria-current'),
     )
-  ;({ overview, screener, portfolio, backtests })[page]()
+  switch (page) {
+    case 'screener':
+      screener()
+      break
+    case 'portfolio':
+      portfolio()
+      break
+    case 'backtests':
+      backtests()
+      break
+    default:
+      overview()
+  }
   clearCharts()
 }
 function toggleStar(t) {
@@ -531,12 +544,13 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('button,tr[data-stock]')
   if (!b) return
   const d = b.dataset
-  if (d.action === 'theme' || (data && d.action)) actions[d.action]()
-  else if (d.star) toggleStar(d.star)
-  else if (d.stock) {
+  if ((d.action === 'theme' || data) && Object.hasOwn(actions, d.action)) actions[d.action]()
+  else if (!data) return
+  else if (d.star && Object.hasOwn(byTicker, d.star)) toggleStar(d.star)
+  else if (d.stock && Object.hasOwn(byTicker, d.stock)) {
     detailRange = '1Y'
     stock(d.stock)
-  } else if (d.period) {
+  } else if (Object.hasOwn(periods, d.period)) {
     const isDetail = dlg.open,
       el = isDetail ? dlg : $('.benchmark')
     const s = isDetail ? byTicker[detail] : byTicker.SPY
@@ -612,13 +626,21 @@ function valid(d) {
   const tickers = new Set(d.stocks.map((s) => s.ticker))
   const date = (v) => /^\d{4}-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v))
   return (
+    ['loggedDays', 'missingSessions', 'closed', 'open', 'pending', 'unfilled'].every(
+      (key) => Number.isSafeInteger(d.paper[key]) && d.paper[key] >= 0,
+    ) &&
+    date(d.paper.start) &&
+    (!d.paper.halted || date(d.paper.haltDate)) &&
     tickers.size === 503 &&
     tickers.has('SPY') &&
     d.dates.every(date) &&
     date(d.filingsAsOf) &&
     d.stocks.every(
       (s) =>
-        /^[A-Z][A-Z0-9-]*$/.test(s.ticker) &&
+        typeof s.ticker === 'string' &&
+        /^[A-Z][A-Z0-9-]{0,10}$/.test(s.ticker) &&
+        (s.score == null || Number.isFinite(s.score)) &&
+        (s.filed == null || date(s.filed)) &&
         (!s.cik || /^\d+$/.test(s.cik)) &&
         typeof s.name === 'string' &&
         typeof s.sector === 'string' &&
@@ -626,9 +648,13 @@ function valid(d) {
         s.prices.every((v) => v === null || Number.isFinite(v)) &&
         last(s) > 0,
     ) &&
+    Array.isArray(d.paper.curve) &&
     d.paper.curve.length &&
     d.paper.curve.every((c) => date(c.date) && Number.isFinite(c.value)) &&
-    d.picks.every((s) => tickers.has(s.ticker)) &&
+    Array.isArray(d.picks) &&
+    d.picks.every((s) => tickers.has(s.ticker) && Number.isFinite(s.probability)) &&
+    Array.isArray(d.paper.signals) &&
+    d.paper.signals.length > 0 &&
     d.paper.signals.every(
       (s) => tickers.has(s.ticker) && date(s.date) && date(s.entryDate) && date(s.exitDate),
     )
@@ -638,7 +664,9 @@ function mount(feed) {
   data = feed
   byTicker = Object.fromEntries(data.stocks.map((s) => [s.ticker, s]))
   stocks = data.stocks.filter((s) => s.ticker !== 'SPY')
-  watch = watch.filter((t) => Object.hasOwn(byTicker, t))
+  watch = Array.isArray(watch)
+    ? watch.filter((t) => typeof t === 'string' && Object.hasOwn(byTicker, t))
+    : []
   sectors = [...new Set(stocks.map((s) => s.sector))].sort()
   render()
 }
