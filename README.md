@@ -1,14 +1,18 @@
-# ![StockPulse AI](evaluation/v4/performance.svg)
+# StockPulse AI
 
-<p align="center">
-  <a href="#quick-start"><strong>Run&nbsp;V4</strong></a>&nbsp;·
-  <a href="evaluation/v7/README.md"><strong>V7 research</strong></a>&nbsp;·
-  <a href="evaluation/v6.1/README.md">V6.1</a>&nbsp;·
-  <a href="#latest-vm-results"><strong>Latest VM results</strong></a>&nbsp;·
-  <a href="#v4-results">V4 results</a>&nbsp;·
-  <a href="evaluation/v4/README.md">V4 report</a>&nbsp;·
-  <a href="evaluation/v4/metrics.csv">Chart data</a>
-</p>
+**Explore 502 US stocks, follow a simulated portfolio and compare results with the S&P 500.**
+
+[**Open StockPulse V8**](https://stockpulse-v8.elated-basil-3696.chatgpt.site/) · [Stock screener](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#screener) · [Paper portfolio](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio) · [Backtests](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests)
+
+[![StockPulse V8 with the interactive SPY price chart and a five-stock watchlist](v8/overview.jpg)](https://stockpulse-v8.elated-basil-3696.chatgpt.site/)
+
+## V8 · Daily research dashboard
+
+Press `/` to find a company. Open its chart to see what drove its rank, the model’s estimated chance of a gain and how that compares with beating SPY. Star companies to keep a watchlist on your device.
+
+The paper portfolio follows **V6**. Its first three signals were recorded on December 16, 2026. The first full 40-session outcomes are due **February 16, 2027**. A win estimate beside a signal is a forecast. The journal measures the result after fees.
+
+[Run V8 locally](v8/README.md#run-locally) · [Daily update status](https://github.com/Jimmygodlight/stockpulse-ai/actions/workflows/stockpulse.yml) · [Published data](https://github.com/Jimmygodlight/stockpulse-ai/tree/v8-data) · [Latest VM results](#latest-vm-results) · [Original V4 study](#v4-results)
 
 ## 🧠 What it does
 
@@ -98,6 +102,18 @@ V6 can now record both strategies side by side on new paper trades.
 </details>
 
 ## Latest VM results
+
+**Google Cloud · December 17, 2026** · [StockPulse 32c3fa8](https://github.com/Jimmygodlight/stockpulse-ai/commit/32c3fa81e4f945132049d22cba8aecdcd8f7297c)
+
+The VM reproduced the [502-stock V7 comparison](evaluation/v7/report.json) at all three trading costs. SPY led at each fee level. The 95% interval for V7's advantage over V6 ranged from −0.76 to +4.10 percentage points, so the paper portfolio keeps V6.
+
+| Cost per side | V7 net | V6 net | SPY net | V7 drawdown |
+| :--- | ---: | ---: | ---: | ---: |
+| 0.05% | 19.91% | 18.89% | 22.28% | −16.69% |
+| 0.10% | 18.69% | 17.75% | 22.16% | −16.74% |
+| 0.20% | 16.28% | 15.50% | 21.91% | −16.85% |
+
+### Earlier V6 VM run
 
 **Google Cloud · December 14, 2026** · [StockPulse 9756df9](https://github.com/Jimmygodlight/stockpulse-ai/commit/9756df915f085a0627ed5ec782ffb756149d0604)
 
@@ -222,7 +238,9 @@ stocks qualified for a trade.
 
 ## 📸 Dashboard demo
 
-The banner and screenshot show the original study through December 10, 2026.
+![V4 performance](evaluation/v4/performance.svg)
+
+The chart and screenshot show the original study through December 10, 2026.
 The **Overview** compares V4 with SPY. In the local dashboard, switch between
 return and drawdown, inspect the latest **Signals** or open **Trades** to
 review individual positions.
@@ -233,6 +251,7 @@ review individual positions.
 
 | Component | Technology |
 | :--- | :--- |
+| V8 web app | JavaScript, SVG charts, CSS, Python and scheduled GitHub Actions |
 | Market and financial data | Yahoo Finance daily prices and SEC EDGAR Company Facts |
 | V6.1 research | Dated index membership, earnings, news, probability calibration and three paper portfolios |
 | V6 research | Volatility sizing, Treasury yields, filing changes and paired paper tracking |
@@ -244,6 +263,8 @@ review individual positions.
 <a name="quick-start"></a>
 
 ## 📦 Install and run
+
+[Use the hosted V8 dashboard](https://stockpulse-v8.elated-basil-3696.chatgpt.site/) or [run V8 locally](v8/README.md#run-locally). The following steps reproduce the original V4 study.
 
 V4 runs locally with **Git**, **Python 3.11–3.13** and internet access for
 the downloads. It needs no Google Cloud account or paid API keys. It sends no

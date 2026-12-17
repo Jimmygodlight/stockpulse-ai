@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Explore StockPulse's end-of-day equity signals, forward paper portfolio, and cost-adjusted historical research against SPY."
+    />
+    <title>StockPulse · Market overview</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="inter.woff2" />
+    <link rel="stylesheet" href="app.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header>
+      <div class="wrap bar">
+        <a href="#overview" class="wordmark"
+          ><img src="mark.svg" width="36" height="32" alt="" />StockPulse</a
+        >
+        <nav aria-label="Research">
+          <a href="#overview">Overview</a><a href="#screener">Screener</a
+          ><a href="#portfolio">Paper portfolio</a><a href="#backtests">Backtests</a>
+        </nav>
+        <div class="tools">
+          <button class="search" aria-label="Find a stock" data-action="search">
+            <svg class="icon"><use href="icons.svg#search" /></svg><span>Search stocks</span
+            ><kbd>/</kbd>
+          </button>
+          <button
+            class="iconbtn"
+            aria-label="Toggle color theme"
+            id="theme"
+            data-action="theme"
+          ></button>
+          <a
+            class="iconbtn"
+            href="https://github.com/Jimmygodlight/stockpulse-ai"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="StockPulse on GitHub"
+            ><svg class="brand-icon"><use href="icons.svg#github" /></svg
+          ></a>
+        </div>
+      </div>
+    </header>
+    <main id="content" class="wrap" tabindex="-1">
+      <div class="loading" role="status">Loading the market close…</div>
+    </main>
+    <footer class="wrap">
+      <span>StockPulse V8 <span class="dot">·</span> Research and paper trading only</span
+      ><button data-action="method">Data &amp; methodology</button>
+    </footer>
+    <dialog id="dialog" aria-labelledby="title"></dialog>
+    <div id="toast" aria-live="polite"></div>
+  </body>
+</html>

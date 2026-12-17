@@ -1,0 +1,57 @@
+# StockPulse V8
+
+[Open the dashboard](https://stockpulse-v8.elated-basil-3696.chatgpt.site/) · [Latest data](https://github.com/Jimmygodlight/stockpulse-ai/tree/v8-data) · [Daily job](https://github.com/Jimmygodlight/stockpulse-ai/actions/workflows/stockpulse.yml)
+
+V8 brings the existing V6 paper strategy and V7 benchmark research into a single site. It keeps the original ranking, position sizing and exit rules. A release of the interface provides no new evidence that the strategy beats SPY.
+
+## Use the dashboard
+
+- **Overview** shows the last adjusted close in USD. Inspect a chart with the pointer, touch or arrow keys. Sector bars are equal-weight daily moves. Select one to filter the screener.
+- **Screener** ranks 502 US stocks. Press `/` to search for a ticker or company. Select a company for its 40-session win and net return estimates, estimated chance of beating SPY, 63-session annualized volatility, model explanation and SEC link. Missing estimates indicate insufficient eligible data. Stars and theme preferences stay in the browser.
+- **Paper portfolio** starts at $10,000. Export the dated journal as CSV. A pending order has no P&L. Open positions are valued as if sold at the last close. Only completed positions count toward the observed win rate.
+- **Backtests** replays the original 502-stock study and a 547-stock study with historical membership. Each point comes from the [V7 evaluation](../evaluation/v7/README.md). The chart uses 0.05% costs per side. The table also shows 0.10% and 0.20%.
+
+## Run locally
+
+From the repository root, serve the bundled site with Python.
+
+```bash
+python3 -m http.server 8000 --bind 127.0.0.1 --directory v8/public
+```
+
+Open [localhost](http://127.0.0.1:8000/). Each load first shows the bundled snapshot and checks the published GitHub feed for a newer recorded close. Open **Data & methodology** to check which source responded. The site contains no broker integration or API keys.
+
+### Rebuild the research feed
+
+Use Python 3.13 in a virtual environment. To reuse a validated V8 snapshot, supply a folder with `us.csv` and `filings.csv` covering the pinned universe through December 16, 2026 or later.
+
+```bash
+python -m pip install -r requirements-forecast.txt
+python -m v8 --snapshot results/v8-inputs --output results/preview.json
+```
+
+To fetch prices and **record** a new close in a separate local journal, run the following between 16:15 New York time and the next scheduled opening at 09:30. Allow time for the downloads and model fits. Omitting `--record` produces a preview for an unrecorded close.
+
+```bash
+python -m v8 --refresh --record --journal results/v8-journal --output results/close.json
+```
+
+The first download starts in 2010 and uses a few hundred MB. Repeated runs reuse `results/v8-inputs`. To reproduce the public book, also copy its complete [journal directory](https://github.com/Jimmygodlight/stockpulse-ai/tree/v8-data) once it exists. An empty journal starts from the [December 16 V6 picks](../evaluation/v6.1/paper/2026-12-16.json). Never combine local experiments with the public journal. To rebuild the historical browser data after a new paired evaluation, run `python -m v8.history`.
+
+## How the daily job works
+
+The [GitHub Actions workflow](../.github/workflows/stockpulse.yml) runs at **05:35 UTC Tuesday through Saturday**. That is 00:35 EST or 01:35 EDT after the previous US market day. GitHub can delay scheduled runs. The job reads code from `main`, validates the adjusted price history for SPY and every stock in [the roster](roster.csv), and writes only `data.json` and new dated decisions to `v8-data`. The price cache can be rebuilt. Keep the journal branch intact.
+
+- **To refresh company filings**, add a repository secret called `SEC_USER_AGENT` in [Settings → Secrets and variables → Actions](https://github.com/Jimmygodlight/stockpulse-ai/settings/secrets/actions). Use your name or organization followed by your contact email. It goes to SEC EDGAR in the request header. Never put it in the public feed. Without this secret the job keeps prior ratios, initially through December 11, 2026. New records stop when the newest usable filing exceeds 90 days of age, after March 11, 2027 with the initial file. Individual company data can age out earlier.
+- **If a run fails**, inspect the first error on the Actions page. Invalid or missing bars, incomplete requested SEC updates, an outdated calendar or a missed deadline stop publication. A delisting or ticker change may need a reviewed roster and policy migration. Retry temporary outages with **Run workflow** on `main` before the next open. Skipped sessions remain visible. No retrospective trades are fabricated.
+- **To pause**, disable the workflow in GitHub Actions. Hosting and the last valid snapshot remain available. The site uses a separate static deployment of `v8/public`. A new interface build requires redeploying those files. Daily data updates require no redeployment or Google Cloud VM.
+
+## Model notes and safeguards
+
+The default explanations use actual signed contributions to the V6 rank and the separate V7 spread estimate. The probabilities are statistical estimates and can be poorly calibrated. V6 assigns up to three different sectors a share of each day's allocation and adjusts exposure with SPY volatility. The simulator rotates through 40 daily allocations, charges five basis points on both entry and exit, and halts new entries at the drawdown limit. A halt cannot guarantee a maximum loss.
+
+The first three decisions are frozen from the V6.1 journal. Further decisions use linked checksums and a cutoff before the next open. Historical adjustments can change valuations. The fixed roster excludes HUBB because its original price history failed validation. Selection and revision bias remain. For the full methodology see [V6](../evaluation/v6/README.md) and [V7](../evaluation/v7/README.md).
+
+An optional `--explain-with openai` or `--explain-with gemini` makes one potentially billable request with the selected tickers and candidate facts. Supply `OPENAI_API_KEY` or `GEMINI_API_KEY` through your local environment. Only validated fact choices enter notes. Provider output cannot change a trade. This option is off in the scheduled job.
+
+Inter, Lucide and Simple Icons notices are in [licenses.txt](public/licenses.txt). Company marks belong to their owners. Price and filing data remain subject to their providers' terms.
