@@ -1,0 +1,25 @@
+{
+  "version": "7.0",
+  "asof": "2026-12-11",
+  "key": "v6",
+  "validation_challenger": "cash",
+  "decision": "Keep V6",
+  "bps": 5,
+  "horizon": 40,
+  "inputs": {
+    "prices": "3bc3413404f09c36bbc5ec3c42e54d2570591c818a47768f78a76cd27d9acf60",
+    "filings": "a88b93b32d9afae2198094dc76c397134de77638e0f1ffbdb726bb85f3d3810c"
+  },
+  "historical": false,
+  "screen": {
+    "min_net": 0.005,
+    "min_excess": 0.0025,
+    "switch": 0.005,
+    "alternatives": 3
+  },
+  "last_plan": {
+    "stocks": 0.2808868549483826,
+    "spy": 0.0,
+    "cash": 0.7191131450516174
+  }
+}

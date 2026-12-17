@@ -63,6 +63,28 @@ def _orders(picks, dates):
     return groups
 
 
+def _add_spy(orders, fractions):
+    if fractions is not None and (
+        not isinstance(fractions, pd.Series)
+        or not isinstance(fractions.index, pd.DatetimeIndex)
+        or not fractions.index.is_unique
+        or fractions.index.hasnans
+        or fractions.dtype.kind not in "iuf"
+        or fractions.isna().any()
+        or not fractions.between(0, 1).all()
+        or not pd.Index(list(orders)).isin(fractions.index).all()
+    ):
+        raise ValueError("Supply one SPY fraction in [0, 1] per signal date")
+    for day, basket in orders.items():
+        used = sum(w for _, w in basket)
+        if fractions is not None and used == 0:
+            continue
+        fraction = 1.0 if fractions is None else float(fractions.at[day])
+        weight = (1.0 - used) * fraction
+        if weight > 1e-10:
+            basket.append(("SPY", weight))
+
+
 def simulate(
     picks,
     prices,
@@ -73,6 +95,7 @@ def simulate(
     *,
     invest_residual=False,
     liquidate_at_end=False,
+    residual_fractions=None,
 ):
     """Backtest preselected orders. All reported returns are fractions.
 
@@ -85,6 +108,9 @@ def simulate(
     A halt cannot guarantee a drawdown cap.
     For positive horizons only, invest_residual sends any unallocated portion
     of a nonempty order basket to SPY at the same execution times and fees.
+    Alternatively, residual_fractions is a Series indexed by signal date. Each
+    value sends that fraction of the planned residual to SPY. Missing fills
+    stay cash. A schedule may span more dates than the simulation.
     liquidate_at_end marks remaining positions as exits at the final close.
     """
     if not isinstance(horizon, Integral) or horizon < 0:
@@ -97,13 +123,12 @@ def simulate(
         raise ValueError("Check capital, trading costs and drawdown limit")
     bars, dates, spy = _calendar(prices)
     orders = _orders(picks, dates)
-    if horizon == 0 and (invest_residual or liquidate_at_end):
+    if horizon == 0 and (invest_residual or liquidate_at_end or residual_fractions is not None):
         raise ValueError("Sensitivity scenarios require a positive holding period")
-    if invest_residual:
-        for basket in orders.values():
-            residual = 1.0 - sum(w for _, w in basket)
-            if residual > 1e-10:
-                basket.append(("SPY", residual))
+    if invest_residual and residual_fractions is not None:
+        raise ValueError("Choose either invest_residual or residual_fractions")
+    if invest_residual or residual_fractions is not None:
+        _add_spy(orders, residual_fractions)
     labels = dates.strftime("%Y-%m-%d").tolist()
     fee = float(bps) / 10000
     capital = float(capital)
