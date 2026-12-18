@@ -265,3 +265,31 @@ test('Navigation stays on known views and search text stays in the input', async
   element('#query').oninput({ target: { value: 'Apple Inc.' } })
   assert(element('#table').innerHTML.includes('AAPL'))
 })
+
+test('Both daily totals include tiny moves but exclude unchanged stocks', async () => {
+  const remoteMarket = read('market.json')
+  for (const [ticker, day] of [
+    ['SOFI', -0.00001],
+    ['ARM', 0.00001],
+    ['TSM', 0],
+  ]) {
+    remoteMarket.stocks.find((s) => s.ticker === ticker).day = day
+  }
+  await run('tiny-changes', undefined, { remoteMarket })
+  const daily = element('.daily').innerHTML
+  screener()
+  for (const [mode, sign, ticker, value] of [
+    ['Losers', -1, 'SOFI', '-0.0010%'],
+    ['Gainers', 1, 'ARM', '+0.0010%'],
+  ]) {
+    const count = remoteMarket.stocks.filter((s) => sign * s.day > 0).length
+    assert(daily.includes(`Top ${mode.toLowerCase()}<span>${count.toLocaleString('en-US')}</span>`))
+    click({ mode })
+    assert(element('#table').innerHTML.includes(`of ${count} stocks`))
+    element('#query').oninput({ target: { value: ticker } })
+    assert(element('#table').innerHTML.includes(value))
+    element('#query').oninput({ target: { value: 'TSM' } })
+    assert(!tableRows().includes('TSM'))
+    element('#query').oninput({ target: { value: '' } })
+  }
+})

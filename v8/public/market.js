@@ -135,7 +135,7 @@ export function movers(stocks, forecast, minCap = 0) {
   for (const stock of stocks) {
     if (stock.ticker === 'SPY' || (stock.cap || 0) < minCap) continue
     const value = forecast ? stock.net : stock.day
-    if (!Number.isFinite(value) || (!forecast && Math.abs(value) < 0.00005)) continue
+    if (!Number.isFinite(value) || (!forecast && value === 0)) continue
     ranked.push({ stock, value })
   }
   ranked.sort((a, b) => b.value - a.value || a.stock.ticker.localeCompare(b.stock.ticker))
