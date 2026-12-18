@@ -1,9 +1,16 @@
 name: StockPulse daily research
 on:
   schedule:
+    # 17:40 EST or 18:40 EDT. Publish movers as soon as Nasdaq settles.
+    - cron: '40 22 * * 1-5'
     # 00:35 EST or 01:35 EDT, after providers have settled the previous close.
     - cron: '35 5 * * 2-6'
   workflow_dispatch:
+    inputs:
+      market_only:
+        description: Refresh Nasdaq quotes without recording model decisions
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -17,6 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
+      MARKET_ONLY: ${{ inputs.market_only || github.event.schedule == '40 22 * * 1-5' }}
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
     steps:
@@ -33,23 +41,47 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-forecast.txt
       - run: python -m pip install -r requirements-forecast.txt
+      - name: Configure the daily data branch
+        working-directory: published
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      # Retry at the nightly model run. Either feed can publish independently.
+      - name: Refresh and publish US market movers
+        id: market
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          python -m v8.discover --output published/market.json
+          cd published
+          git add -- market.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Refresh US-listed quotes and daily movers"
+            git push origin HEAD:v8-data
+          fi
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: env.MARKET_ONLY != 'true'
         with:
           path: results/v8-inputs
           key: daily-prices-v1-${{ github.run_id }}
           restore-keys: daily-prices-v1-
       - name: Update prices and freeze the previous session
+        if: env.MARKET_ONLY != 'true'
         env:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
         run: python -m v8 --refresh --record --journal published/journal --output published/data.json
       - name: Publish only the validated feed and journal
+        if: env.MARKET_ONLY != 'true'
         working-directory: published
         run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -- data.json
           if test -d journal; then git add -- journal; fi
           if ! git diff --cached --quiet; then
             git commit -m "Refresh StockPulse paper research for $(python -c 'import json; print(json.load(open("data.json"))["asof"])')"
             git push origin HEAD:v8-data
           fi
+      - name: Report any market refresh failure
+        if: ${{ !cancelled() && steps.market.outcome == 'failure' }}
+        run: |
+          echo "::error::US market refresh failed. See the market movers step for details."
+          exit 1

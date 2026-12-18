@@ -6,8 +6,10 @@ V8 brings the existing V6 paper strategy and V7 benchmark research into a single
 
 ## Use the dashboard
 
-- **Overview** shows the last adjusted close in USD. Inspect a chart with the pointer, touch or arrow keys. Sector bars are equal-weight daily moves. Select one to filter the screener.
-- **Screener** ranks 502 US stocks. Press `/` to search for a ticker or company. Select a company for its 40-session win and net return estimates, estimated chance of beating SPY, 63-session annualized volatility, model explanation and SEC link. Missing estimates indicate insufficient eligible data. Stars and theme preferences stay in the browser.
+- **Overview** shows SPY and your watchlist in USD. Inspect a chart with the pointer, touch or arrow keys. Select a sector bar to filter the screener by sector.
+- **Daily signals** shows the 10 biggest gainers and 10 biggest losers by percentage change from the previous close. Choose 5, 10, 20 or 50 rows per side. Use the `$1B+` or `$10B+` market cap filter to exclude small companies whose shares may trade infrequently.
+- **40-session forecast** ranks eligible stocks from V6’s fixed 502-stock roster by estimated net return after costs. A negative forecast indicates expected downside. The paper strategy is long-only and chooses up to three stocks per session. Check the dates above each ranking because quotes and forecasts can update at different times.
+- **Screener** covers 5,210 US listings in the December 17, 2026 snapshot. Press `/` to search for a ticker or company. Try ARM, ASML, RKLB or TSM. Select a stock to see its quote and available price history. A dash means the data or estimate is unavailable. Stars and theme preferences stay in the browser.
 - **Paper portfolio** starts at $10,000. Export the dated journal as CSV. A pending order has no P&L. Open positions are valued as if sold at the last close. Only completed positions count toward the observed win rate.
 - **Backtests** replays the original 502-stock study and a 547-stock study with historical membership. Each point comes from the [V7 evaluation](../evaluation/v7/README.md). The chart uses 0.05% costs per side. The table also shows 0.10% and 0.20%.
 
@@ -19,7 +21,20 @@ From the repository root, serve the bundled site with Python.
 python3 -m http.server 8000 --bind 127.0.0.1 --directory v8/public
 ```
 
-Open [localhost](http://127.0.0.1:8000/). Each load first shows the bundled snapshot and checks the published GitHub feed for a newer recorded close or revised prices for the same date. Open **Data & methodology** to check which source responded. The site contains no broker integration or API keys.
+Open [localhost](http://127.0.0.1:8000/). Each load starts with the bundled snapshots and checks the published GitHub feeds for newer closes or revisions for the same date. Open **Data & methodology** to check the sources. The site contains no broker integration or API keys.
+
+### Refresh market quotes only
+
+With Python 3.13, run the following between 16:15 New York time and the next market open. Reuse the same output file to accumulate history. This command leaves forecasts and the journal untouched.
+
+```bash
+python -m pip install -r requirements-forecast.txt
+python -m v8.discover --output results/market.json
+```
+
+The [Nasdaq screener](https://www.nasdaq.com/market-activity/stocks/screener) supplies end-of-day quotes, including US-listed shares of foreign companies. Coverage varies. Name and industry filters aim to exclude funds, warrants and preferred shares. Missing or inconsistent prices can also exclude a stock.
+
+Charts need at least six consecutive closes. Selected stocks start with adjusted Yahoo Finance history and can show up to a year. Other new listings build up to a month of daily closes. A missed session or inconsistent prior close restarts the series.
 
 ### Rebuild the research feed
 
@@ -40,10 +55,13 @@ The first download starts in 2010 and uses a few hundred MB. Repeated runs reuse
 
 ## How the daily job works
 
-The [GitHub Actions workflow](../.github/workflows/stockpulse.yml) runs at **05:35 UTC Tuesday through Saturday**. That is 00:35 EST or 01:35 EDT after the previous US market day. GitHub can delay scheduled runs. The job reads code from `main`, validates the adjusted price history for SPY and every stock in [the roster](roster.csv), and writes only `data.json` and new dated decisions to `v8-data`. The price cache can be rebuilt. Keep the journal branch intact.
+The [GitHub Actions workflow](../.github/workflows/stockpulse.yml) runs from `main` and publishes to `v8-data`. GitHub can delay scheduled runs.
+
+- **22:40 UTC Monday through Friday** refreshes `market.json` for search and daily movers. To retry just this step, select **Run workflow** on `main` with `market_only` enabled.
+- **05:35 UTC Tuesday through Saturday** retries the market feed and separately validates adjusted prices for SPY and every stock in [the roster](roster.csv). It publishes the model feed in `data.json` and saves new dated decisions in `journal/`. Keep the journal intact.
 
 - **To refresh company filings**, add a repository secret called `SEC_USER_AGENT` in [Settings → Secrets and variables → Actions](https://github.com/Jimmygodlight/stockpulse-ai/settings/secrets/actions). Use your name or organization followed by your contact email. It goes to SEC EDGAR in the request header. Never put it in the public feed. Without this secret the job keeps prior ratios, initially through December 11, 2026. New records stop when the newest usable filing exceeds 90 days of age, after March 11, 2027 with the initial file. Individual company data can age out earlier.
-- **If a run fails**, inspect the first error on the Actions page. Invalid or missing bars, incomplete requested SEC updates, an outdated calendar or a missed deadline stop publication. A delisting or ticker change may need a reviewed roster and policy migration. Retry temporary outages with **Run workflow** on `main` before the next open. Skipped sessions remain visible. No retrospective trades are fabricated.
+- **If a run fails**, check which feed failed on the Actions page. One feed can publish while the other retains its previous close. Invalid or missing bars, incomplete requested SEC updates, an outdated calendar or a missed deadline can stop the model update. A delisting or ticker change may need a reviewed roster and policy migration. Retry temporary outages with **Run workflow** on `main` before the next open. Skipped sessions remain visible. No retrospective trades are fabricated.
 - **To pause**, disable the workflow in GitHub Actions. Hosting and the last valid snapshot remain available. The site uses a separate static deployment of `v8/public`. A new interface build requires redeploying those files. Daily data updates require no redeployment or Google Cloud VM.
 
 ## Release checks

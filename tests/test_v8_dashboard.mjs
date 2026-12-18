@@ -2,15 +2,25 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { mergeQuotes } from '../v8/public/market.js'
 
 const files = new URL('../v8/public/', import.meta.url)
 const read = (name) => JSON.parse(readFileSync(new URL(name, files)))
 const nodes = new Map()
+const handlers = new Map()
+function click(dataset) {
+  handlers.get('click')({ target: { closest: () => ({ dataset }) }, detail: 1 })
+}
 function element(key) {
   if (!nodes.has(key))
     nodes.set(key, {
       innerHTML: '',
       dataset: {},
+      value: '',
+      focus() {},
+      showModal() {
+        this.open = true
+      },
       querySelector: element,
       clientWidth: 0,
       clientHeight: 0,
@@ -26,21 +36,28 @@ globalThis.document = {
   querySelector: element,
   querySelectorAll: () => [],
   documentElement: element('html'),
-  addEventListener() {},
+  addEventListener(type, fn) {
+    handlers.set(type, fn)
+  },
 }
 globalThis.window = { scrollTo() {} }
 globalThis.location = { hash: '#overview' }
 
-async function run(id, edit) {
+async function run(id, edit = () => {}, { remoteMarket, noMarket = false } = {}) {
   nodes.clear()
+  handlers.clear()
   location.hash = '#overview'
   const revision = read('data.json')
   revision.stocks.find((s) => s.ticker === 'SPY').prices[252] = 999.93
   edit(revision)
-  globalThis.fetch = async (url) => ({
-    ok: true,
-    json: () => (url.startsWith('https:') ? revision : read(url)),
-  })
+  globalThis.fetch = async (url) => {
+    const published = url.startsWith('https:')
+    if (url.endsWith('market.json')) {
+      if (noMarket || (published && !remoteMarket)) return { ok: false }
+      return { ok: true, json: () => (published ? remoteMarket : read(url)) }
+    }
+    return { ok: true, json: () => (published ? revision : read(url)) }
+  }
   await import(new URL('app.js?case=' + id, files))
   await new Promise(setImmediate)
   return element('main')
@@ -49,6 +66,171 @@ async function run(id, edit) {
 test('A validated same-date price revision supersedes the bundled close', async () => {
   const main = await run('corrected', () => {})
   assert.match(main.innerHTML, /\$999\.93/)
+})
+
+const leaders = () =>
+  Array.from(element('.daily').innerHTML.matchAll(/data-stock="([^"]+)"/g), (m) => m[1])
+const tableRows = () =>
+  Array.from(element('#table').innerHTML.matchAll(/<tr data-stock="([^"]+)"/g), (m) => m[1])
+const screener = () => {
+  location.hash = '#screener'
+  window.onhashchange()
+}
+
+test('Daily signals show both extremes, with separate depth and size controls', async () => {
+  const { stocks } = read('market.json')
+  const quotes = new Map(stocks.map((s) => [s.ticker, s]))
+  await run('daily')
+  const check = (depth, minCap = 0) => {
+    const shown = leaders()
+    assert.equal(new Set(shown).size, 2 * depth)
+    assert.equal(shown.length, 2 * depth)
+    const expected = [1, -1].flatMap((sign) =>
+      stocks
+        .filter((s) => (!minCap || s.cap >= minCap) && s.day * sign > 0)
+        .sort((a, b) => sign * (b.day - a.day))
+        .slice(0, depth)
+        .map((s) => s.day),
+    )
+    if (minCap) assert(shown.every((t) => quotes.get(t).cap >= minCap))
+    assert.deepEqual(
+      shown.map((t) => quotes.get(t).day),
+      expected,
+    )
+  }
+  assert.match(element('.daily').innerHTML, /Top gainers/)
+  assert.match(element('.daily').innerHTML, /Top losers/)
+  check(10)
+  element('#depth').onchange({ target: { value: '50' } })
+  check(50)
+  element('#capitalization').onchange({ target: { value: '$10B+' } })
+  check(50, 1e10)
+})
+
+test('Market data can neither inject forecasts nor overwrite model fields', () => {
+  const data = read('data.json')
+  const market = read('market.json')
+  const extra = {
+    model: true,
+    eligible: true,
+    net: 9,
+    score: 8,
+    win: 7,
+    cik: 'invalid',
+    explanation: 'wrong',
+  }
+  for (const ticker of ['AAPL', 'SOFI']) {
+    Object.assign(
+      market.stocks.find((s) => s.ticker === ticker),
+      extra,
+    )
+  }
+  const quotes = new Map(mergeQuotes(data, market).map((s) => [s.ticker, s]))
+  const apple = data.stocks.find((s) => s.ticker === 'AAPL')
+  const sofi = quotes.get('SOFI')
+  for (const key of Object.keys(extra)) {
+    assert.equal(quotes.get('AAPL')[key], key === 'model' ? true : apple[key])
+    assert.equal(sofi[key], undefined)
+  }
+  assert.equal(sofi.price, market.stocks.find((s) => s.ticker === 'SOFI').price)
+})
+
+test('The forecast view shows both ranked tails even when all estimates are positive', async () => {
+  const estimates = []
+  await run('positive-forecasts', (revision) => {
+    for (const s of revision.stocks) {
+      if (!Number.isFinite(s.net) || s.ticker === 'SPY') continue
+      estimates.push(s.ticker)
+      s.net = estimates.length / 10000
+    }
+  })
+  click({ signal: '40-session forecast' })
+  const panel = element('.daily').innerHTML
+  assert.match(panel, /Highest forecasts/)
+  assert.match(panel, /Lowest forecasts/)
+  assert.doesNotMatch(panel, /Top losers|class="move down"/)
+  assert.deepEqual(leaders(), [...estimates.slice(-10).reverse(), ...estimates.slice(0, 10)])
+})
+
+test('Screener sorts gainers and losers by percentage from the most extreme first', async () => {
+  await run('sides')
+  screener()
+  const { stocks } = read('market.json')
+  const changes = new Map(stocks.map((s) => [s.ticker, s.day]))
+  for (const [mode, sign] of [
+    ['Gainers', 1],
+    ['Losers', -1],
+  ]) {
+    click({ mode })
+    const expected = stocks
+      .map((s) => s.day)
+      .filter((n) => n * sign > 0)
+      .sort((a, b) => sign * (b - a))
+    const actual = tableRows().map((t) => changes.get(t))
+    assert(actual.length >= 10)
+    assert.deepEqual(actual, expected.slice(0, actual.length))
+  }
+})
+
+test('New companies are searchable by name, ticker and alias in both search views', async () => {
+  await run('aliases')
+  screener()
+  click({ action: 'search' })
+  for (const [value, ticker] of [
+    ['TSMC', 'TSM'],
+    ['SpaceX', 'SPCX'],
+    ['sofi', 'SOFI'],
+    ['Rocket Lab', 'RKLB'],
+    ['BRK.B', 'BRK-B'],
+  ]) {
+    element('#query').oninput({ target: { value } })
+    assert.equal(tableRows()[0], ticker)
+    element('#find').value = value
+    element('#find').oninput()
+    assert.equal(element('.results').innerHTML.match(/data-stock="([^"]+)"/)?.[1], ticker)
+  }
+})
+
+test('The research roster can still supply daily movers if both market files fail', async () => {
+  const main = await run('no-market', undefined, { noMarket: true })
+  assert.match(main.innerHTML, /Market overview/)
+  const symbols = new Set(read('data.json').stocks.map((s) => s.ticker))
+  assert.equal(leaders().length, 20)
+  assert(leaders().every((t) => symbols.has(t) && t !== 'SPY'))
+  screener()
+  assert.match(element('#table').innerHTML, /of 502 stocks/)
+})
+
+test('A market correction is independent of a rejected model update and labels stay text', async () => {
+  const remoteMarket = read('market.json')
+  const stock = remoteMarket.stocks.find((s) => s.ticker === 'SOFI')
+  stock.day = 10
+  stock.name = '<b>Corrected</b>'
+  stock.sector = '<u>Sector</u>'
+  const main = await run(
+    'market-revision',
+    (r) => {
+      r.paper.recorded = false
+    },
+    { remoteMarket },
+  )
+  assert.doesNotMatch(main.innerHTML, /\$999\.93/)
+  assert.equal(leaders()[0], 'SOFI')
+  assert.match(element('.daily').innerHTML, /&lt;b&gt;Corrected&lt;\/b&gt;/)
+  assert.doesNotMatch(element('.daily').innerHTML, /<b>Corrected/)
+  screener()
+  assert.match(main.innerHTML, /&lt;u&gt;Sector/)
+  assert.doesNotMatch(main.innerHTML, /<u>Sector/)
+})
+
+test('A duplicate in the published directory cannot replace the bundled market', async () => {
+  const remoteMarket = read('market.json')
+  const stock = remoteMarket.stocks.find((s) => s.ticker === 'SOFI')
+  stock.day = 10
+  remoteMarket.stocks.push(stock)
+  await run('duplicate', undefined, { remoteMarket })
+  const sorted = read('market.json').stocks.sort((a, b) => b.day - a.day)
+  assert.equal(leaders()[0], sorted[0].ticker)
 })
 test('The fallback survives an incomplete remote response', async () => {
   const main = await run('incomplete', (r) => r.stocks.pop())
