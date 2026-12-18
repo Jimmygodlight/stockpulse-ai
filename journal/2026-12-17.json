@@ -1,0 +1,32 @@
+{
+  "version": "8",
+  "policy": "V6 volatility",
+  "asof": "2026-12-16",
+  "seed": "ae868ca6be98d39d3f6eb98499fdc7dc669d3d6f68b0072bfac2ad9558ae200e",
+  "horizon": 40,
+  "bps": 5,
+  "date": "2026-12-17",
+  "previous": null,
+  "captured_at": "2026-12-18T07:34:26.528896+00:00",
+  "v6": [
+    {
+      "ticker": "MRNA",
+      "weight": 0.03192052286125911,
+      "score": 0.7356960831358642,
+      "probability": 0.5972656316561404
+    },
+    {
+      "ticker": "VLO",
+      "weight": 0.0638890672134839,
+      "score": 0.7093627869479053,
+      "probability": 0.578646406076018
+    },
+    {
+      "ticker": "EXPD",
+      "weight": 0.09519046219687796,
+      "score": 0.687134754917509,
+      "probability": 0.5605988296074493
+    }
+  ],
+  "sha256": "0d057be68c977c90b6a1bf17cf84a88c0f8c305d9ce0f6780797c8caf12184db"
+}
