@@ -26,10 +26,12 @@ const action = (key, title, icon) =>
 const pct = (n, dec = 2, signed = false) =>
   Number.isFinite(n) ? (signed && n > 0 ? '+' : '') + (100 * n).toFixed(dec) + '%' : '—'
 const tone = (n) => (n > 0 ? 'up' : n < 0 ? 'down' : 'muted')
-const delta = (n) =>
-  Math.abs(n) < 0.00005 && n != null
-    ? '<span class="muted">0.00%</span>'
-    : `<span class="${tone(n)}">${pct(n, 2, true)}</span>`
+// Preserve the direction of real sub-basis-point moves, including penny stocks.
+const signedPercent = (n) => {
+  const decimals = n && Math.abs(n) < 0.00005 ? 4 : 2
+  return pct(n, decimals, true)
+}
+const delta = (n) => `<span class="${tone(n)}">${signedPercent(n)}</span>`
 const last = (s) => s.prices.at(-1)
 const availablePeriods = (s) =>
   Object.keys(periods).filter((k) => Number.isFinite(change(s, periods[k])))
@@ -154,7 +156,7 @@ function quote(s, period, isDetail = false) {
     <div class="switch" aria-label="Chart range">${availablePeriods(s)
       .map((k) => `<button data-period="${k}" aria-pressed="${period === k}">${k}</button>`)
       .join('')}</div></div>
-    <div class="quote-value"><strong>${dollars(last(s))}</strong>${move != null ? `<span class="change ${tone(move)}">${move > 0 ? '+' : ''}${diff.toFixed(last(s) < 1 ? 4 : 2)} (${pct(move, 2, true)})</span>` : '<span>Incomplete history</span>'}<span class="period">${period}${!isDetail && s.asof !== marketDate() ? ' · ' + dateLabel(s.asof, false) : ''}</span></div>
+    <div class="quote-value"><strong>${dollars(last(s))}</strong>${move != null ? `<span class="change ${tone(move)}">${move > 0 ? '+' : ''}${diff.toFixed(last(s) < 1 ? 4 : 2)} (${signedPercent(move)})</span>` : '<span>Incomplete history</span>'}<span class="period">${period}${!isDetail && s.asof !== marketDate() ? ' · ' + dateLabel(s.asof, false) : ''}</span></div>
     ${chartBox(s.ticker + ' close in USD')}
   </div>`
 }
@@ -269,8 +271,8 @@ function table() {
       matches(s, screen.term) &&
       (!screen.sector || screen.sector === s.sector) &&
       (screen.mode === 'All stocks' ||
-        (screen.mode === 'Gainers' && s.asof === marketDate() && change(s) >= 0.00005) ||
-        (screen.mode === 'Losers' && s.asof === marketDate() && change(s) <= -0.00005) ||
+        (screen.mode === 'Gainers' && s.asof === marketDate() && s.day > 0) ||
+        (screen.mode === 'Losers' && s.asof === marketDate() && s.day < 0) ||
         (screen.mode === 'Watchlist' && watch.includes(s.ticker)) ||
         (screen.mode === 'V6 picks' && pick(s.ticker))),
   )
@@ -288,6 +290,7 @@ function table() {
     const x = val(a),
       y = val(b)
     if (x == null || y == null) return (x == null) - (y == null)
+    if (x === y) return a.ticker.localeCompare(b.ticker)
     return (screen.desc ? -1 : 1) * (typeof x === 'string' ? x.localeCompare(y) : x - y)
   })
   const limit = 25,
@@ -441,9 +444,9 @@ function signalPanel() {
           .slice(0, depth)
           .map(
             ({ stock: s, value }) => `<button class="leader" data-stock="${s.ticker}">
-        ${identity(s)}<span class="size">${forecast ? pct(s.win, 1) : concise(s.cap, true)}</span>
-        <span class="leader-price">${dollars(last(s))}</span>
-        <span class="move ${tone(value)}">${pct(value, 2, true)}</span>
+        ${identity(s)}<span class="size" title="${forecast ? 'V6 win estimate' : 'Market cap'}">${forecast ? pct(s.win, 1) : concise(s.cap, true)}</span>
+        <span class="leader-price" title="Closing price · ${dateLabel(s.asof)}">${dollars(last(s))}</span>
+        <span class="move ${tone(value)}" title="${forecast ? 'Estimated net return over 40 sessions' : 'Change from previous close'}">${signedPercent(value)}</span>
       </button>`,
           )
           .join('') || '<p class="empty">No matching stocks</p>'
@@ -451,7 +454,7 @@ function signalPanel() {
     </div>`
   }
   return `<div class="signal-top"><div><h2>${ic('activity')}Daily signals</h2>
-      <span class="meta">${dateLabel(stamp)} · ${forecast ? `${highest.length + lowest.length} V6 estimates` : `${stocks.filter((s) => s.asof === stamp && (s.cap || 0) >= capFilters[capFilter]).length.toLocaleString('en-US')} stocks`}</span></div>
+      <span class="meta">${dateLabel(stamp)} · ${forecast ? `${highest.length + lowest.length} V6 estimates` : `${stocks.filter((s) => s.asof === stamp && Number.isFinite(s.day) && (s.cap || 0) >= capFilters[capFilter]).length.toLocaleString('en-US')} stocks`}</span></div>
       <div class="signal-tools">${choices(['Daily move', '40-session forecast'], signalType, 'signal')}
       <label class="select"><select aria-label="Market cap" id="capitalization">${Object.keys(
         capFilters,
