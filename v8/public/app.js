@@ -1,3 +1,4 @@
+import { validMarket, change, mergeQuotes, movers, matches, relevance } from './market.js'
 import { chart, clearCharts, dateLabel, dollars, spark } from './charts.js'
 
 const $ = (selector) => document.querySelector(selector)
@@ -30,8 +31,11 @@ const delta = (n) =>
     ? '<span class="muted">0.00%</span>'
     : `<span class="${tone(n)}">${pct(n, 2, true)}</span>`
 const last = (s) => s.prices.at(-1)
-const change = (s, n = 1) =>
-  last(s) && s.prices.at(-n - 1) ? last(s) / s.prices.at(-n - 1) - 1 : null
+const availablePeriods = (s) =>
+  Object.keys(periods).filter((k) => Number.isFinite(change(s, periods[k])))
+let marketFeed = null,
+  allQuotes = []
+const marketDate = () => marketFeed?.asof || data.asof
 const metric = (label, value) =>
   `<div class="metric"><span>${label}</span><strong>${value}</strong></div>`
 const chartBox = (label) =>
@@ -58,7 +62,6 @@ let data,
   historyData,
   page,
   status = 'Bundled snapshot',
-  remote,
   toastTimeout
 let watch = get('watch', ['AAPL', 'NVDA', 'TSLA', 'META', 'GOOGL'])
 let cohort = 'expanded',
@@ -66,7 +69,7 @@ let cohort = 'expanded',
   detail = '',
   detailRange = '1Y',
   portfolioFilter = 'All'
-let screen = { term: '', sector: '', mode: 'All stocks', sort: 'score', desc: true, page: 1 }
+let screen = { term: '', sector: '', mode: 'All stocks', sort: 'cap', desc: true, page: 1 }
 function theme(value) {
   document.documentElement.dataset.theme = value
   $('#theme').innerHTML = ic(value === 'light' ? 'moon' : 'sun')
@@ -132,15 +135,14 @@ const identity = (s) =>
 const star = (t) =>
   `<button class="iconbtn star" data-star="${t}" aria-label="Watch ${t}" title="Toggle ${t} on watchlist" aria-pressed="${watch.includes(t)}">${ic('star')}</button>`
 const pick = (t) => data.picks.find((p) => p.ticker === t)
-const match = (s, term) =>
-  (s.ticker + ' ' + s.name).toLowerCase().includes(term.toLowerCase().trim())
 const probability = (p) =>
   Number.isFinite(p)
     ? `<span class="probability"><i style="--prob:${Math.max(0, Math.min(100, 100 * p))}%"></i>${pct(p, 1)}</span>`
     : '—'
 function title() {
-  const old = Date.now() - Date.parse(data.asof + 'T21:00:00Z') > 4 * 86400000
-  return `<div class="heading"><h1>${views[page]}</h1><button class="date" data-action="method">${ic('calendar-days')}<span>${page === 'backtests' ? 'Jan 2, 2025 – Dec 11, 2026' : (old ? 'Snapshot' : 'Close') + ' · ' + dateLabel(data.asof)}</span>${ic('info')}</button></div>`
+  const asof = page === 'portfolio' ? data.asof : marketDate()
+  const old = Date.now() - Date.parse(asof + 'T21:00:00Z') > 4 * 86400000
+  return `<div class="heading"><h1>${views[page]}</h1><button class="date" data-action="method">${ic('calendar-days')}<span>${page === 'backtests' ? 'Jan 2, 2025 – Dec 11, 2026' : (old ? 'Snapshot' : 'Close') + ' · ' + dateLabel(asof)}</span>${ic('info')}</button></div>`
 }
 function quote(s, period, isDetail = false) {
   const move = change(s, periods[period]),
@@ -149,16 +151,16 @@ function quote(s, period, isDetail = false) {
     <div class="quote-head"><div class="quote-name">${logo(s.ticker)}
       <h2 ${isDetail ? 'id="title"' : ''}>${s.ticker}</h2><span class="company">${escape(s.name)}</span>${star(s.ticker)}
     </div>
-    <div class="switch" aria-label="Chart range">${Object.keys(periods)
+    <div class="switch" aria-label="Chart range">${availablePeriods(s)
       .map((k) => `<button data-period="${k}" aria-pressed="${period === k}">${k}</button>`)
       .join('')}</div></div>
-    <div class="quote-value"><strong>${dollars(last(s))}</strong>${move != null ? `<span class="change ${tone(move)}">${move > 0 ? '+' : ''}${diff.toFixed(2)} (${pct(move, 2, true)})</span>` : '<span>Incomplete history</span>'}<span class="period">${period}</span></div>
-    ${chartBox(s.ticker + ' adjusted close in USD')}
+    <div class="quote-value"><strong>${dollars(last(s))}</strong>${move != null ? `<span class="change ${tone(move)}">${move > 0 ? '+' : ''}${diff.toFixed(last(s) < 1 ? 4 : 2)} (${pct(move, 2, true)})</span>` : '<span>Incomplete history</span>'}<span class="period">${period}${!isDetail && s.asof !== marketDate() ? ' · ' + dateLabel(s.asof, false) : ''}</span></div>
+    ${chartBox(s.ticker + ' close in USD')}
   </div>`
 }
 function plotPrice(el, s, period) {
   const n = -1 - periods[period]
-  chart(el.querySelector('.chart'), data.dates.slice(n), [
+  chart(el.querySelector('.chart'), s.dates.slice(n), [
     {
       name: s.ticker,
       values: s.prices.slice(n),
@@ -171,7 +173,7 @@ function watchlist() {
     watch
       .map((t) => {
         const s = byTicker[t]
-        return `<button class="watch-row" data-stock="${t}">${identity(s)}${spark(s.prices)}<span class="price"><strong>${dollars(last(s))}</strong>${delta(change(s))}</span></button>`
+        return `<button class="watch-row" data-stock="${t}">${identity(s)}${s.prices.length >= 22 ? spark(s.prices) : '<span class="short-trail">—</span>'}<span class="price"><strong>${dollars(last(s))}</strong>${delta(change(s))}</span></button>`
       })
       .join('') ||
     '<button class="empty" data-action="manage">Choose stocks for your watchlist</button>'
@@ -181,11 +183,12 @@ function sectorMap() {
   const groups = sectors
     .map((sector, i) => {
       const moves = stocks
-        .filter((s) => s.sector === sector)
+        .filter((s) => s.sector === sector && s.asof === marketDate())
         .map((s) => change(s))
         .filter(Number.isFinite)
       return { sector, i, n: moves.reduce((sum, v) => sum + v, 0) / moves.length }
     })
+    .filter((g) => Number.isFinite(g.n))
     .sort((a, b) => b.n - a.n)
   const names = {
     'Information Technology': 'Technology',
@@ -204,12 +207,13 @@ function overview() {
     `<div class="overview">
     <section class="card benchmark">${quote(byTicker.SPY, range)}</section>
     <section class="card watch">${watchlist()}</section>
-    <section class="card picks"><div class="card-head"><h2>${ic('sparkles')}Daily signals</h2><button class="meta" data-action="method">40 sessions ${ic('info')}</button></div>
-      <div class="pick-row labels"><span>Company</span><span>Price</span><span>1 day</span><span>1 month</span><span>Win estimate</span></div>
+    <section class="card daily" aria-label="Market movers"></section>
+    <section class="card picks"><div class="card-head"><h2>${ic('sparkles')}V6 paper picks</h2><button class="meta" data-action="method">${dateLabel(data.asof, false)} · 40 sessions ${ic('info')}</button></div>
+      <div class="pick-row labels"><span>Company</span><span>At signal</span><span>1 day</span><span>1 month</span><span>Win estimate</span></div>
       ${
         data.picks
           .map((p) => {
-            const s = byTicker[p.ticker]
+            const s = data.stocks.find((s) => s.ticker === p.ticker)
             return `<button class="pick-row" data-stock="${s.ticker}">${identity(s)}<span>${dollars(last(s))}</span>${delta(change(s))}${spark(s.prices)}${probability(p.probability)}</button>`
           })
           .join('') || '<p class="empty">No stocks passed the selection rules at this close.</p>'
@@ -217,10 +221,11 @@ function overview() {
       <div class="signal-foot">${ic('info')}<span>${data.paper.recorded ? 'V6 estimates the chance of a profitable trade after costs.' : 'Preview only. No signal was recorded for this date.'}</span></div>
     </section>
     ${sectorMap()}
-    <section class="card health"><div class="card-head"><h2>Market conditions</h2>${action('method', 'About market conditions', 'info')}</div><div class="stats">
+    <section class="card health"><div class="card-head"><h2>Market conditions · ${dateLabel(data.asof, false)}</h2>${action('method', 'About market conditions', 'info')}</div><div class="stats">
     ${metric('Regime', escape(data.market.regime))}${metric('Breadth', pct(data.market.breadth, 1))}${metric('SPY volatility', pct(data.market.volatility, 1))}${metric('SPY vs. 200D', data.market.above200 ? 'Above' : 'Below')}</div></section>
   </div>`
   plotPrice($('.benchmark'), byTicker.SPY, range)
+  renderSignals()
 }
 function choices(list, value, kind) {
   return `<div class="switch">${list.map((k) => `<button aria-pressed="${k === value}" data-${kind}="${k}">${k}</button>`).join('')}</div>`
@@ -229,10 +234,10 @@ function screener() {
   main.innerHTML =
     title() +
     `<section class="card">
-    <div class="filters">${choices(['All stocks', 'Signals', 'Watchlist'], screen.mode, 'mode')}
+    <div class="filters">${choices(['All stocks', 'Gainers', 'Losers', 'V6 picks', 'Watchlist'], screen.mode, 'mode')}
     <label class="input">${ic('search')}<input id="query" type="search" aria-label="Filter by stock" placeholder="Ticker or company"></label>
     <label class="select"><select id="sector" aria-label="Filter by sector"><option value="">All sectors</option>${sectors.map((v) => `<option ${v === screen.sector ? 'selected' : ''}>${escape(v)}</option>`).join('')}</select>${ic('chevron-down')}</label></div>
-    <div id="table"></div></section><p class="caption">V6 ranks stocks by price trend, revenue growth and quality. Win and net estimates cover 40 trading sessions. Volatility uses 63 sessions. Select a company for details.</p>`
+    <div id="table"></div></section><p class="caption">Daily moves use the closing session shown above. V6 estimates are dated ${dateLabel(data.asof)} and cover 40 sessions. A dash means data or a forecast is unavailable.</p>`
   $('#query').value = screen.term
   $('#query').oninput = (e) => {
     screen.term = e.target.value
@@ -252,27 +257,40 @@ function table() {
     price: 'Price',
     day: '1 day',
     month: '1 month',
+    cap: 'Market cap',
+    volume: 'Volume',
     score: 'V6 rank score',
     win: 'Win est.',
     net: 'Net est.',
     volatility: 'Volatility',
   }
-  const rows = (screen.mode === 'Watchlist' ? data.stocks : stocks).filter(
+  const rows = (screen.mode === 'Watchlist' ? allQuotes : stocks).filter(
     (s) =>
-      match(s, screen.term) &&
+      matches(s, screen.term) &&
       (!screen.sector || screen.sector === s.sector) &&
       (screen.mode === 'All stocks' ||
-        (screen.mode === 'Watchlist' ? watch.includes(s.ticker) : pick(s.ticker))),
+        (screen.mode === 'Gainers' && s.asof === marketDate() && change(s) >= 0.00005) ||
+        (screen.mode === 'Losers' && s.asof === marketDate() && change(s) <= -0.00005) ||
+        (screen.mode === 'Watchlist' && watch.includes(s.ticker)) ||
+        (screen.mode === 'V6 picks' && pick(s.ticker))),
   )
-  const val = (s) =>
-    ({ price: last(s), day: change(s), month: change(s, 21) })[screen.sort] ?? s[screen.sort]
+  const val = (s) => {
+    if (screen.sort === 'price') return last(s)
+    if (screen.sort === 'day') return change(s)
+    if (screen.sort === 'month') return change(s, 21)
+    return s[screen.sort]
+  }
   rows.sort((a, b) => {
+    if (screen.term.trim()) {
+      const rank = relevance(a, screen.term) - relevance(b, screen.term)
+      if (rank) return rank
+    }
     const x = val(a),
       y = val(b)
     if (x == null || y == null) return (x == null) - (y == null)
     return (screen.desc ? -1 : 1) * (typeof x === 'string' ? x.localeCompare(y) : x - y)
   })
-  const limit = 15,
+  const limit = 25,
     pages = Math.max(1, Math.ceil(rows.length / limit))
   screen.page = Math.min(screen.page, pages)
   const i = (screen.page - 1) * limit
@@ -289,7 +307,7 @@ function table() {
       .slice(i, i + limit)
       .map(
         (s) =>
-          `<tr data-stock="${s.ticker}"><td>${star(s.ticker)}</td><td><button data-stock="${s.ticker}">${identity(s)}</button></td><td>${dollars(last(s))}</td><td>${delta(change(s))}</td><td>${delta(change(s, 21))}</td><td>${s.score?.toFixed(3) ?? '—'}</td><td>${pct(s.win, 1)}</td><td>${delta(s.net)}</td><td>${pct(s.volatility, 1)}</td></tr>`,
+          `<tr data-stock="${s.ticker}"><td>${star(s.ticker)}</td><td><button data-stock="${s.ticker}">${identity(s)}</button></td><td>${dollars(last(s))}</td><td>${delta(change(s))}</td><td>${delta(change(s, 21))}</td><td>${concise(s.cap, true)}</td><td>${concise(s.volume)}</td><td>${s.score?.toFixed(3) ?? '—'}</td><td>${pct(s.win, 1)}</td><td>${delta(s.net)}</td><td>${pct(s.volatility, 1)}</td></tr>`,
       )
       .join('')}</tbody></table></div>
     ${rows.length ? '' : '<div class="empty">No matching stocks. <button data-action="reset">Clear filters</button></div>'}
@@ -396,27 +414,129 @@ function modal(html, kind) {
   dlg.scrollTop = 0
   clearCharts()
 }
-function stock(t) {
-  detail = t
-  const s = byTicker[t],
-    p = pick(t)
-  modal(
-    quote(s, detailRange, true) +
-      `<div class="inset">
+const capFilters = { 'All sizes': 0, '$1B+': 1e9, '$10B+': 1e10 }
+let signalType = 'Daily move',
+  capFilter = 'All sizes',
+  depth = 10
+const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 })
+const concise = (v, usd = false) =>
+  Number.isFinite(v) ? (usd ? '$' : '') + compact.format(v) : '—'
+function signalPanel() {
+  const forecast = signalType === '40-session forecast'
+  const { highest, lowest } = movers(stocks, forecast, capFilters[capFilter])
+  const stamp = forecast ? data.asof : marketDate()
+  function side(list, positive) {
+    const label = forecast
+      ? positive
+        ? 'Highest forecasts'
+        : 'Lowest forecasts'
+      : positive
+        ? 'Top gainers'
+        : 'Top losers'
+    const cls = forecast ? 'forecast' : positive ? 'up' : 'down'
+    return `<div class="side">
+      <h3 class="${cls}"><svg aria-hidden="true" viewBox="0 0 22 14" width="21" height="14"><path d="${positive ? 'M1 12L8 5L13 9L21 1' : 'M1 2L8 9L13 5L21 13'}" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>${label}${forecast ? '' : `<span>${list.length.toLocaleString('en-US')}</span>`}</h3>
+      ${
+        list
+          .slice(0, depth)
+          .map(
+            ({ stock: s, value }) => `<button class="leader" data-stock="${s.ticker}">
+        ${identity(s)}<span class="size">${forecast ? pct(s.win, 1) : concise(s.cap, true)}</span>
+        <span class="leader-price">${dollars(last(s))}</span>
+        <span class="move ${tone(value)}">${pct(value, 2, true)}</span>
+      </button>`,
+          )
+          .join('') || '<p class="empty">No matching stocks</p>'
+      }
+    </div>`
+  }
+  return `<div class="signal-top"><div><h2>${ic('activity')}Daily signals</h2>
+      <span class="meta">${dateLabel(stamp)} · ${forecast ? `${highest.length + lowest.length} V6 estimates` : `${stocks.filter((s) => s.asof === stamp && (s.cap || 0) >= capFilters[capFilter]).length.toLocaleString('en-US')} stocks`}</span></div>
+      <div class="signal-tools">${choices(['Daily move', '40-session forecast'], signalType, 'signal')}
+      <label class="select"><select aria-label="Market cap" id="capitalization">${Object.keys(
+        capFilters,
+      )
+        .map((label) => `<option ${label === capFilter ? 'selected' : ''}>${label}</option>`)
+        .join('')}</select>${ic('chevron-down')}</label>
+      <label class="select"><select aria-label="Rows per side" id="depth">${[5, 10, 20, 50].map((n) => `<option value="${n}" ${n === depth ? 'selected' : ''}>Top ${n}</option>`).join('')}</select>${ic('chevron-down')}</label>
+      </div></div>
+    <div class="leaderboard">${side(highest, true)}${side(lowest, false)}</div>
+    <div class="board-foot"><span>${forecast ? 'V6 win estimate, price and estimated return after costs. Low estimates can still be positive.' : 'Market cap, price and daily change. Small, thinly traded stocks can have extreme moves.'}</span>
+      <a href="#screener">Open screener →</a>
+    </div>`
+}
+function renderSignals() {
+  const el = $('.daily')
+  el.innerHTML = signalPanel()
+  $('#capitalization').onchange = (e) => {
+    if (Object.hasOwn(capFilters, e.target.value)) {
+      capFilter = e.target.value
+      renderSignals()
+      $('#capitalization').focus?.()
+    }
+  }
+  $('#depth').onchange = (e) => {
+    if ([5, 10, 20, 50].includes(+e.target.value)) {
+      depth = +e.target.value
+      renderSignals()
+      $('#depth').focus?.()
+    }
+  }
+}
+function displaySnapshot(s) {
+  const peers = stocks.filter((row) => row.sector === s.sector && row.listed).map((row) => row.day)
+  const mean = peers.reduce((sum, v) => sum + v, 0) / peers.length
+  const comparison = Number.isFinite(mean)
+    ? `<div class="quote-compare"><span>${escape(s.sector)} average</span>${delta(mean)}</div>`
+    : ''
+  return `<div class="snapshot">
+    <div class="quote-head"><div class="quote-name">${logo(s.ticker)}<h2 id="title">${s.ticker}</h2>${star(s.ticker)}</div></div>
+    <p>${escape(s.name)}</p><div class="quote-value"><strong>${dollars(last(s))}</strong>${delta(s.day)}<span class="period">1 day</span></div>
+    <div class="quote-compare"><span>Closing date</span><b>${dateLabel(s.asof)}</b></div>
+    ${comparison}
+  </div>`
+}
+function listingFacts(s) {
+  if (!s.listed) return ''
+  return `<div class="stats stock-facts">
+  ${metric('1 day', delta(s.day))}${metric('Market cap', concise(s.cap, true))}
+  ${metric('Volume', concise(s.volume))}${metric('Quote date', dateLabel(s.asof, false))}
+  </div>`
+}
+function modelPanel(s, p) {
+  if (!s.model)
+    return `<div class="inset"><h3>Market data only</h3><p>${escape(s.sector)} · This stock is outside V6’s 502-stock research universe. It has no model forecast or paper allocation.</p><p class="caption">Nasdaq screener · ${dateLabel(s.asof)} · USD</p></div>`
+  return `<div class="inset">
     <div class="card-head"><h3>${ic('sparkles')}Model analysis</h3><span class="meta">${dateLabel(data.asof)}</span></div>
     <p>${escape(s.explanation)}</p>
     ${s.note ? `<p><b>${escape(s.noteProvider)} summary</b> · ${escape(s.note)}</p>` : ''}
     ${p ? `<p class="callout">V6 ${data.paper.recorded ? 'recorded' : 'previewed'} this signal at a ${pct(p.probability, 1)} estimated chance of a net gain.</p>` : ''}
     <div class="stats">${metric('Win estimate', pct(s.win, 1))}${metric('Net estimate', delta(s.net))}${metric('Beat SPY', pct(s.beat, 1))}${metric('Volatility', pct(s.volatility, 1))}</div>
-    <p class="caption">Model estimates cover 40 sessions after costs. Annualized volatility uses the past 63 sessions. ${escape(s.sector)} · ${s.filed ? 'Filed ' + dateLabel(s.filed) + ' · ' : ''}${s.cik ? `<a href="https://www.sec.gov/edgar/browse/?CIK=${s.cik}" target="_blank" rel="noopener">SEC filings</a>` : ''}</p>
-    </div>`,
+    <p class="caption">Model estimates cover 40 sessions after costs. Annualized volatility uses 63 sessions. ${escape(s.sector)} · ${s.filed ? 'Filed ' + dateLabel(s.filed) + ' · ' : ''}${s.cik ? `<a href="https://www.sec.gov/edgar/browse/?CIK=${s.cik}" target="_blank" rel="noopener">SEC filings</a>` : ''}</p>
+    </div>`
+}
+function stock(t) {
+  const s = byTicker[t]
+  if (!s) {
+    dlg.close()
+    return
+  }
+  detail = t
+  const choices = availablePeriods(s)
+  const showChart = choices.length > 0
+  if (!choices.includes(detailRange)) detailRange = choices.at(-1)
+  modal(
+    (showChart ? quote(s, detailRange, true) : displaySnapshot(s)) +
+      listingFacts(s) +
+      modelPanel(s, pick(t)),
     'detail',
   )
-  plotPrice(dlg, s, detailRange)
+  if (showChart) plotPrice(dlg, s, detailRange)
 }
+
 function search(manage) {
   modal(
-    `<h2 id="title">${manage ? 'Edit watchlist' : 'Search stocks'}</h2><label class="input">${ic('search')}<input type="search" id="find" placeholder="Search ticker or company" aria-label="Search ticker or company" autocomplete="off"></label><div class="results"></div>`,
+    `<h2 id="title">${manage ? 'Edit watchlist' : 'Search stocks'}</h2><label class="input">${ic('search')}<input type="search" id="find" placeholder="Search ${stocks.length.toLocaleString('en-US')} stocks by name or ticker" aria-label="Search ticker or company" autocomplete="off"></label><div class="results"></div>`,
     'finder',
   )
   const input = $('#find'),
@@ -424,13 +544,9 @@ function search(manage) {
   function results() {
     const key = input.value.trim().toUpperCase()
     const list = key
-      ? data.stocks
-          .filter((s) => match(s, key))
-          .sort(
-            (a, b) =>
-              Number(!a.ticker.startsWith(key)) - Number(!b.ticker.startsWith(key)) ||
-              a.ticker.length - b.ticker.length,
-          )
+      ? allQuotes
+          .filter((s) => matches(s, key))
+          .sort((a, b) => relevance(a, key) - relevance(b, key) || (b.cap || 0) - (a.cap || 0))
       : [
           ...new Set([
             ...watch,
@@ -466,11 +582,11 @@ function search(manage) {
 function method() {
   modal(
     `<h2 id="title">Data &amp; methodology</h2>
-  <h3>Market data</h3><p>${status} · Adjusted prices from Yahoo Finance through ${dateLabel(data.asof)}. Latest usable SEC filing dated ${dateLabel(data.filingsAsOf)}. Quotes are in USD and may be revised. The charts use trading sessions, with 21 per month and 252 per year.</p>
-  <h3>Signals and risk</h3><p>V6 ranks stocks by trend (60%), revenue growth (30%) and quality (10%). ${stocks.filter((s) => s.eligible).length} of ${stocks.length} stocks have forecasts. The portfolio takes up to three stocks from distinct sectors and adjusts exposure using SPY volatility. A model estimate is uncertain and can be poorly calibrated.</p>
+  <h3>Market data</h3><p>${status} · ${marketFeed ? marketFeed.stocks.length.toLocaleString('en-US') + ' Nasdaq screener quotes through ' + dateLabel(marketDate()) + '. ' : ''}The benchmark and V6 use adjusted prices from Yahoo Finance through ${dateLabel(data.asof)}. Latest usable SEC filing dated ${dateLabel(data.filingsAsOf)}. Quotes are in USD and may be revised. Daily moves rank the percentage change from the previous close. Market cap filters apply to both columns. Forecast rankings show the highest and lowest estimated net returns. The strategy is long-only. Charts use up to 252 sessions of data. New listings show a quote until at least a week is available. The initial histories use Yahoo Finance and subsequent quotes use Nasdaq. A gap or inconsistent previous close restarts the chart.</p>
+  <h3>Signals and risk</h3><p>V6 ranks stocks by trend (60%), revenue growth (30%) and quality (10%). ${stocks.filter((s) => s.eligible).length} of ${stocks.filter((s) => s.model).length} stocks in the V6 universe have forecasts. The portfolio takes up to three stocks from distinct sectors and adjusts exposure using SPY volatility. A model estimate is uncertain and can be poorly calibrated.</p>
   <p>Signals aim to enter at the next open and exit after 40 sessions. Estimated costs are 0.05% each way. The V7 benchmark model measures the chance of beating SPY over the same period.</p>
   <h3>Market indicators</h3><p>Sector returns are equal-weighted daily averages. Sparklines cover one trading month. Breadth is the share of eligible stocks above their 100-day average. The regime combines breadth with SPY’s 200-day trend. Market volatility uses 21 sessions of SPY returns, annualized.</p>
-  <p>Watchlists stay in this browser. No orders are sent. This research universe uses a fixed list of companies and can suffer from survivorship bias.</p>
+  <p>Watchlists stay in this browser. No orders are sent. The paper strategy uses a fixed list of companies and can suffer from survivorship bias.</p>
   <p><a href="${repo}/tree/main/v8" target="_blank" rel="noopener">Source and methodology</a> · <a href="${repo}/tree/v8-data" target="_blank" rel="noopener">Published feed</a> · <a href="licenses.txt" target="_blank" rel="noopener">Licenses</a></p>`,
     'method',
   )
@@ -559,8 +675,15 @@ document.addEventListener('click', (e) => {
     el.querySelector('.quote').outerHTML = quote(s, d.period, isDetail)
     plotPrice(el, s, d.period)
     if (e.detail === 0) el.querySelector('[aria-pressed="true"][data-period]').focus()
+  } else if (d.signal) {
+    if (['Daily move', '40-session forecast'].includes(d.signal)) signalType = d.signal
+    renderSignals()
+    if (e.detail === 0) $('.daily [data-signal][aria-pressed="true"]')?.focus()
   } else if (d.mode) {
     screen.mode = d.mode
+    screen.sort =
+      d.mode === 'Gainers' || d.mode === 'Losers' ? 'day' : d.mode === 'V6 picks' ? 'score' : 'cap'
+    screen.desc = d.mode !== 'Losers'
     screen.page = 1
     screener()
   } else if (d.sector) {
@@ -618,7 +741,10 @@ function valid(d) {
     !d.paper ||
     d.paper.asof !== d.asof ||
     !d.market ||
-    d.stocks?.length !== 503 ||
+    !Array.isArray(d.stocks) ||
+    !Array.isArray(d.dates) ||
+    d.stocks.some((s) => !s) ||
+    d.stocks.length !== 503 ||
     d.dates?.length !== 253 ||
     d.dates.at(-1) !== d.asof
   )
@@ -644,26 +770,28 @@ function valid(d) {
         (!s.cik || /^\d+$/.test(s.cik)) &&
         typeof s.name === 'string' &&
         typeof s.sector === 'string' &&
+        Array.isArray(s.prices) &&
         s.prices.length === 253 &&
-        s.prices.every((v) => v === null || Number.isFinite(v)) &&
+        s.prices.every((v) => v === null || (Number.isFinite(v) && v > 0)) &&
         last(s) > 0,
     ) &&
     Array.isArray(d.paper.curve) &&
     d.paper.curve.length &&
-    d.paper.curve.every((c) => date(c.date) && Number.isFinite(c.value)) &&
+    d.paper.curve.every((c) => c && date(c.date) && Number.isFinite(c.value)) &&
     Array.isArray(d.picks) &&
-    d.picks.every((s) => tickers.has(s.ticker) && Number.isFinite(s.probability)) &&
+    d.picks.every((s) => s && tickers.has(s.ticker) && Number.isFinite(s.probability)) &&
     Array.isArray(d.paper.signals) &&
     d.paper.signals.length > 0 &&
     d.paper.signals.every(
-      (s) => tickers.has(s.ticker) && date(s.date) && date(s.entryDate) && date(s.exitDate),
+      (s) => s && tickers.has(s.ticker) && date(s.date) && date(s.entryDate) && date(s.exitDate),
     )
   )
 }
 function mount(feed) {
   data = feed
-  byTicker = Object.fromEntries(data.stocks.map((s) => [s.ticker, s]))
-  stocks = data.stocks.filter((s) => s.ticker !== 'SPY')
+  allQuotes = mergeQuotes(data, marketFeed)
+  byTicker = Object.fromEntries(allQuotes.map((s) => [s.ticker, s]))
+  stocks = allQuotes.filter((s) => s.ticker !== 'SPY')
   watch = Array.isArray(watch)
     ? watch.filter((t) => typeof t === 'string' && Object.hasOwn(byTicker, t))
     : []
@@ -672,35 +800,43 @@ function mount(feed) {
 }
 async function start() {
   try {
-    const [initial, h] = await Promise.all([json('data.json'), json('history.json')])
+    const [initial, h, market] = await Promise.all([
+      json('data.json'),
+      json('history.json'),
+      json('market.json').catch(() => null),
+    ])
     if (!valid(initial)) throw Error('Invalid snapshot')
     historyData = h
+    if (validMarket(market)) marketFeed = market
     mount(initial)
   } catch {
     main.innerHTML =
       '<p class="empty" role="alert">Market data unavailable. Reload the page to try again.</p>'
     return
   }
-  // Use the checked-in close immediately. Recorded feeds may revise prices for this same session.
-  try {
-    remote = await json(source, {
-      cache: 'no-store',
-      credentials: 'omit',
-      signal: AbortSignal.timeout(10000),
-    })
-    if (!valid(remote) || remote.asof < data.asof || !remote.paper.recorded)
-      throw Error('Invalid feed')
-    status = 'Published close'
-    const newer = remote.asof > data.asof
-    if (!newer && JSON.stringify(remote) === JSON.stringify(data)) return
-    const focused = document.activeElement === $('#query') && !!$('#query')
-    mount(remote)
-    if (focused && $('#query')) $('#query').focus()
-    if (dlg.open && dlg.classList.contains('detail')) stock(detail)
-    if (dlg.open && dlg.classList.contains('method')) method()
-    if (newer) notify('Updated to ' + dateLabel(data.asof))
-  } catch {
-    status = 'Bundled snapshot (daily feed unavailable or older)'
-  }
+  // Each feed is independently dated, validated and replaceable.
+  const live = (url) =>
+    json(url, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(10000) }).catch(
+      () => null,
+    )
+  const [remote, market] = await Promise.all([
+    live(source),
+    live(source.replace('/data.json', '/market.json')),
+  ])
+  const accept = valid(remote) && remote.asof >= data.asof && remote.paper.recorded
+  status = accept ? 'Published V6 close' : 'Bundled V6 snapshot'
+  const refreshModel = accept && JSON.stringify(remote) !== JSON.stringify(data)
+  const refreshMarket =
+    validMarket(market) &&
+    (!marketFeed || market.asof >= marketFeed.asof) &&
+    JSON.stringify(market) !== JSON.stringify(marketFeed)
+  if (!refreshModel && !refreshMarket) return
+  const focused = document.activeElement === $('#query') && !!$('#query')
+  if (refreshMarket) marketFeed = market
+  mount(refreshModel ? remote : data)
+  if (focused && $('#query')) $('#query').focus()
+  if (dlg.open && dlg.classList.contains('detail')) stock(detail)
+  if (dlg.open && dlg.classList.contains('method')) method()
+  if (dlg.open && dlg.classList.contains('finder')) $('#find').oninput()
 }
 start()

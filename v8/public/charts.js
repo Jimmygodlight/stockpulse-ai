@@ -1,6 +1,12 @@
 // All observations are end-of-day samples. Leave genuine gaps in the paths.
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
-export const dollars = (n) => (Number.isFinite(n) ? usd.format(n) : '—')
+const small = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4,
+})
+export const dollars = (n) => (Number.isFinite(n) ? (Math.abs(n) < 1 ? small : usd).format(n) : '—')
 export function dateLabel(day, withYear = true) {
   const format = { month: 'short', day: 'numeric', timeZone: 'UTC' }
   if (withYear) format.year = 'numeric'
@@ -155,7 +161,7 @@ function draw(el, m) {
       '" y="' +
       (labelY + 4) +
       '">' +
-      end.toFixed(2) +
+      (end < 1 ? end.toFixed(4) : end.toFixed(2)) +
       '</text></g>'
   }
   el.innerHTML =

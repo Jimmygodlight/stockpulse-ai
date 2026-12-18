@@ -1,6 +1,6 @@
 # StockPulse AI
 
-**Explore 502 US stocks, follow a simulated portfolio and compare results with the S&P 500.**
+**Explore 5,000+ US-listed stocks, track the biggest daily moves and compare a simulated portfolio with the S&P 500.**
 
 [**Open StockPulse V8**](https://stockpulse-v8.elated-basil-3696.chatgpt.site/) · [Stock screener](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#screener) · [Paper portfolio](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio) · [Backtests](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests)
 
@@ -8,7 +8,9 @@
 
 ## V8 · Daily research dashboard
 
-Press `/` to find a company. Open its chart to see what drove its rank, the model’s estimated chance of a gain and how that compares with beating SPY. Star companies to keep a watchlist on your device.
+Press `/` to search by company or ticker. The December 17, 2026 snapshot covers **5,210 US listings**, including ARM, ASML, RKLB and TSM. Star a stock to save it on this device.
+
+**Daily signals** shows the 10 biggest gainers and 10 biggest losers by percentage change from the previous close. Choose up to 50 per side or filter by market cap. Switch to **40-session forecast** for V6’s highest and lowest estimated returns after costs. Only eligible stocks in the original 502-stock roster receive forecasts. Check the date on each view because the feeds update separately.
 
 The paper portfolio follows **V6**. Its first three signals were recorded on December 16, 2026. The first full 40-session outcomes are due **February 16, 2027**. A win estimate beside a signal is a forecast. The journal measures the result after fees.
 
@@ -252,7 +254,7 @@ review individual positions.
 | Component | Technology |
 | :--- | :--- |
 | V8 web app | JavaScript, SVG charts, CSS, Python and scheduled GitHub Actions |
-| Market and financial data | Yahoo Finance daily prices and SEC EDGAR Company Facts |
+| Market and financial data | Nasdaq screener quotes, Yahoo Finance price histories and SEC EDGAR Company Facts |
 | V6.1 research | Dated index membership, earnings, news, probability calibration and three paper portfolios |
 | V6 research | Volatility sizing, Treasury yields, filing changes and paired paper tracking |
 | V5.1 research | XGBoost, LightGBM, CatBoost, daily ridge regression and an offline HTML dashboard |
