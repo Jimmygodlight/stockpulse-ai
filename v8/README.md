@@ -6,6 +6,7 @@ V8 brings the existing V6 paper strategy and V7 benchmark research into a single
 
 ## Use the dashboard
 
+- **[Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday)** shows delayed prices for US leaders or your watchlist, plus separate gainers and losers. Search here to open a one-day chart. From a daily stock view, select **Intraday quote**. Select **View closing prices** to return to the dated snapshot.
 - **Overview** shows SPY and your watchlist in USD. Inspect a chart with the pointer, touch or arrow keys. Select a sector bar to filter the screener by sector.
 - **Daily signals** shows the 10 biggest gainers and 10 biggest losers by percentage change from the previous close. Choose 5, 10, 20 or 50 rows per side. Use the `$1B+` or `$10B+` market cap filter to exclude small companies whose shares may trade infrequently.
 - **40-session forecast** ranks eligible stocks from V6’s fixed 502-stock roster by estimated net return after costs. A negative forecast indicates expected downside. The paper strategy is long-only and chooses up to three stocks per session. Check the dates above each ranking because quotes and forecasts can update at different times.
@@ -23,7 +24,15 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory v8/public
 
 Open [localhost](http://127.0.0.1:8000/). Each load starts with the bundled snapshots and checks the published GitHub feeds for newer closes or revisions for the same date. Open **Data & methodology** to check the sources. The site contains no broker integration or API keys.
 
-### Refresh market quotes only
+### Intraday quotes
+
+The site loads [TradingView widgets](https://www.tradingview.com/widget-docs/markets/north-america/) on demand. The US quotes are [delayed](https://www.tradingview.com/widget-docs/faq/data/). **Requested** gives the browser request time in New York. Exchange or provider delays can leave the displayed price unchanged across refreshes. TradingView supplies the intraday rankings and technical ratings. Its filters and listing universe differ from the daily screener. The widgets never write to the model, training data or paper journal.
+
+StockPulse requests an update every 60 seconds during the regular session on visible, online intraday views. It requests one on opening the view, returning to a tab, reconnecting, the opening and closing bells, and 20 minutes after the close. **Refresh** requests an update manually. The [US session calendar](public/session.js) accounts for holidays, early closes and daylight saving through 2028. Update it for extraordinary closures and before 2029.
+
+Viewing a stock or a watchlist page sends those ticker symbols to TradingView. The free widgets require network access. If a browser blocks them, the daily snapshot remains available. Listing verification does not guarantee a price for every ticker. The initial directory maps 5,207 of 5,210 stocks and SPY. Rebuild it when listings change with `python -m v8.venues`. This matches the bundled market file to [Nasdaq Trader](https://www.nasdaqtrader.com/trader.aspx?id=symboldirdefs) and [SEC ticker data](https://www.sec.gov/files/company_tickers_exchange.json), skipping unresolved listings.
+
+### Refresh daily closing quotes only
 
 With Python 3.13, run the following between 16:15 New York time and the next market open. Reuse the same output file to accumulate history. This command leaves forecasts and the journal untouched.
 

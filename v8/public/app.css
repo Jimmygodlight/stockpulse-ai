@@ -1800,3 +1800,288 @@ dialog.detail {
     animation: none !important;
   }
 }
+
+/* Delayed intraday quotes */
+.nav-intraday {
+  gap: 7px;
+}
+.nav-intraday:before,
+.session-state:before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--purple);
+}
+.session-state:before {
+  background: var(--muted);
+}
+.session-state.open:before {
+  background: var(--green);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 12%, transparent);
+}
+.clock-line,
+.clock-tools,
+.trading-state,
+.session-state,
+.reload,
+.find-now,
+.quote-cta,
+.rank-links,
+.quote-pages:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.clock-line,
+.quote-cta {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  color: var(--sub);
+  font-size: 0.85rem;
+  padding: 14px var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+.quote-cta {
+  margin-top: -10px;
+  border: 0;
+}
+.session-state {
+  color: var(--text);
+  font-weight: 560;
+}
+.delayed {
+  color: var(--purple);
+  background: var(--soft);
+  border-radius: 6px;
+  font-weight: 560;
+  font-size: 0.78rem;
+  padding: 4px 9px;
+}
+.reload,
+.find-now {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--text);
+  min-height: 34px;
+  padding: 6px 11px;
+  font-size: 0.82rem;
+  background: var(--hover);
+  font-weight: 550;
+  gap: 7px;
+}
+.reload:hover,
+.find-now:hover {
+  border-color: var(--purple);
+}
+.reload .icon,
+.find-now .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--purple);
+}
+.request-time {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.quote-pages:not([hidden]) {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  padding: 5px var(--pad) 15px;
+  font-size: 0.825rem;
+  color: var(--sub);
+}
+.scans {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+  margin-top: var(--gap);
+}
+.intraday-note {
+  font-size: 0.835rem;
+  color: var(--muted);
+  margin: 18px 0 0;
+  line-height: 1.65;
+}
+.intraday-note + .intraday-note {
+  margin-top: 6px;
+}
+.venue-link,
+.intraday-note a {
+  font-size: 0.83rem;
+  color: var(--purple);
+}
+.venue-link:hover,
+.intraday-note a:hover {
+  text-decoration: underline;
+}
+.trend-icon {
+  height: 15px;
+  width: 23px;
+}
+.link-mark.icon {
+  width: 13px;
+  height: 13px;
+  vertical-align: -2px;
+}
+.pan-hint {
+  display: none;
+}
+.provider {
+  --tv-widget-accent-color: var(--purple);
+  --tv-widget-text-color: var(--text);
+  --tv-widget-price-text-color: var(--text);
+  --tv-widget-background-color: var(--panel);
+  --tv-widget-positive-color: var(--green);
+  --tv-widget-negative-color: var(--red);
+  --tv-widget-font-family: Inter, system-ui, sans-serif;
+  position: relative;
+  isolation: isolate;
+  border-top: 1px solid var(--line);
+}
+.provider .empty {
+  line-height: 1.6;
+  text-align: center;
+}
+.provider.scan {
+  height: 570px;
+}
+.provider.prices {
+  height: calc(var(--symbols, 8) * 34px + 86px);
+}
+.provider.quote-now {
+  height: 340px;
+  margin-bottom: 16px;
+  border: 0;
+}
+.provider > tv-screener,
+.provider > tv-market-data,
+.provider > tv-mini-chart {
+  display: block;
+  height: 100%;
+  width: 100%;
+}
+dialog.quick-quote {
+  width: min(94vw, 720px);
+}
+.quick-quote .clock-line {
+  padding: 15px 0;
+}
+.rank-links {
+  gap: 16px;
+}
+@media (max-width: 1120px) {
+  .bar {
+    gap: 22px;
+  }
+  nav {
+    gap: 17px;
+  }
+  .wordmark {
+    font-size: 1.18rem;
+  }
+}
+@media (max-width: 930px) {
+  .bar {
+    gap: 14px;
+  }
+  nav {
+    gap: 12px;
+  }
+  nav a {
+    font-size: 0.82rem;
+  }
+  .rank-links {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+}
+@media (max-width: 835px) {
+  .bar {
+    gap: 0;
+  }
+  .scans {
+    grid-template-columns: 1fr;
+  }
+  .intraday .card-head {
+    flex-wrap: wrap;
+    padding-block: 13px;
+  }
+  .clock-line {
+    gap: 10px;
+  }
+  .provider.scan {
+    height: 510px;
+  }
+}
+@media (max-width: 620px) {
+  nav {
+    gap: 6px;
+  }
+  nav a {
+    font-size: clamp(0.68rem, 2.95vw, 0.84rem);
+  }
+  .pan-hint {
+    display: block;
+    margin: 0 var(--pad) 12px;
+    color: var(--muted);
+    font-size: 0.74rem;
+  }
+  .nav-intraday:before {
+    display: none;
+  }
+  .intraday .card-head h2 {
+    font-size: 0.96rem;
+  }
+  .intraday .switch button {
+    font-size: 0.745rem;
+    padding-inline: 7px;
+  }
+  .trading-state,
+  .clock-line > .clock-tools {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .clock-line,
+  .quote-cta {
+    font-size: 0.79rem;
+  }
+  .delayed {
+    font-size: 0.71rem;
+  }
+  .quick-quote .quote-now {
+    height: 280px;
+  }
+  .heading:has(.find-now) h1 {
+    font-size: 1.32rem;
+  }
+  .find-now {
+    padding: 5px 8px;
+    font-size: 0.765rem;
+  }
+  .reload {
+    font-size: 0.77rem;
+  }
+  .intraday .card-head {
+    gap: 5px;
+  }
+  .intraday-note {
+    font-size: 0.78rem;
+  }
+}
+@media (max-width: 365px) {
+  nav {
+    overflow: auto;
+    gap: 10px;
+  }
+  .intraday .switch {
+    width: 100%;
+  }
+  .intraday .switch button {
+    flex: 1;
+  }
+  .quote-cta {
+    font-size: 0.7rem;
+  }
+}

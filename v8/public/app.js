@@ -1,3 +1,4 @@
+import { intradayPage, intradayQuote, mountIntraday } from './intraday.js'
 import { validMarket, change, mergeQuotes, movers, matches, relevance } from './market.js'
 import { chart, clearCharts, dateLabel, dollars, spark } from './charts.js'
 
@@ -8,6 +9,7 @@ const source = 'https://raw.githubusercontent.com/Jimmygodlight/stockpulse-ai/v8
 const repo = 'https://github.com/Jimmygodlight/stockpulse-ai'
 const views = {
   overview: 'Market overview',
+  intraday: 'Intraday market',
   screener: 'Stock screener',
   portfolio: 'Paper portfolio',
   backtests: 'Backtests',
@@ -57,6 +59,9 @@ const save = (key, val) => {
   }
 }
 
+let stopBoard,
+  stopQuote,
+  useWatch = false
 let data,
   byTicker,
   stocks,
@@ -411,6 +416,8 @@ function download() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 function modal(html, kind) {
+  stopQuote?.()
+  stopQuote = null
   dlg.className = kind
   dlg.innerHTML = action('close', 'Close dialog', 'x') + html
   if (!dlg.open) dlg.showModal()
@@ -465,7 +472,7 @@ function signalPanel() {
       </div></div>
     <div class="leaderboard">${side(highest, true)}${side(lowest, false)}</div>
     <div class="board-foot"><span>${forecast ? 'V6 win estimate, price and estimated return after costs. Low estimates can still be positive.' : 'Market cap, price and daily change. Small, thinly traded stocks can have extreme moves.'}</span>
-      <a href="#screener">Open screener →</a>
+      <span class="rank-links"><a href="#intraday">Intraday movers</a><a href="#screener">Open screener →</a></span>
     </div>`
 }
 function renderSignals() {
@@ -518,6 +525,19 @@ function modelPanel(s, p) {
     <p class="caption">Model estimates cover 40 sessions after costs. Annualized volatility uses 63 sessions. ${escape(s.sector)} · ${s.filed ? 'Filed ' + dateLabel(s.filed) + ' · ' : ''}${s.cik ? `<a href="https://www.sec.gov/edgar/browse/?CIK=${s.cik}" target="_blank" rel="noopener">SEC filings</a>` : ''}</p>
     </div>`
 }
+function board() {
+  stopBoard?.()
+  main.innerHTML = intradayPage(useWatch)
+  stopBoard = mountIntraday(main, { useWatch, watch })
+}
+
+function showNow(t) {
+  if (!Object.hasOwn(byTicker, t)) return
+  detail = t
+  modal(intradayQuote(t), 'quick-quote')
+  stopQuote = mountIntraday(dlg, { ticker: t })
+}
+
 function stock(t) {
   const s = byTicker[t]
   if (!s) {
@@ -530,6 +550,7 @@ function stock(t) {
   if (!choices.includes(detailRange)) detailRange = choices.at(-1)
   modal(
     (showChart ? quote(s, detailRange, true) : displaySnapshot(s)) +
+      `<div class="quote-cta"><span>Close · ${dateLabel(s.asof)}</span><button class="reload" data-action="now">${ic('radio')} Intraday quote</button></div>` +
       listingFacts(s) +
       modelPanel(s, pick(t)),
     'detail',
@@ -585,11 +606,12 @@ function search(manage) {
 function method() {
   modal(
     `<h2 id="title">Data &amp; methodology</h2>
+  <h3>Intraday quotes</h3><p>TradingView widgets show delayed US quotes and their own market rankings. StockPulse requests updates every 60 seconds during regular US hours on visible intraday views. The request time is separate from the trade time. These prices never enter the model or the paper journal. Opening a stock or watchlist in Intraday sends the selected tickers to TradingView. <a href="https://www.tradingview.com/widget-docs/faq/data/" target="_blank" rel="noopener noreferrer">About the delay</a></p>
   <h3>Market data</h3><p>${status} · ${marketFeed ? marketFeed.stocks.length.toLocaleString('en-US') + ' Nasdaq screener quotes through ' + dateLabel(marketDate()) + '. ' : ''}The benchmark and V6 use adjusted prices from Yahoo Finance through ${dateLabel(data.asof)}. Latest usable SEC filing dated ${dateLabel(data.filingsAsOf)}. Quotes are in USD and may be revised. Daily moves rank the percentage change from the previous close. Market cap filters apply to both columns. Forecast rankings show the highest and lowest estimated net returns. The strategy is long-only. Charts use up to 252 sessions of data. New listings show a quote until at least a week is available. The initial histories use Yahoo Finance and subsequent quotes use Nasdaq. A gap or inconsistent previous close restarts the chart.</p>
   <h3>Signals and risk</h3><p>V6 ranks stocks by trend (60%), revenue growth (30%) and quality (10%). ${stocks.filter((s) => s.eligible).length} of ${stocks.filter((s) => s.model).length} stocks in the V6 universe have forecasts. The portfolio takes up to three stocks from distinct sectors and adjusts exposure using SPY volatility. A model estimate is uncertain and can be poorly calibrated.</p>
   <p>Signals aim to enter at the next open and exit after 40 sessions. Estimated costs are 0.05% each way. The V7 benchmark model measures the chance of beating SPY over the same period.</p>
   <h3>Market indicators</h3><p>Sector returns are equal-weighted daily averages. Sparklines cover one trading month. Breadth is the share of eligible stocks above their 100-day average. The regime combines breadth with SPY’s 200-day trend. Market volatility uses 21 sessions of SPY returns, annualized.</p>
-  <p>Watchlists stay in this browser. No orders are sent. The paper strategy uses a fixed list of companies and can suffer from survivorship bias.</p>
+  <p>Watchlists are saved in this browser. No orders are sent. The paper strategy uses a fixed list of companies and can suffer from survivorship bias.</p>
   <p><a href="${repo}/tree/main/v8" target="_blank" rel="noopener">Source and methodology</a> · <a href="${repo}/tree/v8-data" target="_blank" rel="noopener">Published feed</a> · <a href="licenses.txt" target="_blank" rel="noopener">Licenses</a></p>`,
     'method',
   )
@@ -597,6 +619,8 @@ function method() {
 
 function render() {
   if (!data) return
+  stopBoard?.()
+  stopBoard = null
   page = location.hash.slice(1)
   if (!Object.hasOwn(views, page)) page = 'overview'
   document.title = views[page] + ' · StockPulse'
@@ -608,6 +632,9 @@ function render() {
         : a.removeAttribute('aria-current'),
     )
   switch (page) {
+    case 'intraday':
+      board()
+      break
     case 'screener':
       screener()
       break
@@ -626,6 +653,7 @@ function toggleStar(t) {
   watch = watch.includes(t) ? watch.filter((x) => x !== t) : [t, ...watch]
   save('watch', watch)
   if (page === 'overview') $('.watch').innerHTML = watchlist()
+  if (page === 'intraday' && useWatch) board()
   if (page === 'screener' && screen.mode === 'Watchlist') table()
   document
     .querySelectorAll('button.star')
@@ -637,9 +665,12 @@ const actions = {
     const value = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'
     theme(value)
     save('theme', value)
+    if (page === 'intraday') board()
   },
   search: () => search(false),
   manage: () => search(true),
+  now: () => showNow(detail),
+  closePrice: () => stock(detail),
   method,
   download,
   close: () => dlg.close(),
@@ -668,7 +699,12 @@ document.addEventListener('click', (e) => {
   else if (d.star && Object.hasOwn(byTicker, d.star)) toggleStar(d.star)
   else if (d.stock && Object.hasOwn(byTicker, d.stock)) {
     detailRange = '1Y'
-    stock(d.stock)
+    if (page === 'intraday') showNow(d.stock)
+    else stock(d.stock)
+  } else if (d.prices && page === 'intraday') {
+    useWatch = d.prices === 'watch'
+    board()
+    if (e.detail === 0) main.querySelector('[data-prices][aria-pressed="true"]')?.focus()
   } else if (Object.hasOwn(periods, d.period)) {
     const isDetail = dlg.open,
       el = isDetail ? dlg : $('.benchmark')
@@ -725,6 +761,8 @@ document.addEventListener('keydown', (e) => {
   }
 })
 dlg.onclose = () => {
+  stopQuote?.()
+  stopQuote = null
   dlg.replaceChildren()
   clearCharts()
 }

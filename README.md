@@ -2,11 +2,13 @@
 
 **Explore 5,000+ US-listed stocks, track the biggest daily moves and compare a simulated portfolio with the S&P 500.**
 
-[**Open StockPulse V8**](https://stockpulse-v8.elated-basil-3696.chatgpt.site/) · [Stock screener](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#screener) · [Paper portfolio](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio) · [Backtests](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests)
+[**Open StockPulse V8**](https://stockpulse-v8.elated-basil-3696.chatgpt.site/) · [Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday) · [Stock screener](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#screener) · [Paper portfolio](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio) · [Backtests](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests)
 
 [![StockPulse V8 with the interactive SPY price chart and a five-stock watchlist](v8/overview.jpg)](https://stockpulse-v8.elated-basil-3696.chatgpt.site/)
 
-## V8 · Daily research dashboard
+## V8 · Market research dashboard
+
+**[Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday)** shows delayed US prices, watchlist quotes and the biggest gainers and losers from TradingView. Search for a stock to see its one-day chart. StockPulse requests a refresh every 60 seconds while this view is visible during regular US trading hours. Exchange delays still apply. Forecasts and paper trades use daily closes.
 
 Press `/` to search by company or ticker. The December 17, 2026 snapshot covers **5,210 US listings**, including ARM, ASML, RKLB and TSM. Star a stock to save it on this device.
 

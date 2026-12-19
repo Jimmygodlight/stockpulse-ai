@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import {
+  intradayPage,
+  intradayQuote,
+  resolveVenue,
+  stageText,
+  watchPage,
+} from '../v8/public/intraday.js'
+
+test('Resolve exchange-qualified symbols and preserve listed share classes', () => {
+  const venues = JSON.parse(readFileSync(new URL('../v8/public/venues.json', import.meta.url)))
+  assert.equal(resolveVenue('SPY', venues), 'AMEX:SPY')
+  assert.equal(resolveVenue('AAPL', venues), 'NASDAQ:AAPL')
+  assert.equal(resolveVenue('BRK-B', venues), 'NYSE:BRK.B')
+  for (const [ticker, symbol] of Object.entries(venues)) {
+    assert.equal(resolveVenue(ticker, venues), symbol, ticker)
+  }
+})
+
+test('Reject unknown venues, malformed mappings, and substitutions for a different instrument', () => {
+  for (const bad of [
+    'OTC:AAPL',
+    'NYSE:AAPL:NVDA',
+    'NASDAQ:TSLA',
+    'AAPL',
+    'NYSE:AAPL?query',
+    null,
+    1,
+    {},
+  ]) {
+    assert.equal(resolveVenue('AAPL', { AAPL: bad }), null)
+  }
+  for (const ticker of ['aapl', 'SPY ', '<svg>', 'BRK.B', 'NYSE:X', '__proto__', null, 32]) {
+    assert.equal(resolveVenue(ticker, { [ticker]: 'NYSE:' + ticker }), null)
+  }
+  assert.equal(resolveVenue('AAPL', {}), null)
+  assert.equal(resolveVenue('AAPL', null), null)
+})
+
+test('Filter unknown tickers before paging while retaining watchlist order and counting each omission once', () => {
+  const known = Array.from({ length: 17 }, (_, i) => 'T' + i)
+  const venues = Object.fromEntries(known.map((k) => [k, 'NYSE:' + k]))
+  const list = [
+    'UNKNOWN',
+    ...known.slice(0, 6),
+    'T0',
+    'UNKNOWN',
+    'MISSING',
+    ...known.slice(6),
+    'T16',
+  ]
+  const first = watchPage(list, venues)
+  const second = watchPage(list, venues, 1)
+  const third = watchPage(list, venues, 2)
+  assert.deepEqual(
+    [first, second, third].map((page) => [
+      page.page,
+      page.count,
+      page.missing,
+      page.symbols.length,
+    ]),
+    [
+      [0, 3, 2, 8],
+      [1, 3, 2, 8],
+      [2, 3, 2, 1],
+    ],
+  )
+  assert.deepEqual(
+    [first, second, third].flatMap((p) => p.symbols),
+    known.map((t) => venues[t]),
+  )
+  assert.deepEqual(watchPage(list, venues, -1), first)
+  assert.deepEqual(watchPage(list, venues, 4), third)
+  assert.deepEqual(watchPage(known.slice(0, 16), venues, 2), { ...second, count: 2, missing: 0 })
+})
+
+test('Empty and unsupported watchlists do not acquire default quotes', () => {
+  const empty = { symbols: [], page: 0, count: 1, missing: 0 }
+  assert.deepEqual(watchPage([], {}, 3), empty)
+  assert.deepEqual(watchPage(['AAPL', 'AAPL', 'SPY'], null), { ...empty, missing: 2 })
+})
+
+test('Show Eastern request times across DST and expose a distinct status while paused, closed or offline', () => {
+  const base = {
+    market: { open: true },
+    online: true,
+    visible: true,
+    last: Date.parse('2026-12-18T15:01:02Z'),
+  }
+  assert.deepEqual(stageText(base), {
+    state: 'US market open',
+    active: true,
+    stamp: 'Requested 10:01:02 AM ET',
+  })
+  assert.equal(
+    stageText({ ...base, last: Date.parse('2027-07-01T14:01:02Z') }).stamp,
+    'Requested 10:01:02 AM ET',
+  )
+  for (const [changes, state] of [
+    [{ online: false }, 'Offline'],
+    [{ visible: false }, 'Paused'],
+    [{ market: null }, 'Calendar unavailable'],
+    [{ market: { open: false } }, 'US market closed'],
+  ]) {
+    const result = stageText({ ...base, ...changes })
+    assert.equal(result.state, state)
+    assert.equal(result.active, false)
+    assert.equal(result.stamp, stageText(base).stamp)
+  }
+  assert.equal(stageText({ ...base, last: null, online: false }).stamp, 'Waiting for connection')
+})
+
+test('Both intraday views identify delayed quotes, include refresh controls and keep the daily close accessible', () => {
+  for (const useWatch of [false, true]) {
+    const html = intradayPage(useWatch)
+    assert(html.includes('data-prices="watch" aria-pressed="' + useWatch + '"'))
+    assert(html.includes('data-prices="leaders" aria-pressed="' + !useWatch + '"'))
+    assert.match(html, /Top gainers/)
+    assert.match(html, /Top losers/)
+    assert.match(html, /#overview/)
+  }
+  const detail = intradayQuote('BRK-B')
+  assert.match(detail, /BRK-B/)
+  assert.match(detail, /data-action="closePrice"/)
+  for (const html of [detail, intradayPage(true)]) {
+    assert.match(html, /Delayed quotes/i)
+    assert.match(html, /data-reload/)
+    assert.match(html, /data-action="search"/)
+    assert.match(html, /TradingView/)
+  }
+})
