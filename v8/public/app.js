@@ -1,6 +1,6 @@
-import { intradayPage, intradayQuote, mountIntraday } from './intraday.js'
+import { dayChart, intradayPage, intradayQuote, mountIntraday } from './intraday.js'
 import { validMarket, change, mergeQuotes, movers, matches, relevance } from './market.js'
-import { chart, clearCharts, dateLabel, dollars, spark } from './charts.js'
+import { chart, compareSeries, clearCharts, dateLabel, dollars, spark } from './charts.js'
 
 const $ = (selector) => document.querySelector(selector)
 const main = $('main'),
@@ -60,6 +60,7 @@ const save = (key, val) => {
 }
 
 let stopBoard,
+  stopHero,
   stopQuote,
   useWatch = false
 let data,
@@ -72,6 +73,8 @@ let data,
   toastTimeout
 let watch = get('watch', ['AAPL', 'NVDA', 'TSLA', 'META', 'GOOGL'])
 let cohort = 'expanded',
+  symbol = 'SPY',
+  compareTo = '',
   range = '1Y',
   detail = '',
   detailRange = '1Y',
@@ -137,8 +140,8 @@ function logo(t) {
   }
   return `<span class="logo" style="background:${bg};color:${fg}" aria-hidden="true">${content}</span>`
 }
-const identity = (s) =>
-  `<span class="identity">${logo(s.ticker)}<span><strong>${s.ticker}</strong><small>${escape(s.name)}</small></span></span>`
+const identity = (s, subtitle = s.name) =>
+  `<span class="identity">${logo(s.ticker)}<span><strong>${s.ticker}</strong><small>${escape(subtitle)}</small></span></span>`
 const star = (t) =>
   `<button class="iconbtn star" data-star="${t}" aria-label="Watch ${t}" title="Toggle ${t} on watchlist" aria-pressed="${watch.includes(t)}">${ic('star')}</button>`
 const pick = (t) => data.picks.find((p) => p.ticker === t)
@@ -151,36 +154,145 @@ function title() {
   const old = Date.now() - Date.parse(asof + 'T21:00:00Z') > 4 * 86400000
   return `<div class="heading"><h1>${views[page]}</h1><button class="date" data-action="method">${ic('calendar-days')}<span>${page === 'backtests' ? 'Jan 2, 2025 – Dec 11, 2026' : (old ? 'Snapshot' : 'Close') + ' · ' + dateLabel(asof)}</span>${ic('info')}</button></div>`
 }
-function quote(s, period, isDetail = false) {
-  const move = change(s, periods[period]),
-    diff = last(s) - s.prices.at(-1 - periods[period])
-  return `<div class="quote">
-    <div class="quote-head"><div class="quote-name">${logo(s.ticker)}
-      <h2 ${isDetail ? 'id="title"' : ''}>${s.ticker}</h2><span class="company">${escape(s.name)}</span>${star(s.ticker)}
+function ranges(s) {
+  const days = availablePeriods(s)
+  return ['1D', ...(days.length ? days : ['Close'])]
+}
+function chartRange(s, requested) {
+  const list = ranges(s)
+  return list.includes(requested) ? requested : list.at(-1)
+}
+function comparison(s, other, period) {
+  const n = periods[period]
+  if (!n || !other || s === other || other.prices.length < n + 1) return null
+  const pair = compareSeries(s, other, n)
+  // The benchmark and market feeds can publish one session apart. Never
+  // describe a shorter slice of history as a full month or year.
+  return pair && pair.dates.length >= n ? pair : null
+}
+function relativeQuote(s, other, pair) {
+  const { dates, stock, benchmark } = pair
+  const from = dates[0],
+    to = dates.at(-1)
+  return `<div class="relative">
+    <div class="returns">${legend(s.ticker, 'purple')}<b>${signedPercent(stock.at(-1) / 100)}</b>
+    ${legend(other.ticker, 'blue')}<b>${signedPercent(benchmark.at(-1) / 100)}</b>
+    ${action('unpair', 'End comparison', 'x')}</div>
+    <span class="compare-dates">${dateLabel(from, from.slice(0, 4) !== to.slice(0, 4))} – ${dateLabel(to)}</span>
+  </div>${chartBox(s.ticker + ' and ' + other.ticker + ' percentage returns since ' + dateLabel(from))}`
+}
+function priceView(s, period, isDetail = false, other = null, pair = null) {
+  const name = isDetail
+    ? `<h2 id="title">${s.ticker}</h2>`
+    : `<h2><button class="symbol" data-action="symbol" aria-label="Change chart symbol, currently ${s.ticker}" aria-haspopup="dialog">${s.ticker}${ic('chevron-down')}</button></h2>`
+  const tools = isDetail
+    ? ''
+    : (s.ticker === 'SPY'
+        ? ''
+        : '<button class="back-spy" data-chart="SPY" title="Return to SPY">SPY</button>') +
+      action('details', 'View ' + s.ticker + ' details', 'maximize-2')
+  const head = `<div class="quote-head"><div class="quote-name">${logo(s.ticker)}
+    ${name}<span class="company" title="${escape(s.name)}">${escape(s.name)}</span>${star(s.ticker)}${tools}
     </div>
-    <div class="switch" aria-label="Chart range">${availablePeriods(s)
-      .map((k) => `<button data-period="${k}" aria-pressed="${period === k}">${k}</button>`)
-      .join('')}</div></div>
-    <div class="quote-value"><strong>${dollars(last(s))}</strong>${move != null ? `<span class="change ${tone(move)}">${move > 0 ? '+' : ''}${diff.toFixed(last(s) < 1 ? 4 : 2)} (${signedPercent(move)})</span>` : '<span>Incomplete history</span>'}<span class="period">${period}${!isDetail && s.asof !== marketDate() ? ' · ' + dateLabel(s.asof, false) : ''}</span></div>
-    ${chartBox(s.ticker + ' close in USD')}
-  </div>`
-}
-function plotPrice(el, s, period) {
-  const n = -1 - periods[period]
-  chart(el.querySelector('.chart'), s.dates.slice(n), [
-    {
-      name: s.ticker,
-      values: s.prices.slice(n),
-      color: change(s, periods[period]) < 0 ? 'var(--red)' : 'var(--green)',
+    <div class="switch" role="group" aria-label="Chart range">${ranges(s)
+      .map(
+        (k) =>
+          `<button data-period="${k}" aria-pressed="${period === k}"${k === '1D' ? ' title="One day · Delayed TradingView quotes"' : ''}>${k}</button>`,
+      )
+      .join('')}</div></div>`
+  let body
+  if (period === '1D') {
+    body = dayChart()
+  } else if (period === 'Close') {
+    body = displaySnapshot(s)
+  } else if (pair) {
+    body = relativeQuote(s, other, pair)
+  } else {
+    const move = change(s, periods[period])
+    const diff = last(s) - s.prices.at(-1 - periods[period])
+    body = `<div class="quote-value"><strong>${dollars(last(s))}</strong><span class="change ${tone(move)}">${move > 0 ? '+' : ''}${diff.toFixed(last(s) < 1 ? 4 : 2)} (${signedPercent(move)})</span><span class="period${!isDetail && s.asof !== marketDate() ? ' dated' : ''}">${period}${!isDetail && s.asof !== marketDate() ? ' · ' + dateLabel(s.asof, false) : ''}</span>
+      ${isDetail ? '' : `<button class="reload compare" title="Compare performance" data-action="compare" aria-haspopup="dialog">${ic('layers-3')}<span>Compare</span></button>`}
+      </div>${chartBox(s.ticker + ' close in USD')}`
+  }
+  return {
+    html: `<div class="quote${period === '1D' ? ' day-view' : ''}${period === 'Close' ? ' short-view' : ''}">${head}${body}</div>`,
+    plot(root) {
+      clearCharts()
+      if (period === '1D')
+        return mountIntraday(root, {
+          ticker: s.ticker,
+          fallback: `${s.ticker} · ${dateLabel(s.asof)} close · ${dollars(last(s))}`,
+        })
+      if (period === 'Close') return
+      const el = root.querySelector('.chart')
+      if (pair) {
+        chart(
+          el,
+          pair.dates,
+          [
+            { name: s.ticker, values: pair.stock, color: 'var(--purple)' },
+            { name: other.ticker, values: pair.benchmark, color: 'var(--blue)' },
+          ],
+          { percent: true },
+        )
+        return
+      }
+      const n = -1 - periods[period]
+      chart(el, s.dates.slice(n), [
+        {
+          name: s.ticker,
+          values: s.prices.slice(n),
+          color: change(s, periods[period]) < 0 ? 'var(--red)' : 'var(--green)',
+        },
+      ])
     },
-  ])
+  }
 }
+
+function overviewChart() {
+  const s = byTicker[symbol] ?? byTicker.SPY
+  symbol = s.ticker
+  range = chartRange(s, range)
+  const other = byTicker[compareTo]
+  const pair = comparison(s, other, range)
+  if (compareTo && !pair) {
+    compareTo = ''
+    if (Object.hasOwn(periods, range))
+      notify('Comparison ended. Matching closes unavailable for this range.')
+  }
+  return priceView(s, range, false, other, pair)
+}
+function refreshChart() {
+  stopHero?.()
+  const root = $('.benchmark')
+  const view = overviewChart()
+  root.innerHTML = view.html
+  stopHero = view.plot(root)
+  document
+    .querySelectorAll('.watch-row')
+    .forEach((row) => row.setAttribute('aria-pressed', String(row.dataset.chart === symbol)))
+}
+function selectChart(t, period = range, other = '') {
+  if (dlg.open) dlg.close()
+  symbol = t
+  range = period
+  compareTo = other
+  if (page !== 'overview') {
+    location.hash = 'overview'
+    return
+  }
+  refreshChart()
+  if ($('.benchmark').getBoundingClientRect().top < 0)
+    $('.benchmark').scrollIntoView({ block: 'start' })
+}
+
 function watchlist() {
-  return `<div class="card-head"><h2>Watchlist</h2><span class="watch-note">1M trend · 1D change</span>${action('manage', 'Edit watchlist', 'plus')}</div><div class="watch-rows">${
+  const asof = marketDate()
+  return `<div class="card-head"><h2>Watchlist</h2><span class="watch-note" title="One-month trend and daily change at the close">${dateLabel(asof, false)} close · 1D %</span>${action('manage', 'Edit watchlist', 'plus')}</div><div class="watch-rows">${
     watch
       .map((t) => {
         const s = byTicker[t]
-        return `<button class="watch-row" data-stock="${t}">${identity(s)}${s.prices.length >= 22 ? spark(s.prices) : '<span class="short-trail">—</span>'}<span class="price"><strong>${dollars(last(s))}</strong>${delta(change(s))}</span></button>`
+        return `<button class="watch-row" data-chart="${t}" aria-pressed="${t === symbol}" title="Chart ${t} · ${dateLabel(s.asof)} close">${identity(s, s.asof === asof ? s.name : dateLabel(s.asof, false) + ' close')}${s.prices.length >= 22 ? spark(s.prices) : '<span class="short-trail">—</span>'}<span class="price"><strong>${dollars(last(s))}</strong>${delta(change(s))}</span></button>`
       })
       .join('') ||
     '<button class="empty" data-action="manage">Choose stocks for your watchlist</button>'
@@ -209,10 +321,11 @@ function sectorMap() {
     <div class="bars">${groups.map((g) => `<button title="${escape(g.sector)} in screener" data-sector="${g.i}"><span>${escape(names[g.sector] || g.sector)}</span><i class="${tone(g.n)}" style="width:${(100 * Math.abs(g.n)) / max}%"></i>${delta(g.n)}</button>`).join('')}</div></section>`
 }
 function overview() {
+  const view = overviewChart()
   main.innerHTML =
     title() +
     `<div class="overview">
-    <section class="card benchmark">${quote(byTicker.SPY, range)}</section>
+    <section class="card benchmark">${view.html}</section>
     <section class="card watch">${watchlist()}</section>
     <section class="card daily" aria-label="Market movers"></section>
     <section class="card picks"><div class="card-head"><h2>${ic('sparkles')}V6 paper picks</h2><button class="meta" data-action="method">${dateLabel(data.asof, false)} · 40 sessions ${ic('info')}</button></div>
@@ -231,7 +344,7 @@ function overview() {
     <section class="card health"><div class="card-head"><h2>Market conditions · ${dateLabel(data.asof, false)}</h2>${action('method', 'About market conditions', 'info')}</div><div class="stats">
     ${metric('Regime', escape(data.market.regime))}${metric('Breadth', pct(data.market.breadth, 1))}${metric('SPY volatility', pct(data.market.volatility, 1))}${metric('SPY vs. 200D', data.market.above200 ? 'Above' : 'Below')}</div></section>
   </div>`
-  plotPrice($('.benchmark'), byTicker.SPY, range)
+  stopHero = view.plot($('.benchmark'))
   renderSignals()
 }
 function choices(list, value, kind) {
@@ -500,10 +613,10 @@ function displaySnapshot(s) {
     ? `<div class="quote-compare"><span>${escape(s.sector)} average</span>${delta(mean)}</div>`
     : ''
   return `<div class="snapshot">
-    <div class="quote-head"><div class="quote-name">${logo(s.ticker)}<h2 id="title">${s.ticker}</h2>${star(s.ticker)}</div></div>
-    <p>${escape(s.name)}</p><div class="quote-value"><strong>${dollars(last(s))}</strong>${delta(s.day)}<span class="period">1 day</span></div>
+    <div class="quote-value"><strong>${dollars(last(s))}</strong>${delta(s.day)}<span class="period">1 day</span></div>
     <div class="quote-compare"><span>Closing date</span><b>${dateLabel(s.asof)}</b></div>
     ${comparison}
+    <p>Longer charts need six consecutive closes. Select 1D to check intraday coverage.</p>
   </div>`
 }
 function listingFacts(s) {
@@ -545,22 +658,29 @@ function stock(t) {
     return
   }
   detail = t
-  const choices = availablePeriods(s)
-  const showChart = choices.length > 0
-  if (!choices.includes(detailRange)) detailRange = choices.at(-1)
+  detailRange = chartRange(s, detailRange)
+  const view = priceView(s, detailRange, true)
   modal(
-    (showChart ? quote(s, detailRange, true) : displaySnapshot(s)) +
-      `<div class="quote-cta"><span>Close · ${dateLabel(s.asof)}</span><button class="reload" data-action="now">${ic('radio')} Intraday quote</button></div>` +
+    view.html +
+      `<div class="quote-cta"><span>Close · ${dateLabel(s.asof)} · ${dollars(last(s))}</span><button class="reload" data-action="onChart">${ic('chart-line')}Show on overview</button></div>` +
       listingFacts(s) +
       modelPanel(s, pick(t)),
     'detail',
   )
-  if (showChart) plotPrice(dlg, s, detailRange)
+  stopQuote = view.plot(dlg)
 }
 
-function search(manage) {
+function search(kind = 'stock') {
+  const labels = {
+    stock: 'Search stocks',
+    star: 'Edit watchlist',
+    chart: 'Change chart symbol',
+    pair: 'Compare ' + symbol + ' with',
+  }
+  const comparing = kind === 'pair'
+  const selecting = comparing || kind === 'chart'
   modal(
-    `<h2 id="title">${manage ? 'Edit watchlist' : 'Search stocks'}</h2><label class="input">${ic('search')}<input type="search" id="find" placeholder="Search ${stocks.length.toLocaleString('en-US')} stocks by name or ticker" aria-label="Search ticker or company" autocomplete="off"></label><div class="results"></div>`,
+    `<h2 id="title">${labels[kind]}</h2><label class="input">${ic('search')}<input type="search" id="find" placeholder="${comparing ? 'Search stocks with ' + range + ' history' : 'Search ' + stocks.length.toLocaleString('en-US') + ' stocks by name or ticker'}" aria-label="Search ticker or company" autocomplete="off"></label><div class="results"></div>`,
     'finder',
   )
   const input = $('#find'),
@@ -573,6 +693,7 @@ function search(manage) {
           .sort((a, b) => relevance(a, key) - relevance(b, key) || (b.cap || 0) - (a.cap || 0))
       : [
           ...new Set([
+            ...(selecting ? ['SPY'] : []),
             ...watch,
             ...data.picks.map((p) => p.ticker),
             'MSFT',
@@ -582,15 +703,21 @@ function search(manage) {
             'AVGO',
           ]),
         ].map((t) => byTicker[t])
+    const visible = []
+    for (const s of list) {
+      if (!s || (selecting && s.ticker === symbol)) continue
+      if (comparing && !comparison(byTicker[symbol], s, range)) continue
+      visible.push(s)
+      if (visible.length === 40) break
+    }
     box.innerHTML =
-      list
-        .filter(Boolean)
-        .slice(0, 40)
+      visible
         .map(
           (s) =>
-            `<div><button data-${manage ? 'star' : 'stock'}="${s.ticker}">${identity(s)}<span>${dollars(last(s))}</span></button>${star(s.ticker)}</div>`,
+            `<div><button data-${kind}="${s.ticker}">${identity(s)}<span>${dollars(last(s))}</span></button>${star(s.ticker)}</div>`,
         )
-        .join('') || '<p class="empty">No matching stocks in this universe.</p>'
+        .join('') ||
+      `<p class="empty">${comparing ? 'No matching stock has enough overlapping closes. Try a shorter range.' : 'No matching stocks in this universe.'}</p>`
   }
   input.oninput = results
   input.onkeydown = (e) => {
@@ -606,8 +733,8 @@ function search(manage) {
 function method() {
   modal(
     `<h2 id="title">Data &amp; methodology</h2>
-  <h3>Intraday quotes</h3><p>TradingView widgets show delayed US quotes and their own market rankings. StockPulse requests updates every 60 seconds during regular US hours on visible intraday views. The request time is separate from the trade time. These prices never enter the model or the paper journal. Opening a stock or watchlist in Intraday sends the selected tickers to TradingView. <a href="https://www.tradingview.com/widget-docs/faq/data/" target="_blank" rel="noopener noreferrer">About the delay</a></p>
-  <h3>Market data</h3><p>${status} · ${marketFeed ? marketFeed.stocks.length.toLocaleString('en-US') + ' Nasdaq screener quotes through ' + dateLabel(marketDate()) + '. ' : ''}The benchmark and V6 use adjusted prices from Yahoo Finance through ${dateLabel(data.asof)}. Latest usable SEC filing dated ${dateLabel(data.filingsAsOf)}. Quotes are in USD and may be revised. Daily moves rank the percentage change from the previous close. Market cap filters apply to both columns. Forecast rankings show the highest and lowest estimated net returns. The strategy is long-only. Charts use up to 252 sessions of data. New listings show a quote until at least a week is available. The initial histories use Yahoo Finance and subsequent quotes use Nasdaq. A gap or inconsistent previous close restarts the chart.</p>
+  <h3>Intraday quotes</h3><p>TradingView widgets show delayed US quotes and their own market rankings. StockPulse requests updates every 60 seconds during regular US hours on visible intraday views. The request time is separate from the trade time. These prices never enter the model or the paper journal. Opening a 1D chart or viewing Intraday sends the selected tickers to TradingView. <a href="https://www.tradingview.com/widget-docs/faq/data/" target="_blank" rel="noopener noreferrer">About the delay</a></p>
+  <h3>Market data</h3><p>${status} · ${marketFeed ? marketFeed.stocks.length.toLocaleString('en-US') + ' Nasdaq screener quotes through ' + dateLabel(marketDate()) + '. ' : ''}The benchmark and V6 use adjusted prices from Yahoo Finance through ${dateLabel(data.asof)}. Latest usable SEC filing dated ${dateLabel(data.filingsAsOf)}. Quotes are in USD and may be revised. Daily moves rank the percentage change from the previous close. Market cap filters apply to both columns. Forecast rankings show the highest and lowest estimated net returns. The strategy is long-only. Choose 1D for a delayed TradingView chart. Longer ranges use up to 252 closing sessions. Compare plots percentage changes from the first shared close through the last shared close. The dates above the chart show the matched window. New listings show a closing quote until at least a week is available. The initial histories use Yahoo Finance and subsequent quotes use Nasdaq. A gap or inconsistent previous close restarts the chart.</p>
   <h3>Signals and risk</h3><p>V6 ranks stocks by trend (60%), revenue growth (30%) and quality (10%). ${stocks.filter((s) => s.eligible).length} of ${stocks.filter((s) => s.model).length} stocks in the V6 universe have forecasts. The portfolio takes up to three stocks from distinct sectors and adjusts exposure using SPY volatility. A model estimate is uncertain and can be poorly calibrated.</p>
   <p>Signals aim to enter at the next open and exit after 40 sessions. Estimated costs are 0.05% each way. The V7 benchmark model measures the chance of beating SPY over the same period.</p>
   <h3>Market indicators</h3><p>Sector returns are equal-weighted daily averages. Sparklines cover one trading month. Breadth is the share of eligible stocks above their 100-day average. The regime combines breadth with SPY’s 200-day trend. Market volatility uses 21 sessions of SPY returns, annualized.</p>
@@ -621,6 +748,8 @@ function render() {
   if (!data) return
   stopBoard?.()
   stopBoard = null
+  stopHero?.()
+  stopHero = null
   page = location.hash.slice(1)
   if (!Object.hasOwn(views, page)) page = 'overview'
   document.title = views[page] + ' · StockPulse'
@@ -666,11 +795,26 @@ const actions = {
     theme(value)
     save('theme', value)
     if (page === 'intraday') board()
+    if (page === 'overview' && range === '1D') refreshChart()
   },
-  search: () => search(false),
-  manage: () => search(true),
-  now: () => showNow(detail),
-  closePrice: () => stock(detail),
+  search: () => search(),
+  manage: () => search('star'),
+  symbol: () => search('chart'),
+  compare: () => search('pair'),
+  unpair() {
+    compareTo = ''
+    refreshChart()
+    $('[data-action="compare"]')?.focus()
+  },
+  details() {
+    detailRange = range
+    stock(symbol)
+  },
+  onChart: () => selectChart(detail, detailRange),
+  closePrice() {
+    detailRange = '1Y'
+    stock(detail)
+  },
   method,
   download,
   close: () => dlg.close(),
@@ -705,15 +849,22 @@ document.addEventListener('click', (e) => {
     useWatch = d.prices === 'watch'
     board()
     if (e.detail === 0) main.querySelector('[data-prices][aria-pressed="true"]')?.focus()
-  } else if (Object.hasOwn(periods, d.period)) {
-    const isDetail = dlg.open,
-      el = isDetail ? dlg : $('.benchmark')
-    const s = isDetail ? byTicker[detail] : byTicker.SPY
-    if (isDetail) detailRange = d.period
-    else range = d.period
-    el.querySelector('.quote').outerHTML = quote(s, d.period, isDetail)
-    plotPrice(el, s, d.period)
-    if (e.detail === 0) el.querySelector('[aria-pressed="true"][data-period]').focus()
+  } else if (d.chart && Object.hasOwn(byTicker, d.chart)) {
+    selectChart(d.chart)
+  } else if (d.pair && comparison(byTicker[symbol], byTicker[d.pair], range)) {
+    selectChart(symbol, range, d.pair)
+  } else if (d.period) {
+    const root = dlg.open ? dlg : $('.benchmark')
+    const s = byTicker[dlg.open ? detail : symbol]
+    if (!s || !ranges(s).includes(d.period)) return
+    if (dlg.open) {
+      detailRange = d.period
+      stock(detail)
+    } else {
+      range = d.period
+      refreshChart()
+    }
+    if (e.detail === 0) root.querySelector('[aria-pressed="true"][data-period]')?.focus()
   } else if (d.signal) {
     if (['Daily move', '40-session forecast'].includes(d.signal)) signalType = d.signal
     renderSignals()
@@ -757,7 +908,7 @@ document.addEventListener('keydown', (e) => {
     !e.target.matches('input,select,textarea')
   ) {
     e.preventDefault()
-    search(false)
+    search()
   }
 })
 dlg.onclose = () => {

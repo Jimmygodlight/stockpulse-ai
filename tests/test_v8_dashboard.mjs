@@ -21,6 +21,15 @@ function element(key) {
       showModal() {
         this.open = true
       },
+      close() {
+        this.open = false
+        this.onclose?.()
+      },
+      getBoundingClientRect: () => ({ top: 0 }),
+      classList: { toggle() {} },
+      replaceChildren(node) {
+        this.child = node
+      },
       querySelector: element,
       clientWidth: 0,
       clientHeight: 0,
@@ -36,11 +45,29 @@ globalThis.document = {
   querySelector: element,
   querySelectorAll: () => [],
   documentElement: element('html'),
+  createElement: () => ({}),
+  visibilityState: 'visible',
+  removeEventListener(type, fn) {
+    if (handlers.get(type) === fn) handlers.delete(type)
+  },
   addEventListener(type, fn) {
     handlers.set(type, fn)
   },
 }
-globalThis.window = { scrollTo() {} }
+const timers = new Set()
+globalThis.window = {
+  scrollTo() {},
+  addEventListener() {},
+  removeEventListener() {},
+  navigator: { onLine: true },
+  setTimeout(fn) {
+    timers.add(fn)
+    return fn
+  },
+  clearTimeout(fn) {
+    timers.delete(fn)
+  },
+}
 globalThis.location = { hash: '#overview' }
 
 async function run(id, edit = () => {}, { remoteMarket, noMarket = false } = {}) {
@@ -292,4 +319,102 @@ test('Both daily totals include tiny moves but exclude unchanged stocks', async 
     assert(!tableRows().includes('TSM'))
     element('#query').oninput({ target: { value: '' } })
   }
+})
+
+test('1D on the overview follows watchlist changes, stops on navigation and leaves daily signals intact', async () => {
+  const main = await run('one-day')
+  const signals = leaders()
+  assert.match(main.innerHTML, /data-period="1D".*?1D<\/button><button data-period="1W"/)
+  assert.match(main.innerHTML, /data-chart="AAPL"/)
+  const root = element('.benchmark')
+  click({ period: '1D' })
+  assert.match(root.innerHTML, /data-period="1D" aria-pressed="true"/)
+  assert.match(root.innerHTML, /Delayed quotes/)
+  assert.doesNotMatch(root.innerHTML, /class="chart"|data-action="compare"/)
+  assert.equal(timers.size, 1)
+  click({ chart: 'AAPL' })
+  assert.match(root.innerHTML, /currently AAPL/)
+  assert.match(root.innerHTML, /data-board="single"/)
+  assert.match(element('[data-board="single"]').dataset.fallback, /AAPL .* close/)
+  assert.equal(timers.size, 1)
+  click({ period: '1W' })
+  assert.match(root.innerHTML, /AAPL close in USD/)
+  assert.equal(timers.size, 0)
+  assert.equal(element('[data-reload]').onclick, null)
+  assert.deepEqual(leaders(), signals)
+  click({ period: '1D' })
+  screener()
+  assert.equal(timers.size, 0)
+  assert(!handlers.has('visibilitychange'))
+})
+
+test('An unverified short-history listing retains its close and a 1D fallback in details', async () => {
+  await run('unverified')
+  const dlg = element('dialog')
+  click({ stock: 'IDXG' })
+  assert.match(dlg.innerHTML, /data-period="Close" aria-pressed="true"/)
+  assert.doesNotMatch(dlg.innerHTML, /data-period="1W"/)
+  click({ period: '1D' })
+  await new Promise(setImmediate)
+  assert.match(dlg.innerHTML, /data-board="single"/)
+  assert.equal(timers.size, 1)
+  const message = element('[data-board="single"]').child.textContent
+  assert.match(message, /No verified intraday listing/)
+  assert.match(message, /IDXG .* close · \$/)
+  click({ period: 'Close' })
+  assert.match(dlg.innerHTML, /Closing date/)
+  assert.equal(timers.size, 0)
+  click({ action: 'onChart' })
+  assert(!dlg.open)
+  assert.match(element('.benchmark').innerHTML, /currently IDXG/)
+  click({ chart: 'SPY' })
+  assert.match(element('.benchmark').innerHTML, /SPY close in USD/)
+})
+
+test('Offline day charts show a dated fallback and closing a detail stops its refresh', async () => {
+  await run('offline')
+  window.navigator.onLine = false
+  try {
+    click({ stock: 'NVDA' })
+    click({ period: '1D' })
+    assert.match(element('[data-board="single"]').child.textContent, /offline.*NVDA .* close/s)
+    assert(element('[data-reload]').disabled)
+    click({ action: 'close' })
+    assert(!handlers.has('visibilitychange'))
+  } finally {
+    window.navigator.onLine = true
+  }
+})
+
+test('Chart search, comparisons and the SPY shortcut preserve the selected range', async () => {
+  await run('compare')
+  const main = element('.benchmark')
+  click({ period: '1M' })
+  click({ action: 'symbol' })
+  assert.match(element('.results').innerHTML, /data-chart="AAPL"/)
+  click({ chart: 'AAPL' })
+  click({ action: 'compare' })
+  assert.match(element('.results').innerHTML, /data-pair="SPY"/)
+  assert.doesNotMatch(element('.results').innerHTML, /data-pair="AAPL"/)
+  element('#find').value = 'IDXG'
+  element('#find').oninput()
+  assert.match(element('.results').innerHTML, /shorter range/)
+  element('#find').value = 'spy'
+  element('#find').oninput()
+  click({ pair: 'SPY' })
+  assert.match(main.innerHTML, /AAPL and SPY percentage returns/)
+  assert.match(main.innerHTML, /data-period="1M" aria-pressed="true"/)
+  assert.doesNotMatch(main.innerHTML, /quote-value/)
+  click({ period: '3M' })
+  assert.match(main.innerHTML, /AAPL and SPY percentage returns/)
+  click({ action: 'unpair' })
+  assert.match(main.innerHTML, /AAPL close in USD/)
+  click({ action: 'details' })
+  assert.match(element('dialog').innerHTML, /data-period="3M" aria-pressed="true"/)
+  click({ period: '1W' })
+  click({ action: 'onChart' })
+  assert.match(main.innerHTML, /data-period="1W" aria-pressed="true"/)
+  click({ chart: 'SPY' })
+  assert.match(main.innerHTML, /SPY close in USD/)
+  assert.match(main.innerHTML, /data-period="1W" aria-pressed="true"/)
 })
