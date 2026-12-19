@@ -1132,16 +1132,6 @@ dialog.detail {
   .quote-value {
     margin: 10px 0;
   }
-  .benchmark .quote-head {
-    display: contents;
-  }
-  .benchmark .switch {
-    margin-bottom: 10px;
-    order: 2;
-  }
-  .benchmark .chart {
-    order: 3;
-  }
   .pick-row {
     grid-template-columns: minmax(0, 1.5fr) 0.85fr 0.8fr 1fr;
   }
@@ -1587,15 +1577,9 @@ dialog.detail {
 .board-foot a:hover {
   text-decoration: underline;
 }
-.snapshot {
-  padding: var(--pad);
-}
 .snapshot p {
   color: var(--sub);
   margin-top: 12px;
-}
-.snapshot .quote-head {
-  padding-right: 40px;
 }
 .quote-compare {
   border-top: 1px solid var(--line);
@@ -2083,5 +2067,228 @@ dialog.quick-quote {
   }
   .quote-cta {
     font-size: 0.7rem;
+  }
+}
+
+/* One chart, with the same range controls in Overview and stock details. */
+.quote {
+  container-type: inline-size;
+}
+.quote .switch {
+  flex-shrink: 0;
+}
+.quote-name .iconbtn:last-child:not(.star) {
+  margin-left: -6px;
+}
+.quote-name .icon,
+.symbol .icon {
+  width: 16px;
+  height: 16px;
+}
+.symbol,
+.returns,
+.relative {
+  display: flex;
+  align-items: center;
+}
+.symbol {
+  gap: 4px;
+  font-weight: inherit;
+  letter-spacing: inherit;
+}
+.symbol .icon {
+  color: var(--muted);
+}
+.symbol:hover,
+.symbol:hover .icon {
+  color: var(--purple);
+}
+.back-spy {
+  background: var(--soft);
+  color: var(--purple);
+  font-size: 0.8rem;
+  font-weight: 610;
+  padding: 5px 9px;
+  border-radius: 7px;
+}
+.watch-row[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--soft) 70%, var(--panel));
+  box-shadow: inset 3px 0 var(--purple);
+}
+.watch-row:focus-visible {
+  outline-offset: -3px;
+}
+.compare {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.relative {
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  justify-content: space-between;
+  margin-block: 20px;
+}
+.returns {
+  font-weight: 570;
+  gap: 7px;
+}
+.returns b {
+  letter-spacing: -0.025em;
+  font-weight: 640;
+}
+.returns .legend + b + .legend {
+  margin-left: 11px;
+}
+.returns .icon {
+  width: 16px;
+  height: 16px;
+}
+.compare-dates {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.day-now {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  margin: 12px -10px 6px;
+}
+.day-now .empty {
+  position: absolute;
+  inset: 0;
+  align-content: center;
+  padding: 10px;
+  white-space: pre-line;
+  color: var(--sub);
+}
+.day-view .clock-line {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  padding: 12px 0 0;
+  margin-bottom: -6px;
+}
+.detail .day-view {
+  height: 430px;
+}
+.short-view .snapshot {
+  padding: 0;
+}
+.short-view .snapshot p {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.detail .short-view {
+  height: auto;
+}
+@container (max-width: 580px) {
+  .quote .quote-head {
+    display: contents;
+  }
+  .detail .quote-name {
+    max-width: calc(100% - 35px);
+  }
+  .quote .switch {
+    order: 1;
+    margin: 12px 0 0;
+    width: 100%;
+  }
+  .quote .switch button {
+    min-width: 0;
+    flex: 1;
+    line-height: 30px;
+  }
+  .quote-value,
+  .relative,
+  .day-now,
+  .snapshot {
+    order: 2;
+  }
+  .quote .chart {
+    order: 3;
+    min-height: 120px;
+  }
+  .quote .clock-line {
+    order: 4;
+    gap: 6px;
+    padding-top: 8px;
+  }
+  .day-view .trading-state,
+  .day-view .clock-tools {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .day-view .day-now {
+    margin-block: 4px;
+  }
+  .quote .relative {
+    margin-block: 12px;
+  }
+}
+@container (max-width: 440px) {
+  .quote-name {
+    gap: 7px;
+  }
+  .quote-value {
+    gap: 6px;
+  }
+  .quote-value .period:not(.dated) {
+    display: none;
+  }
+  .quote-value .period.dated {
+    display: block;
+    order: 3;
+    width: 100%;
+  }
+  .quote .quote-value strong {
+    font-size: clamp(1.36rem, 8cqi, 2rem);
+  }
+  .quote .compare {
+    padding: 6px 9px;
+  }
+  .quote .compare span {
+    font-size: 0.76rem;
+  }
+  .quote .compare .icon {
+    display: none;
+  }
+  .returns {
+    gap: 5px;
+    width: 100%;
+    flex-wrap: wrap;
+    font-size: 0.9rem;
+  }
+  .returns .legend + b + .legend {
+    margin-left: 5px;
+  }
+  .returns .iconbtn {
+    margin-left: auto;
+  }
+  .short-view .quote-compare {
+    padding-block: 8px;
+  }
+}
+@container (max-width: 309px) {
+  .quote .compare .icon {
+    display: block;
+  }
+  .quote .compare span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (max-width: 620px) {
+  .benchmark:has(.day-view),
+  .detail .day-view {
+    height: 448px;
+  }
+  .benchmark:has(.short-view) {
+    height: auto;
+  }
+  .detail .quote-cta {
+    flex-wrap: wrap;
+    font-size: 0.78rem;
   }
 }

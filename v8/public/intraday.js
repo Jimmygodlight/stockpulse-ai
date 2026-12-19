@@ -105,6 +105,9 @@ export function intradayPage(useWatch) {
     </div>
     ${note}<p class="intraday-note">TradingView ranks its own US universe and provides the technical ratings in these tables. The <a href="#overview">daily rankings</a>, 40-session forecasts and paper portfolio use completed sessions. Viewing a symbol or watchlist here sends its tickers to TradingView.</p>`
 }
+export function dayChart() {
+  return `<div class="provider day-now" data-board="single" aria-label="Delayed one-day chart from TradingView"></div>${timerBar()}`
+}
 export function intradayQuote(ticker) {
   if (typeof ticker !== 'string' || !/^[A-Z][A-Z0-9-]{0,10}$/.test(ticker))
     throw new TypeError('Invalid ticker')
@@ -117,7 +120,7 @@ export function intradayQuote(ticker) {
 function message(host, text) {
   const el = document.createElement('p')
   el.className = 'empty'
-  el.textContent = text
+  el.textContent = [text, host.dataset.fallback].filter(Boolean).join('\n')
   host.replaceChildren(el)
 }
 
@@ -147,7 +150,7 @@ async function display(host, tag, settings, active) {
   }
 }
 
-export function mountIntraday(root, { ticker, watch = [], useWatch = false } = {}) {
+export function mountIntraday(root, { ticker, fallback, watch = [], useWatch = false } = {}) {
   let generation = 0,
     index = 0,
     stopped = false
@@ -158,6 +161,7 @@ export function mountIntraday(root, { ticker, watch = [], useWatch = false } = {
   const stamp = find('.request-time')
   const badge = find('.delayed')
   const quotes = find(ticker ? '[data-board="single"]' : '[data-board="prices"]')
+  if (fallback) quotes.dataset.fallback = fallback
   function refresh() {
     const id = ++generation
     const active = () => !stopped && id === generation && root.isConnected
@@ -230,6 +234,8 @@ export function mountIntraday(root, { ticker, watch = [], useWatch = false } = {
       badge.textContent = active ? 'Delayed · 60s refresh' : 'Delayed quotes'
       stamp.textContent = when
       button.disabled = !s.online
+      if (!s.online || !s.visible) generation++
+      if (fallback && !s.online) message(quotes, 'Intraday chart offline.')
     },
   })
   button.onclick = () => clock.request()

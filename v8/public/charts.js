@@ -12,12 +12,48 @@ export function dateLabel(day, withYear = true) {
   if (withYear) format.year = 'numeric'
   return new Date(day + 'T00:00:00Z').toLocaleDateString('en-US', format)
 }
+// Anchor the range to the selected stock. A lagging benchmark shortens the
+// comparison rather than shifting its closes forward to match by array index.
+export function compareSeries(stock, benchmark, sessions) {
+  if (
+    !Number.isInteger(sessions) ||
+    sessions < 1 ||
+    stock.prices.length <= sessions ||
+    stock.prices.length !== stock.dates.length ||
+    benchmark.prices.length !== benchmark.dates.length
+  )
+    return null
+  const dates = stock.dates.slice(-sessions - 1)
+  const prices = stock.prices.slice(-sessions - 1)
+  const byDate = new Map(benchmark.dates.map((day, i) => [day, benchmark.prices[i]]))
+  const reference = dates.map((day) => byDate.get(day))
+  const valid = (v) => Number.isFinite(v) && v > 0
+  const shared = (price, i) => valid(price) && valid(reference[i])
+  const first = prices.findIndex(shared)
+  const last = prices.findLastIndex(shared)
+  if (last <= first) return null
+  const returns = (values) =>
+    values
+      .slice(first, last + 1)
+      .map((v) => (valid(v) ? ((v - values[first]) / values[first]) * 100 : null))
+  return {
+    dates: dates.slice(first, last + 1),
+    stock: returns(prices),
+    benchmark: returns(reference),
+  }
+}
+
+function percentage(v) {
+  if (!Number.isFinite(v)) return '—'
+  const digits = v && Math.abs(v) < 0.005 ? 4 : 2
+  return (v > 0 ? '+' : '') + v.toFixed(digits) + '%'
+}
 const round = (n) => +n.toFixed(2)
 function paths(data, x, y) {
   const chunks = []
   data.forEach((v, i) => {
     if (!Number.isFinite(v)) return
-    if (!Number.isFinite(data[i - 1])) chunks.push({ a: x(i), line: '' })
+    if (!Number.isFinite(data[i - 1])) chunks.push({ a: x(i), start: i, line: '' })
     const chunk = chunks.at(-1)
     chunk.b = x(i)
     chunk.line += (chunk.line ? 'L' : 'M') + chunk.b + ' ' + y(v)
@@ -48,7 +84,8 @@ const charts = new Map()
 const observer = new ResizeObserver((entries) => {
   for (const { target } of entries) {
     const model = charts.get(target)
-    if (model && model.width !== target.clientWidth) draw(target, model)
+    if (model && (model.width !== target.clientWidth || model.height !== target.clientHeight))
+      draw(target, model)
   }
 })
 export function clearCharts() {
@@ -59,18 +96,18 @@ export function clearCharts() {
     }
   })
 }
-export function chart(el, dates, series) {
+export function chart(el, dates, series, { percent = false } = {}) {
   clearCharts()
   if (!el || !dates.length) return
-  const model = { dates, series, id: 'chart' + ++sequence }
+  const model = { dates, series, percent, id: 'chart' + ++sequence }
   charts.set(el, model)
   observer.observe(el)
   draw(el, model)
 }
 function draw(el, m) {
-  const { dates, series, id } = m
+  const { dates, series, id, percent } = m
   const width = (m.width = el.clientWidth),
-    height = el.clientHeight
+    height = (m.height = el.clientHeight)
   if (!width || !height) return
   const values = series.flatMap((s) => s.values).filter(Number.isFinite)
   if (!values.length) {
@@ -78,7 +115,7 @@ function draw(el, m) {
     return
   }
   const compact = width < 480,
-    w = width - (compact ? 63 : 79),
+    w = width - (compact && !percent ? 63 : 79),
     h = height - 34
   const min = Math.min(...values),
     max = Math.max(...values)
@@ -90,17 +127,34 @@ function draw(el, m) {
     hi = max + span * 0.1
   const x = (i) => round(3 + ((w - 4) * i) / Math.max(1, dates.length - 1))
   const y = (v) => round(4 + ((h - 6) * (hi - v)) / (hi - lo))
-  const price = (v) => v.toLocaleString('en-US', { maximumFractionDigits: step < 1 ? 2 : 1 })
+  const axis = new Intl.NumberFormat('en-US', {
+    signDisplay: percent ? 'exceptZero' : 'auto',
+    maximumFractionDigits: percent
+      ? Math.min(6, Math.max(1, 1 - Math.floor(Math.log10(step))))
+      : step < 1
+        ? 2
+        : 1,
+  })
   const main = series[0],
     end = main.values.at(-1),
     color = main.color
   const labelY = Number.isFinite(end) ? y(end) : -100
   let grid = '',
     art = ''
-  for (let v = Math.ceil(lo / step) * step; v <= hi + 0.000001; v += step) {
-    grid += '<path class="grid" d="M3 ' + y(v) + 'H' + w + '"/>'
+  for (let tick = Math.ceil(lo / step); tick <= Math.floor(hi / step); tick++) {
+    const v = tick * step
+    const stroke = percent && tick === 0 ? 'stroke="var(--muted)" opacity=".65"' : 'class="grid"'
+    grid += '<path ' + stroke + ' d="M3 ' + y(v) + 'H' + w + '"/>'
     if (series.length > 1 || Math.abs(y(v) - labelY) > 20)
-      grid += '<text x="' + (w + 14) + '" y="' + (y(v) + 4) + '">' + price(v) + '</text>'
+      grid +=
+        '<text x="' +
+        (w + 14) +
+        '" y="' +
+        (y(v) + 4) +
+        '">' +
+        axis.format(v) +
+        (percent ? '%' : '') +
+        '</text>'
   }
   const n = Math.min(
     dates.length,
@@ -126,7 +180,18 @@ function draw(el, m) {
   for (const s of series) {
     const segments = paths(s.values, x, y)
     for (const c of segments) {
-      if (s === main)
+      if (percent && c.a === c.b) {
+        art +=
+          '<circle fill="' +
+          s.color +
+          '" cx="' +
+          c.a +
+          '" cy="' +
+          y(s.values[c.start]) +
+          '" r="3"/>'
+        continue
+      }
+      if (s === main && !percent)
         art +=
           '<path fill="url(#' + id + ')" d="' + c.line + 'L' + c.b + ' ' + h + 'H' + c.a + 'Z"/>'
       art += '<path stroke="' + s.color + '" class="trace" d="' + c.line + '"/>'
@@ -161,7 +226,7 @@ function draw(el, m) {
       '" y="' +
       (labelY + 4) +
       '">' +
-      (end < 1 ? end.toFixed(4) : end.toFixed(2)) +
+      (percent ? percentage(end) : end < 1 ? end.toFixed(4) : end.toFixed(2)) +
       '</text></g>'
   }
   el.innerHTML =
@@ -213,7 +278,8 @@ function draw(el, m) {
     for (const s of series) {
       const row = document.createElement('strong')
       row.style.color = s.color
-      row.textContent = s.name + '   ' + dollars(s.values[idx])
+      row.textContent =
+        s.name + '   ' + (percent ? percentage(s.values[idx]) : dollars(s.values[idx]))
       tip.append(row)
     }
     tip.hidden = false

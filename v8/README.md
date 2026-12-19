@@ -6,11 +6,13 @@ V8 brings the existing V6 paper strategy and V7 benchmark research into a single
 
 ## Use the dashboard
 
-- **[Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday)** shows delayed prices for US leaders or your watchlist, plus separate gainers and losers. Search here to open a one-day chart. From a daily stock view, select **Intraday quote**. Select **View closing prices** to return to the dated snapshot.
-- **Overview** shows SPY and your watchlist in USD. Inspect a chart with the pointer, touch or arrow keys. Select a sector bar to filter the screener by sector.
+- **Overview** opens on SPY. Select a watchlist row or the symbol above the chart to change stocks. Choose **SPY** to return to the benchmark. Open stock details from the chart, search or screener. **Show on overview** brings that stock and range to the main chart.
+- **1D** opens a delayed TradingView chart on Overview or in stock details. Choose a longer range to see closing prices. Stocks with less than a week of history have a **Close** option. The watchlist keeps showing daily closing changes and one-month trends.
+- **Compare** on Overview lets you search for a second stock or SPY on ranges from **1W** to **1Y**. Both lines start at 0% on the first shared close. Use the pointer, touch or arrow keys to inspect individual dates. The chart shows its exact dates because the two feeds can publish a session apart. Missing observations leave gaps. Switching to 1D ends the comparison.
+- **[Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday)** shows delayed prices for US leaders or your watchlist, plus separate gainers and losers. Search here to open a one-day chart. Select **View closing prices** to return to the dated snapshot.
 - **Daily signals** shows the 10 biggest gainers and 10 biggest losers by percentage change from the previous close. Choose 5, 10, 20 or 50 rows per side. Use the `$1B+` or `$10B+` market cap filter to exclude small companies whose shares may trade infrequently.
 - **40-session forecast** ranks eligible stocks from V6’s fixed 502-stock roster by estimated net return after costs. A negative forecast indicates expected downside. The paper strategy is long-only and chooses up to three stocks per session. Check the dates above each ranking because quotes and forecasts can update at different times.
-- **Screener** covers 5,210 US listings in the December 17, 2026 snapshot. Press `/` to search for a ticker or company. Try ARM, ASML, RKLB or TSM. Select a stock to see its quote and available price history. A dash means the data or estimate is unavailable. Stars and theme preferences stay in the browser.
+- **Screener** covers 5,210 US listings in the December 17, 2026 snapshot. Press `/` to search for a ticker or company. Try ARM, ASML, RKLB or TSM. Select a stock to see its quote and available price history. A dash means the data or estimate is unavailable. Stars and theme preferences stay in the browser. Select a sector bar on Overview to filter the screener by sector.
 - **Paper portfolio** starts at $10,000. Export the dated journal as CSV. A pending order has no P&L. Open positions are valued as if sold at the last close. Only completed positions count toward the observed win rate.
 - **Backtests** replays the original 502-stock study and a 547-stock study with historical membership. Each point comes from the [V7 evaluation](../evaluation/v7/README.md). The chart uses 0.05% costs per side. The table also shows 0.10% and 0.20%.
 
@@ -43,7 +45,7 @@ python -m v8.discover --output results/market.json
 
 The [Nasdaq screener](https://www.nasdaq.com/market-activity/stocks/screener) supplies end-of-day quotes, including US-listed shares of foreign companies. Coverage varies. Name and industry filters aim to exclude funds, warrants and preferred shares. Missing or inconsistent prices can also exclude a stock.
 
-Charts need at least six consecutive closes. Selected stocks start with adjusted Yahoo Finance history and can show up to a year. Other new listings build up to a month of daily closes. A missed session or inconsistent prior close restarts the series.
+Closing-price charts need at least six consecutive closes. The 1D widget uses an independent intraday feed. Selected stocks start with adjusted Yahoo Finance history and can show up to a year. Other new listings build up to a month of daily closes. A missed session or inconsistent prior close restarts the series.
 
 ### Rebuild the research feed
 
