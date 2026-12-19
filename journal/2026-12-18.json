@@ -1,0 +1,32 @@
+{
+  "version": "8",
+  "policy": "V6 volatility",
+  "asof": "2026-12-16",
+  "seed": "ae868ca6be98d39d3f6eb98499fdc7dc669d3d6f68b0072bfac2ad9558ae200e",
+  "horizon": 40,
+  "bps": 5,
+  "date": "2026-12-18",
+  "previous": "0d057be68c977c90b6a1bf17cf84a88c0f8c305d9ce0f6780797c8caf12184db",
+  "captured_at": "2026-12-19T11:01:19.222196+00:00",
+  "v6": [
+    {
+      "ticker": "PANW",
+      "weight": 0.04249916519809104,
+      "score": 0.7043794119671898,
+      "probability": 0.5975017858897617
+    },
+    {
+      "ticker": "MPC",
+      "weight": 0.06488459383024993,
+      "score": 0.6947909883344522,
+      "probability": 0.5848897019614182
+    },
+    {
+      "ticker": "LLY",
+      "weight": 0.09216864672504338,
+      "score": 0.6739573262294087,
+      "probability": 0.5909522323283455
+    }
+  ],
+  "sha256": "2f259cf0b542317f4050f0b8e42434725124a3746914e6cbf9b1f0f34deb4ee9"
+}
