@@ -22,7 +22,7 @@ jobs:
   close:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
     env:
       MARKET_ONLY: ${{ inputs.market_only || github.event.schedule == '40 22 * * 1-5' }}
       OPENBLAS_NUM_THREADS: '1'
@@ -50,7 +50,9 @@ jobs:
       - name: Refresh and publish US market movers
         id: market
         continue-on-error: true
-        timeout-minutes: 5
+        # Allow batched backup quotes and individual bar verification when
+        # Nasdaq still labels the table with an earlier session.
+        timeout-minutes: 14
         run: |
           python -m v8.discover --output published/market.json
           cd published

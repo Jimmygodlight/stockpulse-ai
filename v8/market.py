@@ -2,11 +2,13 @@
 
 import json
 import re
-from datetime import datetime
+import time
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from http.client import IncompleteRead
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 URL = "https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=10000&offset=0"
@@ -121,8 +123,11 @@ def _company(ticker, name, industry):
     return True
 
 
-def build(dated: dict, enriched: dict | None, expected: str) -> dict:
-    """Take quotes only from the dated table. Join optional metadata by symbol and quote."""
+class DelayedClose(ValueError):
+    """Nasdaq still reports the previous close."""
+
+
+def _table(dated, expected):
     data = _data(dated)
     try:
         stamp = (
@@ -134,10 +139,17 @@ def build(dated: dict, enriched: dict | None, expected: str) -> dict:
         total = int(data["totalrecords"])
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError("Missing Nasdaq market date or table") from exc
-    if stamp != expected:
-        raise ValueError(f"Nasdaq session {stamp} does not match expected {expected}")
     if not isinstance(rows, list) or not rows or len(rows) != total:
         raise ValueError("Incomplete Nasdaq screener table")
+    if stamp != expected:
+        error = DelayedClose if stamp < expected else ValueError
+        raise error(f"Nasdaq session {stamp} does not match expected {expected}")
+    return stamp, rows
+
+
+def build(dated: dict, enriched: dict | None, expected: str) -> dict:
+    """Take quotes only from the dated table. Join optional metadata by symbol and quote."""
+    stamp, rows = _table(dated, expected)
     metadata = {}
     if enriched is not None:
         for row in _data(enriched).get("rows") or []:
@@ -202,13 +214,36 @@ def _download(url):
             "Accept": "application/json",
         },
     )
-    with urlopen(request, timeout=35) as response:
+    with urlopen(request, timeout=25) as response:
         return json.load(response)
+
+
+def _current_close(expected):
+    if date.fromisoformat(expected).isoformat() != expected:
+        raise ValueError("Expected an ISO close date")
+    # Check the provider's own session date before requesting any metadata.
+    # Stop on rate limits or Retry-After and defer to the next scheduled run.
+    for wait in (5, 25, None):
+        try:
+            dated = _download(URL)
+            _table(dated, expected)
+            return dated
+        except (DelayedClose, OSError, IncompleteRead) as exc:
+            if wait is None:
+                raise
+            if isinstance(exc, HTTPError) and (
+                exc.code not in (408, 500, 502, 503, 504)
+                or (exc.headers or {}).get("Retry-After") is not None
+            ):
+                raise
+            reason = str(exc) or type(exc).__name__
+            print(f"{reason}. Retrying Nasdaq in {wait}s.", flush=True)
+            time.sleep(wait)
 
 
 def refresh(output: Path, expected: str) -> None:
     """Fetch the full market close and atomically publish a validated snapshot."""
-    dated = _download(URL)
+    dated = _current_close(expected)
     try:
         enriched = _download(URL + "&download=true")
         _data(enriched)

@@ -4,12 +4,13 @@ import argparse
 import json
 import math
 from datetime import date, datetime
+from http.client import IncompleteRead
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import pandas as pd
 
-from . import market
+from . import backup, market
 from .refresh import NY, SESSION, _close
 
 BUNDLED = Path(__file__).with_name("public") / "market.json"
@@ -46,9 +47,19 @@ def _index(snapshot, *, saved=False):
             or not ticker
             or ticker in result
             or not _price(row.get("price"))
-            or type(day) not in (int, float)
-            or not math.isfinite(day)
-            or day <= -1
+            or not (
+                (snapshot.get("provider") == "yahoo" and day is None)
+                or (type(day) in (int, float) and math.isfinite(day) and day > -1)
+            )
+            or (
+                "asof" in row
+                and (
+                    snapshot.get("provider") != "yahoo"
+                    or not isinstance(row["asof"], str)
+                    or date.fromisoformat(row["asof"]).isoformat() != row["asof"]
+                    or row["asof"] >= snapshot["asof"]
+                )
+            )
         ):
             raise ValueError("Invalid or duplicate market quote")
         if saved:
@@ -108,9 +119,10 @@ def enrich(market: dict, prior: dict | None, seed: dict | None = None) -> dict:
         if old:
             if old.get("longHistory"):
                 item["longHistory"] = True
-            if prior["asof"] == dates[-1]:
+            observed = old.get("asof", prior["asof"])
+            if observed == dates[-1]:
                 trail = old["prices"][:-1]  # replace, never append twice
-            elif prior["asof"] == dates[-2]:
+            elif observed == dates[-2]:
                 trail = old["prices"]
         elif ticker in history:
             values = history[ticker]
@@ -122,12 +134,17 @@ def enrich(market: dict, prior: dict | None, seed: dict | None = None) -> dict:
                     break
                 trail.append(price)
             trail.reverse()
-        if trail and not _linked(trail[-1], row):
+        if trail and (
+            "asof" in row or row["day"] is None or not _linked(trail[-1], row)
+        ):
             trail = []
         limit = YEAR if item.get("longHistory") else MONTH
         item["prices"] = [*trail[1 - limit :], row["price"]]
         rows.append(item)
-    return {"asof": dates[-1], "dates": dates, "stocks": rows}
+    result = {"asof": dates[-1], "dates": dates, "stocks": rows}
+    if market.get("provider") == "yahoo":
+        result.update(provider="yahoo", metadataAsOf=market["metadataAsOf"])
+    return result
 
 
 def publish(output: Path) -> None:
@@ -141,8 +158,37 @@ def publish(output: Path) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as scratch:
         new = Path(scratch) / "market.json"
-        market.refresh(new, expected)
-        snapshot = json.loads(new.read_text(encoding="utf-8"))
+        try:
+            market.refresh(new, expected)
+        except (
+            market.DelayedClose,
+            OSError,
+            IncompleteRead,
+            json.JSONDecodeError,
+        ) as exc:
+            if prior is None or prior.get("dates") != _dates(prior.get("asof")):
+                raise
+            symbols = list(_index(prior, saved=True))
+            if prior["asof"] > expected:
+                raise ValueError("Refusing to roll back market data") from exc
+            if prior["asof"] == expected:
+                if not output.exists():
+                    new.write_bytes(source.read_bytes())
+                    new.replace(output)
+                print(
+                    f"Retaining verified {expected} market close. Nasdaq is unavailable."
+                )
+                return
+            print(
+                f"Nasdaq unavailable ({exc}). Checking dated Yahoo Finance closes.",
+                flush=True,
+            )
+            dates = _dates(expected)
+            quotes = backup.download(symbols)
+            extra = backup.confirm(prior, dates, quotes)
+            snapshot = backup.build(prior, dates, quotes, extra)
+        else:
+            snapshot = json.loads(new.read_text(encoding="utf-8"))
         if not isinstance(snapshot, dict) or snapshot.get("asof") != expected:
             raise ValueError("Unexpected market date")
         result = enrich(snapshot, prior)
