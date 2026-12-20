@@ -4,7 +4,8 @@ import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import call, patch
+from urllib.error import HTTPError
 
 from v8 import market
 
@@ -230,6 +231,73 @@ class MarketTests(unittest.TestCase):
             published = json.loads(output.read_text())
             self.assertEqual(len(published["stocks"]), 3100)
             self.assertIsNone(published["stocks"][0]["volume"])
+
+    def test_retry_stale_or_temporary_failure_before_fetching_metadata(self):
+        stale = table(quote("OLD"))
+        stale["data"]["asof"] = "Last price as of Dec 16, 2026"
+        current = table(*(quote(f"A{i}") for i in range(3100)))
+        with (
+            TemporaryDirectory() as directory,
+            patch.object(market.time, "sleep") as sleep,
+            patch.object(
+                market,
+                "_download",
+                side_effect=[stale, TimeoutError(), current, extra()],
+            ) as fetch,
+        ):
+            output = Path(directory) / "market.json"
+            market.refresh(output, DAY)
+            self.assertEqual(
+                fetch.call_args_list,
+                [call(market.URL)] * 3 + [call(market.URL + "&download=true")],
+            )
+            self.assertEqual(sleep.call_args_list, [call(5), call(25)])
+            result = json.loads(output.read_text())
+            self.assertEqual(result["asof"], DAY)
+            self.assertEqual(result["stocks"][0]["ticker"], "A0")
+
+    def test_retry_exhaustion_leaves_saved_close_intact(self):
+        for error in [
+            None,
+            HTTPError(market.URL, 503, "Unavailable", {}, None),
+        ]:
+            with (
+                self.subTest(error=error),
+                TemporaryDirectory() as directory,
+                patch.object(market.time, "sleep") as sleep,
+                patch.object(
+                    market,
+                    "_download",
+                    return_value=table(quote("A")),
+                    side_effect=error,
+                ) as fetch,
+            ):
+                output = Path(directory) / "market.json"
+                output.write_text("previous")
+                with self.assertRaises(HTTPError if error else ValueError):
+                    market.refresh(output, "2026-12-18")
+                self.assertEqual(output.read_text(), "previous")
+                self.assertEqual(fetch.call_args_list, [call(market.URL)] * 3)
+                self.assertEqual(sleep.call_args_list, [call(5), call(25)])
+
+    def test_no_retry_on_limits_bad_tables_or_future_session(self):
+        for response in [
+            HTTPError(market.URL, 429, "Limited", {}, None),
+            HTTPError(market.URL, 503, "Unavailable", {"Retry-After": "600"}, None),
+            HTTPError(market.URL, 403, "Forbidden", {}, None),
+            {"data": None},
+            table(),
+            table(quote("A")),
+        ]:
+            with (
+                self.subTest(response=response),
+                patch.object(market.time, "sleep") as sleep,
+                patch.object(market, "_download", side_effect=[response]) as fetch,
+            ):
+                with self.assertRaises((HTTPError, ValueError)):
+                    market._current_close("2026-12-16")
+                fetch.assert_called_once_with(market.URL)
+                sleep.assert_not_called()
 
 
 if __name__ == "__main__":

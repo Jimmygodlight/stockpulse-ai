@@ -2,10 +2,12 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { mergeQuotes } from '../v8/public/market.js'
+import { mergeQuotes, movers, validMarket } from '../v8/public/market.js'
 
 const files = new URL('../v8/public/', import.meta.url)
 const read = (name) => JSON.parse(readFileSync(new URL(name, files)))
+// A retained price from an older session stays searchable but cannot rank.
+const usable = (s) => !s.asof && Number.isFinite(s.day)
 const nodes = new Map()
 const handlers = new Map()
 function click(dataset) {
@@ -60,7 +62,11 @@ globalThis.window = {
   addEventListener() {},
   removeEventListener() {},
   navigator: { onLine: true },
-  setTimeout(fn) {
+  setTimeout(fn, delay) {
+    if (delay === 300000) {
+      this.pollFeeds = fn
+      return fn
+    }
     timers.add(fn)
     return fn
   },
@@ -71,6 +77,7 @@ globalThis.window = {
 globalThis.location = { hash: '#overview' }
 
 async function run(id, edit = () => {}, { remoteMarket, noMarket = false } = {}) {
+  timers.clear()
   nodes.clear()
   handlers.clear()
   location.hash = '#overview'
@@ -105,7 +112,7 @@ const screener = () => {
 }
 
 test('Daily signals show both extremes, with separate depth and size controls', async () => {
-  const { stocks } = read('market.json')
+  const stocks = read('market.json').stocks.filter(usable)
   const quotes = new Map(stocks.map((s) => [s.ticker, s]))
   await run('daily')
   const check = (depth, minCap = 0) => {
@@ -182,7 +189,7 @@ test('The forecast view shows both ranked tails even when all estimates are posi
 test('Screener sorts gainers and losers by percentage from the most extreme first', async () => {
   await run('sides')
   screener()
-  const { stocks } = read('market.json')
+  const stocks = read('market.json').stocks.filter(usable)
   const changes = new Map(stocks.map((s) => [s.ticker, s.day]))
   for (const [mode, sign] of [
     ['Gainers', 1],
@@ -256,7 +263,9 @@ test('A duplicate in the published directory cannot replace the bundled market',
   stock.day = 10
   remoteMarket.stocks.push(stock)
   await run('duplicate', undefined, { remoteMarket })
-  const sorted = read('market.json').stocks.sort((a, b) => b.day - a.day)
+  const sorted = read('market.json')
+    .stocks.filter(usable)
+    .sort((a, b) => b.day - a.day)
   assert.equal(leaders()[0], sorted[0].ticker)
 })
 test('The fallback survives an incomplete remote response', async () => {
@@ -309,7 +318,7 @@ test('Both daily totals include tiny moves but exclude unchanged stocks', async 
     ['Losers', -1, 'SOFI', '-0.0010%'],
     ['Gainers', 1, 'ARM', '+0.0010%'],
   ]) {
-    const count = remoteMarket.stocks.filter((s) => sign * s.day > 0).length
+    const count = remoteMarket.stocks.filter((s) => usable(s) && sign * s.day > 0).length
     assert(daily.includes(`Top ${mode.toLowerCase()}<span>${count.toLocaleString('en-US')}</span>`))
     click({ mode })
     assert(element('#table').innerHTML.includes(`of ${count} stocks`))
@@ -417,4 +426,76 @@ test('Chart search, comparisons and the SPY shortcut preserve the selected range
   click({ chart: 'SPY' })
   assert.match(main.innerHTML, /SPY close in USD/)
   assert.match(main.innerHTML, /data-period="1W" aria-pressed="true"/)
+})
+
+test('A delayed market directory never overwrites a newer model price or supplies stale movers', () => {
+  const model = {
+    asof: '2026-12-18',
+    dates: ['2026-12-17', '2026-12-18'],
+    stocks: [{ ticker: 'AAPL', prices: [100, 110], net: 0.03 }],
+  }
+  const directory = {
+    asof: '2026-12-17',
+    dates: ['2026-12-16', '2026-12-17'],
+    stocks: ['AAPL', 'SOFI'].map((ticker) => ({
+      ticker,
+      prices: [1, 100],
+      price: 100,
+      day: 99,
+      cap: 900,
+      volume: 200,
+    })),
+  }
+  const rows = mergeQuotes(model, directory)
+  assert.equal(rows[0].price, 110)
+  assert.equal(rows[0].asof, model.asof)
+  assert.equal(rows[0].volume, null)
+  assert.equal(rows[0].capAsOf, directory.asof)
+  assert(Math.abs(rows[0].day - 0.1) < 1e-8)
+  assert.equal(rows[1].asof, directory.asof)
+  assert.equal(rows[1].price, 100)
+  assert.deepEqual(
+    movers(rows, false, 0, model.asof).highest.map((r) => r.stock.ticker),
+    ['AAPL'],
+  )
+  assert.equal(movers(rows, true, 0, model.asof).highest[0].value, 0.03)
+})
+
+test('Backup feeds identify retained prices and suppress unverified changes in both rankings', async () => {
+  const m = read('market.json')
+  m.provider = 'yahoo'
+  m.metadataAsOf = m.dates.at(-2)
+  const first = m.stocks.find((s) => s.ticker === 'SOFI')
+  const second = m.stocks.find((s) => s.ticker === 'TSM')
+  Object.assign(first, { asof: m.dates.at(-2), prices: [first.price], day: 100 })
+  Object.assign(second, { prices: [second.price], day: null })
+  assert(validMarket(m))
+  await run('held-close', undefined, { remoteMarket: m })
+  assert(!leaders().includes('SOFI'))
+  assert.match(element('.daily-health').innerHTML, /older quotes?/)
+  screener()
+  element('#query').oninput({ target: { value: 'SOFI' } })
+  assert.match(element('#table').innerHTML, /prior-date/)
+  click({ mode: 'Gainers' })
+  assert(!tableRows().includes('SOFI'))
+  first.asof = m.asof
+  assert(!validMarket(m))
+  first.asof = m.dates.at(-2)
+  m.metadataAsOf = '2099-01-05'
+  assert(!validMarket(m))
+})
+
+test('An open dashboard picks up a correction without reloading and survives an outage', async () => {
+  const remoteMarket = read('market.json')
+  await run('automatic', undefined, { remoteMarket })
+  const ticker = remoteMarket.stocks.find((s) => s.ticker === 'SOFI')
+  ticker.day = 9
+  await window.pollFeeds()
+  assert.equal(leaders()[0], 'SOFI')
+  const lastGood = leaders()
+  globalThis.fetch = async () => ({ ok: false })
+  await window.pollFeeds()
+  assert.deepEqual(leaders(), lastGood)
+  assert.match(element('.daily-health').innerHTML, /Could not verify/)
+  assert.match(element('.daily-health').innerHTML, /Check daily updates/)
 })

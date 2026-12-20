@@ -12,7 +12,9 @@
 
 **[Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday)** shows delayed US prices, watchlist quotes and the biggest gainers and losers from TradingView. Search for a stock to see its one-day chart. StockPulse requests a refresh every 60 seconds while this view is visible during regular US trading hours. Exchange delays still apply. Forecasts and paper trades use daily closes.
 
-Press `/` to search by company or ticker. The December 17, 2026 snapshot covers **5,210 US listings**, including ARM, ASML, RKLB and TSM. Star a stock to save it on this device.
+Press `/` to search by company or ticker. The December 18, 2026 snapshot covers **5,210 US listings**, including ARM, ASML, RKLB and TSM. Star a stock to save it on this device.
+
+The dashboard checks for new daily prices and forecasts every five minutes while open and online. Click the refresh icon beside the date for an immediate check. When Nasdaq is late, StockPulse uses dated Yahoo Finance closes and marks older quotes separately.
 
 **Daily signals** shows the 10 biggest gainers and 10 biggest losers by percentage change from the previous close. Choose up to 50 per side or filter by market cap. Switch to **40-session forecast** for V6’s highest and lowest estimated returns after costs. Only eligible stocks in the original 502-stock roster receive forecasts. Check the date on each view because the feeds update separately.
 

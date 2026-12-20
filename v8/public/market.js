@@ -45,10 +45,13 @@ export function relevance(stock, text) {
 }
 
 export function validMarket(feed) {
+  const backup = feed?.provider === 'yahoo'
   const date = (v) =>
     typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v))
   if (
     !feed ||
+    (feed.provider != null && !backup) ||
+    (backup && (!date(feed.metadataAsOf) || feed.metadataAsOf > feed.asof)) ||
     !Array.isArray(feed.dates) ||
     feed.dates.length !== 253 ||
     !feed.dates.every((v, i, a) => date(v) && (!i || v > a[i - 1])) ||
@@ -58,6 +61,7 @@ export function validMarket(feed) {
   )
     return false
   const seen = new Set()
+  let ranked = 0
   for (const s of feed.stocks) {
     if (
       !s ||
@@ -67,8 +71,12 @@ export function validMarket(feed) {
       seen.has(s.ticker) ||
       typeof s.name !== 'string' ||
       typeof s.sector !== 'string' ||
-      !Number.isFinite(s.day) ||
-      s.day <= -1 ||
+      !(
+        (Number.isFinite(s.day) && s.day > -1) ||
+        (backup && s.day === null && s.prices?.length === 1)
+      ) ||
+      (s.asof !== undefined &&
+        (!backup || !date(s.asof) || s.asof >= feed.asof || s.prices?.length !== 1)) ||
       ![s.cap, s.volume].every((v) => v === null || (Number.isSafeInteger(v) && v > 0)) ||
       !Array.isArray(s.prices) ||
       s.prices.length > 253 ||
@@ -77,13 +85,14 @@ export function validMarket(feed) {
       s.price !== s.prices.at(-1)
     )
       return false
+    if (!s.asof && Number.isFinite(s.day)) ranked++
     seen.add(s.ticker)
   }
-  return true
+  return !backup || ranked >= Math.max(3000, feed.stocks.length * 0.95)
 }
 
 export function change(s, n = 1) {
-  if (n === 1 && Number.isFinite(s.day)) return s.day
+  if (n === 1 && (s.day === null || Number.isFinite(s.day))) return s.day
   const before = s.prices.at(-n - 1),
     last = s.prices.at(-1)
   return last && before ? last / before - 1 : null
@@ -91,18 +100,38 @@ export function change(s, n = 1) {
 
 export function mergeQuotes(feed, market) {
   const names = new Map(
-    feed.stocks.map((s) => [s.ticker, { ...s, model: true, dates: feed.dates, asof: feed.asof }]),
+    feed.stocks.map((s) => [
+      s.ticker,
+      {
+        ...s,
+        price: s.prices.at(-1),
+        day: change(s),
+        model: true,
+        dates: feed.dates,
+        asof: feed.asof,
+      },
+    ]),
   )
-  if (!market) return [...names.values()].map((s) => ({ ...s, day: change(s) }))
+  if (!market) return [...names.values()]
   for (const row of market.stocks) {
     const s = names.get(row.ticker)
+    const asof = row.asof || market.asof
+    const capAsOf = market.metadataAsOf || market.asof
+    // A directory can arrive late or lack a traded close for one symbol.
+    // Keep its company metadata without losing newer Yahoo research prices.
+    if (s && asof < feed.asof) {
+      names.set(row.ticker, { ...s, listed: true, cap: row.cap, capAsOf, volume: null })
+      continue
+    }
     let prices = row.prices
-    // A single newer Nasdaq close may extend a model chart only if the
+    // A single newer market close may extend a model chart only if the
     // published prior close matches. Don't draw through unverified splits.
-    if (s && market.asof === feed.asof) {
+    if (s && asof === feed.asof) {
       prices = [...s.prices.slice(0, -1), row.price]
     } else if (
       s &&
+      !row.asof &&
+      Number.isFinite(row.day) &&
       market.dates.at(-2) === feed.asof &&
       Math.abs(row.price / (1 + row.day) - s.prices.at(-1)) <= Math.max(0.015, row.price * 0.00002)
     ) {
@@ -119,8 +148,9 @@ export function mergeQuotes(feed, market) {
       prices,
       name: s?.name || row.name,
       sector: s?.sector || row.sector,
-      dates: market.dates.slice(-prices.length),
-      asof: market.asof,
+      dates: row.asof ? [row.asof] : market.dates.slice(-prices.length),
+      asof,
+      capAsOf,
       listed: true,
     }
     names.set(row.ticker, quote)
@@ -130,9 +160,10 @@ export function mergeQuotes(feed, market) {
 
 // Only signed daily moves are classified as gainers and losers. A low forecast
 // can still be positive, so compare the tails without assigning a direction.
-export function movers(stocks, forecast, minCap = 0) {
+export function movers(stocks, forecast, minCap = 0, sessionDate) {
   const ranked = []
   for (const stock of stocks) {
+    if (!forecast && sessionDate && stock.asof !== sessionDate) continue
     if (stock.ticker === 'SPY' || (stock.cap || 0) < minCap) continue
     const value = forecast ? stock.net : stock.day
     if (!Number.isFinite(value) || (!forecast && value === 0)) continue
