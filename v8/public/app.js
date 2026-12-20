@@ -1,3 +1,4 @@
+import { expectedClose, watchFeeds } from './freshness.js'
 import { dayChart, intradayPage, intradayQuote, mountIntraday } from './intraday.js'
 import { validMarket, change, mergeQuotes, movers, matches, relevance } from './market.js'
 import { chart, compareSeries, clearCharts, dateLabel, dollars, spark } from './charts.js'
@@ -39,7 +40,7 @@ const availablePeriods = (s) =>
   Object.keys(periods).filter((k) => Number.isFinite(change(s, periods[k])))
 let marketFeed = null,
   allQuotes = []
-const marketDate = () => marketFeed?.asof || data.asof
+const marketDate = () => (marketFeed && marketFeed.asof > data.asof ? marketFeed.asof : data.asof)
 const metric = (label, value) =>
   `<div class="metric"><span>${label}</span><strong>${value}</strong></div>`
 const chartBox = (label) =>
@@ -149,11 +150,74 @@ const probability = (p) =>
   Number.isFinite(p)
     ? `<span class="probability"><i style="--prob:${Math.max(0, Math.min(100, 100 * p))}%"></i>${pct(p, 1)}</span>`
     : '—'
-function title() {
-  const asof = page === 'portfolio' ? data.asof : marketDate()
-  const old = Date.now() - Date.parse(asof + 'T21:00:00Z') > 4 * 86400000
-  return `<div class="heading"><h1>${views[page]}</h1><button class="date" data-action="method">${ic('calendar-days')}<span>${page === 'backtests' ? 'Jan 2, 2025 – Dec 11, 2026' : (old ? 'Snapshot' : 'Close') + ' · ' + dateLabel(asof)}</span>${ic('info')}</button></div>`
+let checking = false
+let checked = null
+let failed = false
+
+function feedStatus() {
+  const target = expectedClose()
+  const latest = page === 'portfolio' ? data.asof : marketDate()
+  const directory = marketFeed?.asof
+  const forecast = data.asof
+  const behind = target && latest < target
+  const mixed = page !== 'portfolio' && (!directory || directory !== forecast)
+  const older = page === 'portfolio' ? 0 : stocks.filter((s) => s.asof < latest).length
+  const warning = failed || !target || behind || mixed
+  const stamp = checked?.toLocaleTimeString('en-US', {
+    timeZone: 'America/New_York',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+  const hint = checking
+    ? 'Checking daily feeds'
+    : 'Check for new daily prices and forecasts' + (stamp ? ' · Last check ' + stamp + ' ET' : '')
+  const label = !target ? 'Snapshot' : behind ? 'Last close' : mixed ? 'Latest prices' : 'Close'
+  const notes = []
+  if (failed) notes.push('Could not verify both feeds. Showing saved prices.')
+  if (behind) notes.push(`Waiting for the ${dateLabel(target, false)} close.`)
+  if (mixed)
+    notes.push(
+      `${directory ? 'US listings ' + dateLabel(directory, false) : 'US directory unavailable'} · V6 ${dateLabel(forecast, false)}.`,
+    )
+  if (older)
+    notes.push(
+      `${older.toLocaleString('en-US')} older ${older === 1 ? 'quote is' : 'quotes are'} excluded from daily movers.`,
+    )
+  return `<div class="sync-tools">
+    <button class="date" data-action="method">${ic(warning ? 'clock-3' : 'circle-check')}<span>${label} · ${dateLabel(latest)}</span>${ic('info')}</button>
+    <button class="iconbtn check-feeds" data-action="sync" aria-label="Check daily updates" title="${hint}" ${checking ? 'disabled' : ''}>${ic('repeat')}</button>
+    </div>${notes.length ? `<div class="sync-note">${notes.join(' ')}</div>` : ''}`
 }
+function title() {
+  const status =
+    page === 'backtests'
+      ? `<button class="date" data-action="method">${ic('calendar-days')}<span>Jan 2, 2025 – Dec 11, 2026</span>${ic('info')}</button>`
+      : `<div class="daily-health" role="status">${feedStatus()}</div>`
+  return `<div class="heading"><h1>${views[page]}</h1>${status}</div>`
+}
+function updateClock() {
+  const el = $('.daily-health')
+  if (el) el.innerHTML = feedStatus()
+}
+
+function datedPrice(s) {
+  return (
+    dollars(last(s)) +
+    (s.asof === marketDate()
+      ? ''
+      : `<small class="prior-date">${dateLabel(s.asof, false)} close</small>`)
+  )
+}
+
+function marketSource() {
+  if (!marketFeed || marketFeed.asof < data.asof) return 'Yahoo Finance · V6 coverage'
+  return marketFeed.provider === 'yahoo' ? 'Yahoo Finance' : 'Nasdaq'
+}
+function capNote() {
+  const stamp = marketFeed?.metadataAsOf || marketFeed?.asof
+  return stamp && stamp < marketDate() ? `Market caps as of ${dateLabel(stamp, false)}. ` : ''
+}
+
 function ranges(s) {
   const days = availablePeriods(s)
   return ['1D', ...(days.length ? days : ['Close'])]
@@ -357,7 +421,7 @@ function screener() {
     <div class="filters">${choices(['All stocks', 'Gainers', 'Losers', 'V6 picks', 'Watchlist'], screen.mode, 'mode')}
     <label class="input">${ic('search')}<input id="query" type="search" aria-label="Filter by stock" placeholder="Ticker or company"></label>
     <label class="select"><select id="sector" aria-label="Filter by sector"><option value="">All sectors</option>${sectors.map((v) => `<option ${v === screen.sector ? 'selected' : ''}>${escape(v)}</option>`).join('')}</select>${ic('chevron-down')}</label></div>
-    <div id="table"></div></section><p class="caption">Daily moves use the closing session shown above. V6 estimates are dated ${dateLabel(data.asof)} and cover 40 sessions. A dash means data or a forecast is unavailable.</p>`
+    <div id="table"></div></section><p class="caption">${marketSource()} · ${capNote()}Older prices show their own dates. V6 estimates are dated ${dateLabel(data.asof)} and cover 40 sessions. A dash means data or a forecast is unavailable.</p>`
   $('#query').value = screen.term
   $('#query').oninput = (e) => {
     screen.term = e.target.value
@@ -428,7 +492,7 @@ function table() {
       .slice(i, i + limit)
       .map(
         (s) =>
-          `<tr data-stock="${s.ticker}"><td>${star(s.ticker)}</td><td><button data-stock="${s.ticker}">${identity(s)}</button></td><td>${dollars(last(s))}</td><td>${delta(change(s))}</td><td>${delta(change(s, 21))}</td><td>${concise(s.cap, true)}</td><td>${concise(s.volume)}</td><td>${s.score?.toFixed(3) ?? '—'}</td><td>${pct(s.win, 1)}</td><td>${delta(s.net)}</td><td>${pct(s.volatility, 1)}</td></tr>`,
+          `<tr data-stock="${s.ticker}"><td>${star(s.ticker)}</td><td><button data-stock="${s.ticker}">${identity(s)}</button></td><td>${datedPrice(s)}</td><td>${delta(change(s))}</td><td>${delta(change(s, 21))}</td><td>${concise(s.cap, true)}</td><td>${concise(s.volume)}</td><td>${s.score?.toFixed(3) ?? '—'}</td><td>${pct(s.win, 1)}</td><td>${delta(s.net)}</td><td>${pct(s.volatility, 1)}</td></tr>`,
       )
       .join('')}</tbody></table></div>
     ${rows.length ? '' : '<div class="empty">No matching stocks. <button data-action="reset">Clear filters</button></div>'}
@@ -546,8 +610,13 @@ const concise = (v, usd = false) =>
   Number.isFinite(v) ? (usd ? '$' : '') + compact.format(v) : '—'
 function signalPanel() {
   const forecast = signalType === '40-session forecast'
-  const { highest, lowest } = movers(stocks, forecast, capFilters[capFilter])
   const stamp = forecast ? data.asof : marketDate()
+  // Quote updates between the close and the overnight V6 run must not
+  // change the price shown next to yesterday's 40-session estimate.
+  const candidates = forecast
+    ? data.stocks.map((s) => ({ ...s, asof: data.asof, cap: byTicker[s.ticker].cap }))
+    : stocks
+  const { highest, lowest } = movers(candidates, forecast, capFilters[capFilter], stamp)
   function side(list, positive) {
     const label = forecast
       ? positive
@@ -584,7 +653,7 @@ function signalPanel() {
       <label class="select"><select aria-label="Rows per side" id="depth">${[5, 10, 20, 50].map((n) => `<option value="${n}" ${n === depth ? 'selected' : ''}>Top ${n}</option>`).join('')}</select>${ic('chevron-down')}</label>
       </div></div>
     <div class="leaderboard">${side(highest, true)}${side(lowest, false)}</div>
-    <div class="board-foot"><span>${forecast ? 'V6 win estimate, price and estimated return after costs. Low estimates can still be positive.' : 'Market cap, price and daily change. Small, thinly traded stocks can have extreme moves.'}</span>
+    <div class="board-foot"><span>${forecast ? 'V6 win estimate, price at signal and estimated return after costs. Low estimates can still be positive.' : 'Prices and daily change from ' + marketSource() + '. ' + capNote() + 'Thinly traded stocks can have extreme moves.'}</span>
       <span class="rank-links"><a href="#intraday">Intraday movers</a><a href="#screener">Open screener →</a></span>
     </div>`
 }
@@ -607,7 +676,12 @@ function renderSignals() {
   }
 }
 function displaySnapshot(s) {
-  const peers = stocks.filter((row) => row.sector === s.sector && row.listed).map((row) => row.day)
+  const peers = stocks
+    .filter(
+      (row) =>
+        row.sector === s.sector && row.listed && row.asof === s.asof && Number.isFinite(row.day),
+    )
+    .map((row) => row.day)
   const mean = peers.reduce((sum, v) => sum + v, 0) / peers.length
   const comparison = Number.isFinite(mean)
     ? `<div class="quote-compare"><span>${escape(s.sector)} average</span>${delta(mean)}</div>`
@@ -622,13 +696,13 @@ function displaySnapshot(s) {
 function listingFacts(s) {
   if (!s.listed) return ''
   return `<div class="stats stock-facts">
-  ${metric('1 day', delta(s.day))}${metric('Market cap', concise(s.cap, true))}
+  ${metric('1 day', delta(s.day))}${metric(s.capAsOf && s.capAsOf !== s.asof ? 'Cap · ' + dateLabel(s.capAsOf, false) : 'Market cap', concise(s.cap, true))}
   ${metric('Volume', concise(s.volume))}${metric('Quote date', dateLabel(s.asof, false))}
   </div>`
 }
 function modelPanel(s, p) {
   if (!s.model)
-    return `<div class="inset"><h3>Market data only</h3><p>${escape(s.sector)} · This stock is outside V6’s 502-stock research universe. It has no model forecast or paper allocation.</p><p class="caption">Nasdaq screener · ${dateLabel(s.asof)} · USD</p></div>`
+    return `<div class="inset"><h3>Market data only</h3><p>${escape(s.sector)} · This stock is outside V6’s 502-stock research universe. It has no model forecast or paper allocation.</p><p class="caption">${s.asof === marketFeed?.asof && marketFeed?.provider === 'yahoo' ? 'Yahoo Finance' : 'Market close'} · ${dateLabel(s.asof)} · USD</p></div>`
   return `<div class="inset">
     <div class="card-head"><h3>${ic('sparkles')}Model analysis</h3><span class="meta">${dateLabel(data.asof)}</span></div>
     <p>${escape(s.explanation)}</p>
@@ -714,7 +788,7 @@ function search(kind = 'stock') {
       visible
         .map(
           (s) =>
-            `<div><button data-${kind}="${s.ticker}">${identity(s)}<span>${dollars(last(s))}</span></button>${star(s.ticker)}</div>`,
+            `<div><button data-${kind}="${s.ticker}">${identity(s)}<span>${datedPrice(s)}</span></button>${star(s.ticker)}</div>`,
         )
         .join('') ||
       `<p class="empty">${comparing ? 'No matching stock has enough overlapping closes. Try a shorter range.' : 'No matching stocks in this universe.'}</p>`
@@ -734,7 +808,9 @@ function method() {
   modal(
     `<h2 id="title">Data &amp; methodology</h2>
   <h3>Intraday quotes</h3><p>TradingView widgets show delayed US quotes and their own market rankings. StockPulse requests updates every 60 seconds during regular US hours on visible intraday views. The request time is separate from the trade time. These prices never enter the model or the paper journal. Opening a 1D chart or viewing Intraday sends the selected tickers to TradingView. <a href="https://www.tradingview.com/widget-docs/faq/data/" target="_blank" rel="noopener noreferrer">About the delay</a></p>
-  <h3>Market data</h3><p>${status} · ${marketFeed ? marketFeed.stocks.length.toLocaleString('en-US') + ' Nasdaq screener quotes through ' + dateLabel(marketDate()) + '. ' : ''}The benchmark and V6 use adjusted prices from Yahoo Finance through ${dateLabel(data.asof)}. Latest usable SEC filing dated ${dateLabel(data.filingsAsOf)}. Quotes are in USD and may be revised. Daily moves rank the percentage change from the previous close. Market cap filters apply to both columns. Forecast rankings show the highest and lowest estimated net returns. The strategy is long-only. Choose 1D for a delayed TradingView chart. Longer ranges use up to 252 closing sessions. Compare plots percentage changes from the first shared close through the last shared close. The dates above the chart show the matched window. New listings show a closing quote until at least a week is available. The initial histories use Yahoo Finance and subsequent quotes use Nasdaq. A gap or inconsistent previous close restarts the chart.</p>
+  <h3>Daily updates</h3><p>${status} · ${dateLabel(data.asof)}. ${marketFeed ? marketFeed.stocks.length.toLocaleString('en-US') + ' US listings through ' + dateLabel(marketFeed.asof) + '. ' : ''}${capNote()}StockPulse checks for published updates every five minutes while this tab is visible and online. ${checked ? 'Last check at ' + checked.toLocaleTimeString('en-US', { timeZone: 'America/New_York' }) + ' ET.' : ''}</p>
+  <p>Nasdaq provides the stock directory. When its close is late, StockPulse checks dated Yahoo Finance prices. Backup quotes have no volume field. Stocks with an older date or an unverified daily change are excluded from daily movers. Forecasts stay on their own recorded dates.</p>
+  <h3>Market data</h3><p>The benchmark and V6 use adjusted prices from Yahoo Finance through ${dateLabel(data.asof)}. Latest usable SEC filing dated ${dateLabel(data.filingsAsOf)}. Quotes are in USD and may be revised. Daily moves rank the percentage change from the previous close. Market cap filters apply to both columns. Forecast rankings show the highest and lowest estimated net returns. The strategy is long-only. Choose 1D for a delayed TradingView chart. Longer ranges use up to 252 closing sessions. Compare plots percentage changes from the first shared close through the last shared close. The dates above the chart show the matched window. New listings show a closing quote until at least a week is available. Initial histories use Yahoo Finance. Daily quotes use Nasdaq or the dated backup. A gap or inconsistent previous close restarts the chart.</p>
   <h3>Signals and risk</h3><p>V6 ranks stocks by trend (60%), revenue growth (30%) and quality (10%). ${stocks.filter((s) => s.eligible).length} of ${stocks.filter((s) => s.model).length} stocks in the V6 universe have forecasts. The portfolio takes up to three stocks from distinct sectors and adjusts exposure using SPY volatility. A model estimate is uncertain and can be poorly calibrated.</p>
   <p>Signals aim to enter at the next open and exit after 40 sessions. Estimated costs are 0.05% each way. The V7 benchmark model measures the chance of beating SPY over the same period.</p>
   <h3>Market indicators</h3><p>Sector returns are equal-weighted daily averages. Sparklines cover one trading month. Breadth is the share of eligible stocks above their 100-day average. The regime combines breadth with SPY’s 200-day trend. Market volatility uses 21 sessions of SPY returns, annualized.</p>
@@ -790,6 +866,7 @@ function toggleStar(t) {
   notify(t + (watch.includes(t) ? ' added to' : ' removed from') + ' watchlist')
 }
 const actions = {
+  sync: () => refreshFeeds(true),
   theme() {
     const value = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'
     theme(value)
@@ -951,7 +1028,7 @@ function valid(d) {
     (!d.paper.halted || date(d.paper.haltDate)) &&
     tickers.size === 503 &&
     tickers.has('SPY') &&
-    d.dates.every(date) &&
+    d.dates.every((day, i, dates) => date(day) && (!i || day > dates[i - 1])) &&
     date(d.filingsAsOf) &&
     d.stocks.every(
       (s) =>
@@ -1006,29 +1083,67 @@ async function start() {
       '<p class="empty" role="alert">Market data unavailable. Reload the page to try again.</p>'
     return
   }
-  // Each feed is independently dated, validated and replaceable.
-  const live = (url) =>
-    json(url, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(10000) }).catch(
-      () => null,
-    )
-  const [remote, market] = await Promise.all([
-    live(source),
-    live(source.replace('/data.json', '/market.json')),
-  ])
-  const accept = valid(remote) && remote.asof >= data.asof && remote.paper.recorded
-  status = accept ? 'Published V6 close' : 'Bundled V6 snapshot'
-  const refreshModel = accept && JSON.stringify(remote) !== JSON.stringify(data)
-  const refreshMarket =
-    validMarket(market) &&
-    (!marketFeed || market.asof >= marketFeed.asof) &&
-    JSON.stringify(market) !== JSON.stringify(marketFeed)
-  if (!refreshModel && !refreshMarket) return
-  const focused = document.activeElement === $('#query') && !!$('#query')
-  if (refreshMarket) marketFeed = market
-  mount(refreshModel ? remote : data)
-  if (focused && $('#query')) $('#query').focus()
-  if (dlg.open && dlg.classList.contains('detail')) stock(detail)
-  if (dlg.open && dlg.classList.contains('method')) method()
-  if (dlg.open && dlg.classList.contains('finder')) $('#find').oninput()
+  await refreshFeeds()
+  watchFeeds(refreshFeeds)
+}
+
+async function refreshFeeds(manual = false) {
+  if (checking) return
+  checking = true
+  if (manual) updateClock()
+  try {
+    const live = (url) =>
+      json(url, {
+        cache: 'no-cache',
+        credentials: 'omit',
+        signal: AbortSignal.timeout(15000),
+      }).catch(() => null)
+    const [remote, market] = await Promise.all([
+      live(source),
+      live(source.replace('/data.json', '/market.json')),
+    ])
+    const target = expectedClose()
+    const accept =
+      valid(remote) &&
+      remote.asof >= data.asof &&
+      remote.paper.recorded &&
+      (!target || remote.asof <= target)
+    // A late CDN response must never downgrade a corrected primary close to
+    // the same day's backup or roll either feed back to an older date.
+    const acceptMarket =
+      validMarket(market) &&
+      (!target || market.asof <= target) &&
+      (!marketFeed ||
+        market.asof > marketFeed.asof ||
+        (market.asof === marketFeed.asof && (!market.provider || marketFeed.provider === 'yahoo')))
+    failed = !accept || !acceptMarket
+    checked = new Date()
+    if (accept) status = 'Published V6 close'
+    const refreshModel = accept && JSON.stringify(remote) !== JSON.stringify(data)
+    const refreshMarket = acceptMarket && JSON.stringify(market) !== JSON.stringify(marketFeed)
+    if (refreshModel || refreshMarket) {
+      const input = $('#query')
+      const focused = input && document.activeElement === input
+      const scroll = $('.watch-rows')?.scrollTop
+      if (refreshMarket) marketFeed = market
+      mount(refreshModel ? remote : data)
+      if (focused && $('#query')) {
+        $('#query').focus({ preventScroll: true })
+        $('#query').setSelectionRange(input.selectionStart, input.selectionEnd)
+      }
+      if (scroll && $('.watch-rows')) $('.watch-rows').scrollTop = scroll
+      if (dlg.open && dlg.classList.contains('detail')) stock(detail)
+      if (dlg.open && dlg.classList.contains('finder')) $('#find').oninput()
+    }
+    if (dlg.open && dlg.classList.contains('method') && (refreshModel || refreshMarket)) method()
+    if (manual) {
+      if (failed) notify('Some feeds were unavailable. Kept the latest verified closes.')
+      else
+        notify(refreshModel || refreshMarket ? 'Daily data updated' : 'No newer published closes')
+    }
+  } finally {
+    checking = false
+    updateClock()
+  }
 }
 start()

@@ -2292,3 +2292,55 @@ dialog.quick-quote {
     font-size: 0.78rem;
   }
 }
+
+/* The close date describes published data. The intraday clock is independent. */
+.daily-health {
+  text-align: right;
+  max-width: 64%;
+}
+.sync-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.sync-tools .date .icon:first-child {
+  color: var(--green);
+}
+.daily-health:has(.sync-note) .date .icon:first-child {
+  color: var(--purple);
+}
+.sync-note,
+.prior-date {
+  color: var(--muted);
+  font-size: 0.79rem;
+  line-height: 1.5;
+}
+.check-feeds .icon {
+  width: 16px;
+  height: 16px;
+}
+.check-feeds {
+  margin-right: -5px;
+}
+.prior-date {
+  display: block;
+  text-align: right;
+  white-space: nowrap;
+}
+@media (max-width: 710px) {
+  .heading:has(.daily-health) {
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+  .daily-health {
+    max-width: 100%;
+    text-align: left;
+  }
+  .sync-tools {
+    justify-content: flex-start;
+  }
+  .sync-note {
+    max-width: 55ch;
+  }
+}

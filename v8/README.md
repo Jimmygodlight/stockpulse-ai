@@ -12,7 +12,7 @@ V8 brings the existing V6 paper strategy and V7 benchmark research into a single
 - **[Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday)** shows delayed prices for US leaders or your watchlist, plus separate gainers and losers. Search here to open a one-day chart. Select **View closing prices** to return to the dated snapshot.
 - **Daily signals** shows the 10 biggest gainers and 10 biggest losers by percentage change from the previous close. Choose 5, 10, 20 or 50 rows per side. Use the `$1B+` or `$10B+` market cap filter to exclude small companies whose shares may trade infrequently.
 - **40-session forecast** ranks eligible stocks from V6’s fixed 502-stock roster by estimated net return after costs. A negative forecast indicates expected downside. The paper strategy is long-only and chooses up to three stocks per session. Check the dates above each ranking because quotes and forecasts can update at different times.
-- **Screener** covers 5,210 US listings in the December 17, 2026 snapshot. Press `/` to search for a ticker or company. Try ARM, ASML, RKLB or TSM. Select a stock to see its quote and available price history. A dash means the data or estimate is unavailable. Stars and theme preferences stay in the browser. Select a sector bar on Overview to filter the screener by sector.
+- **Screener** covers 5,210 US listings in the December 18, 2026 snapshot. Press `/` to search for a ticker or company. Try ARM, ASML, RKLB or TSM. Select a stock to see its quote and available price history. A dash means the data or estimate is unavailable. Stars and theme preferences stay in the browser. Select a sector bar on Overview to filter the screener by sector.
 - **Paper portfolio** starts at $10,000. Export the dated journal as CSV. A pending order has no P&L. Open positions are valued as if sold at the last close. Only completed positions count toward the observed win rate.
 - **Backtests** replays the original 502-stock study and a 547-stock study with historical membership. Each point comes from the [V7 evaluation](../evaluation/v7/README.md). The chart uses 0.05% costs per side. The table also shows 0.10% and 0.20%.
 
@@ -24,7 +24,7 @@ From the repository root, serve the bundled site with Python.
 python3 -m http.server 8000 --bind 127.0.0.1 --directory v8/public
 ```
 
-Open [localhost](http://127.0.0.1:8000/). Each load starts with the bundled snapshots and checks the published GitHub feeds for newer closes or revisions for the same date. Open **Data & methodology** to check the sources. The site contains no broker integration or API keys.
+Open [localhost](http://127.0.0.1:8000/). Each load starts with the bundled snapshots and checks the published GitHub feeds for newer closes or revisions for the same date. While the tab is visible and online it checks every five minutes, on return and on reconnect. Select **Check daily updates** beside the date to check manually. The heading compares the received dates with the last completed New York trading session, including holidays and early closes. Open **Data & methodology** to check the sources and time of the last request. The site contains no broker integration or API keys.
 
 ### Intraday quotes
 
@@ -44,6 +44,12 @@ python -m v8.discover --output results/market.json
 ```
 
 The [Nasdaq screener](https://www.nasdaq.com/market-activity/stocks/screener) supplies end-of-day quotes, including US-listed shares of foreign companies. Coverage varies. Name and industry filters aim to exclude funds, warrants and preferred shares. Missing or inconsistent prices can also exclude a stock.
+
+StockPulse retries a delayed table or transient connection failure after 5 seconds and then 25 seconds. A rate limit or a server backoff instruction ends the retries for that provider. When Nasdaq is late or unavailable, the previous directory supplies tickers, sectors and dated market caps. StockPulse checks daily prices in batches of 20 through Yahoo Finance’s unofficial spark endpoint. For missing, flat, disputed or unusually large moves, the chart endpoint must supply a traded daily bar. The backup publishes only with at least 3,000 verified daily changes and at least 95% coverage. If validation fails the last good snapshot stays in place.
+
+Backup quotes have no published volume. Market caps retain their original date. Unverified changes show a dash. Older quotes carry their own date and stay out of current movers and sector averages. The next valid Nasdaq close can replace the backup for the same day. A newer V6 close for an individual stock takes priority over an older directory price.
+
+The December 18, 2026 backup has 5,183 closes for that session across 5,210 listings. Of those, 5,170 have a verified one-day change. The other 27 listings retain December 17 quotes. The V6 paper journal covers the December 18 session.
 
 Closing-price charts need at least six consecutive closes. The 1D widget uses an independent intraday feed. Selected stocks start with adjusted Yahoo Finance history and can show up to a year. Other new listings build up to a month of daily closes. A missed session or inconsistent prior close restarts the series.
 
@@ -77,7 +83,7 @@ The [GitHub Actions workflow](../.github/workflows/stockpulse.yml) runs from `ma
 
 ## Release checks
 
-Run `python -m unittest discover -s tests -p 'test_v8*.py'` for the Python checks. With Node.js 24, run `node --test tests/test_v8_dashboard.mjs` to exercise feed revisions, input handling and page selection offline.
+Run `python -m unittest discover -s tests -p 'test_v8*.py'` for the Python checks. With Node.js 24, run `node --test tests/test_v8*.mjs` to exercise feed revisions, input handling and page selection offline.
 
 ## Model notes and safeguards
 
