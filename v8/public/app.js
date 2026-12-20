@@ -44,7 +44,7 @@ const marketDate = () => (marketFeed && marketFeed.asof > data.asof ? marketFeed
 const metric = (label, value) =>
   `<div class="metric"><span>${label}</span><strong>${value}</strong></div>`
 const chartBox = (label) =>
-  `<div class="chart" tabindex="0" aria-label="${label}. Use arrow keys to inspect each close."></div>`
+  `<div class="chart" role="group" tabindex="0" aria-label="${label}. Hover, tap or use arrow keys to inspect each close."></div>`
 const get = (key, other) => {
   try {
     return JSON.parse(localStorage.getItem('sp8.' + key)) ?? other

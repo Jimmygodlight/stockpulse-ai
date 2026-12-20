@@ -8,7 +8,7 @@
 
 ## V8 · Market research dashboard
 
-**Overview** opens on SPY. Select a watchlist stock or click the ticker above the chart to switch symbols. Choose **1D** for a delayed TradingView chart or **1W** through **1Y** for closing prices. **Compare** plots two stocks or a stock and SPY as percentage changes over shared dates.
+**Overview** opens on SPY. Select a watchlist stock or click the ticker above the chart to switch symbols. Hover over **1D** to see the time in New York on TradingView’s delayed chart. On **1W** through **1Y**, hover or tap to see the exact trading date and closing price. **Compare** plots two stocks or a stock and SPY as percentage changes over shared dates.
 
 **[Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday)** shows delayed US prices, watchlist quotes and the biggest gainers and losers from TradingView. Search for a stock to see its one-day chart. StockPulse requests a refresh every 60 seconds while this view is visible during regular US trading hours. Exchange delays still apply. Forecasts and paper trades use daily closes.
 

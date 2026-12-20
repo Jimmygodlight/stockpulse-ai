@@ -1,5 +1,13 @@
 // All observations are end-of-day samples. Leave genuine gaps in the paths.
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+// Session labels are exchange calendar dates, independent of the viewer's time zone.
+const sessionDate = new Intl.DateTimeFormat('en-US', {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
 const small = new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
@@ -167,7 +175,7 @@ function draw(el, m) {
       dates.length > 128 ? { month: 'short', year: '2-digit' } : { month: 'short', day: 'numeric' }
     const label = date.toLocaleDateString('en-US', { timeZone: 'UTC', ...opts })
     grid +=
-      '<text text-anchor="' +
+      '<text class="date-tick" text-anchor="' +
       (i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle') +
       '" x="' +
       x(j) +
@@ -244,16 +252,27 @@ function draw(el, m) {
     grid +
     '<g>' +
     art +
-    '</g><g class="cursor"></g></svg><div class="tip" hidden></div>'
+    '</g><g class="cursor"></g></svg>' +
+    '<div class="inspection" role="status" aria-atomic="true" hidden>' +
+    '<time class="axis-day"></time><div class="tip"></div></div>'
+  const inspection = el.querySelector('.inspection')
+  const day = el.querySelector('.axis-day')
   const tip = el.querySelector('.tip'),
     cursor = el.querySelector('.cursor')
+  const ticks = Array.from(el.querySelectorAll('.date-tick'), (node) => {
+    const { x, width } = node.getBBox()
+    return { node, start: x, end: x + width }
+  })
   let idx = dates.length - 1
   function hide() {
-    tip.hidden = true
+    inspection.hidden = true
     cursor.replaceChildren()
+    for (const { node } of ticks) node.style.visibility = ''
   }
   function point(i) {
-    idx = Math.max(0, Math.min(i, dates.length - 1))
+    const next = Math.max(0, Math.min(i, dates.length - 1))
+    if (next === idx && !inspection.hidden) return
+    idx = next
     const left = x(idx)
     cursor.innerHTML =
       '<path stroke="var(--muted)" stroke-dasharray="4 4" d="M' +
@@ -274,7 +293,9 @@ function draw(el, m) {
             : '',
         )
         .join('')
-    tip.textContent = dateLabel(dates[idx])
+    day.dateTime = dates[idx]
+    day.textContent = sessionDate.format(new Date(dates[idx] + 'T00:00:00Z'))
+    tip.textContent = ''
     for (const s of series) {
       const row = document.createElement('strong')
       row.style.color = s.color
@@ -282,21 +303,47 @@ function draw(el, m) {
         s.name + '   ' + (percent ? percentage(s.values[idx]) : dollars(s.values[idx]))
       tip.append(row)
     }
-    tip.hidden = false
-    tip.style.left =
-      Math.max(1, left + tip.offsetWidth + 16 < width ? left + 14 : left - tip.offsetWidth - 14) +
-      'px'
+    inspection.hidden = false
+    // Keep the crosshair on the sample when the label reaches either edge.
+    const dateWidth = day.offsetWidth
+    const start = Math.max(0, Math.min(left - dateWidth / 2, width - dateWidth))
+    day.style.left = start + 'px'
+    for (const tick of ticks) {
+      const overlap = tick.end > start - 6 && tick.start < start + dateWidth + 6
+      tick.node.style.visibility = overlap ? 'hidden' : ''
+    }
+    const boxWidth = tip.offsetWidth,
+      boxHeight = tip.offsetHeight
+    const beside = left + boxWidth + 14 <= width ? left + 14 : left - boxWidth - 14
+    const value = series.find((s) => Number.isFinite(s.values[idx]))?.values[idx]
+    const anchor = Number.isFinite(value) ? y(value) : h / 2
+    // On narrow screens there may be no room on either side of the marker.
+    const top = beside < 0 ? (anchor < h / 2 ? h - boxHeight : 0) : anchor - boxHeight / 2
+    tip.style.left = Math.max(0, beside) + 'px'
+    tip.style.top = Math.max(0, Math.min(top, h - boxHeight)) + 'px'
   }
-  el.onpointermove = (e) =>
-    point(
-      Math.round(
-        ((e.clientX - el.getBoundingClientRect().left - 3) / (w - 4)) * (dates.length - 1),
-      ),
-    )
-  el.onpointerdown = el.onpointermove
-  el.onpointerleave = el.onblur = hide
+  function inspect(e) {
+    if (e.isPrimary === false) return
+    const bounds = el.getBoundingClientRect()
+    const offset = (e.clientX - bounds.left) * (width / bounds.width)
+    point(Math.round(((offset - 3) / (w - 4)) * (dates.length - 1)))
+  }
+  el.onpointerenter = el.onpointermove = inspect
+  el.onpointerdown = (e) => {
+    if (e.pointerType === 'touch') el.focus({ preventScroll: true })
+    inspect(e)
+  }
+  // Touch browsers fire pointerleave just after a tap. Leave the selection
+  // readable until another tap, focus change or a vertical scroll gesture.
+  el.onpointerleave = (e) => {
+    if (e.pointerType !== 'touch') hide()
+  }
+  el.onpointercancel = el.onblur = hide
   el.onkeydown = (e) => {
-    if (e.key === 'Escape') hide()
+    if (e.key === 'Escape' && !inspection.hidden) {
+      e.preventDefault()
+      hide()
+    }
     if (['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) {
       e.preventDefault()
       point(
