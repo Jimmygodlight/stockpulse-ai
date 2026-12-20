@@ -459,6 +459,7 @@ main > .card + .card {
   min-height: 160px;
   cursor: crosshair;
   touch-action: pan-y;
+  user-select: none;
 }
 .plot {
   display: block;
@@ -487,22 +488,43 @@ main > .card + .card {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.inspection {
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.axis-day,
 .tip {
   position: absolute;
-  pointer-events: none;
-  top: 4px;
-  padding: 10px 14px;
-  border-radius: 10px;
+  width: max-content;
+  max-width: 100%;
+}
+.axis-day {
+  bottom: 0;
+  background: var(--text);
+  color: var(--panel);
+  font-size: 0.765rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  border-radius: 5px;
+  padding: 4px 9px;
+}
+.tip {
+  padding: 7px 11px;
+  border-radius: 8px;
   background: var(--nav);
   border: 1px solid var(--line);
   color: var(--sub);
-  box-shadow: var(--shadow);
+  box-shadow: 0 3px 14px #0002;
   font-size: 0.8125rem;
 }
 .tip strong {
   display: block;
-  margin-top: 3px;
+  font-weight: 640;
   white-space: pre;
+}
+.tip strong + strong {
+  margin-top: 3px;
 }
 .watch {
   display: flex;
@@ -1936,15 +1958,32 @@ dialog.detail {
 }
 .provider.quote-now {
   height: 340px;
-  margin-bottom: 16px;
   border: 0;
 }
 .provider > tv-screener,
 .provider > tv-market-data,
-.provider > tv-mini-chart {
+.provider > tv-advanced-chart {
   display: block;
   height: 100%;
   width: 100%;
+}
+.chart-hint {
+  order: 3;
+  margin: 0 0 8px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.chart-hint span:last-child,
+.provider:has(.empty) + .chart-hint {
+  display: none;
+}
+@media (hover: none) {
+  .chart-hint span:first-child {
+    display: none;
+  }
+  .chart-hint span:last-child {
+    display: inline;
+  }
 }
 dialog.quick-quote {
   width: min(94vw, 720px);
@@ -2162,6 +2201,7 @@ dialog.quick-quote {
   color: var(--sub);
 }
 .day-view .clock-line {
+  order: 4;
   border-top: 1px solid var(--line);
   border-bottom: 0;
   padding: 12px 0 0;
@@ -2208,7 +2248,6 @@ dialog.quick-quote {
     min-height: 120px;
   }
   .quote .clock-line {
-    order: 4;
     gap: 6px;
     padding-top: 8px;
   }

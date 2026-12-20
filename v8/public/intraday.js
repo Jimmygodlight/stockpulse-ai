@@ -2,8 +2,9 @@
 // is read back, stored in a snapshot, or used to change the daily paper model.
 import { startClock } from './refresh-clock.js'
 
+const timezone = 'America/New_York'
 const time = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'America/New_York',
+  timeZone: timezone,
   hour: 'numeric',
   minute: '2-digit',
   second: '2-digit',
@@ -12,7 +13,8 @@ const liquid = ['SPY', 'AAPL', 'NVDA', 'MSFT', 'AMZN', 'GOOGL', 'META', 'TSLA']
 const pageSize = 8
 const loaders = {
   'tv-market-data': () => import('https://widgets.tradingview-widget.com/w/en/tv-market-data.js'),
-  'tv-mini-chart': () => import('https://widgets.tradingview-widget.com/w/en/tv-mini-chart.js'),
+  'tv-advanced-chart': () =>
+    import('https://widgets.tradingview-widget.com/w/en/tv-advanced-chart.js'),
   'tv-screener': () => import('https://widgets.tradingview-widget.com/w/en/tv-screener.js'),
 }
 let directory
@@ -105,14 +107,35 @@ export function intradayPage(useWatch) {
     </div>
     ${note}<p class="intraday-note">TradingView ranks its own US universe and provides the technical ratings in these tables. The <a href="#overview">daily rankings</a>, 40-session forecasts and paper portfolio use completed sessions. Viewing a symbol or watchlist here sends its tickers to TradingView.</p>`
 }
+// Let TradingView locate each bar on its own time axis. Interpolating the
+// regular session in pixels would invent times across halts and early closes.
+export function dayWidget(symbol) {
+  return {
+    tag: 'tv-advanced-chart',
+    settings: {
+      symbol,
+      'time-frame': '1D',
+      interval: '1',
+      timezone,
+      'chart-type': 'area',
+      'hide-top-toolbar': '',
+      'hide-volume': '',
+      'hide-snapshot-button': '',
+    },
+  }
+}
+function dayBoard(className) {
+  return `<div class="provider ${className}" data-board="single" role="group" aria-label="Delayed one-day chart from TradingView. Times in US Eastern time."></div>
+    <p class="chart-hint"><span>Hover</span><span>Touch and hold</span> for price and time (ET)</p>`
+}
 export function dayChart() {
-  return `<div class="provider day-now" data-board="single" aria-label="Delayed one-day chart from TradingView"></div>${timerBar()}`
+  return dayBoard('day-now') + timerBar()
 }
 export function intradayQuote(ticker) {
   if (typeof ticker !== 'string' || !/^[A-Z][A-Z0-9-]{0,10}$/.test(ticker))
     throw new TypeError('Invalid ticker')
   return `<h2 id="title">${ticker} <span class="meta">Intraday</span></h2>
-    ${timerBar()}<div class="provider quote-now" data-board="single"></div>
+    ${timerBar()}${dayBoard('quote-now')}
     <div class="clock-tools"><button class="reload" data-action="closePrice">View closing prices</button><button class="reload" data-action="search">Find a stock</button></div>
     ${note}`
 }
@@ -190,12 +213,8 @@ export function mountIntraday(root, { ticker, fallback, watch = [], useWatch = f
           message(quotes, 'No verified intraday listing for this ticker. Use the daily close.')
           return
         }
-        display(
-          quotes,
-          'tv-mini-chart',
-          { symbol, 'time-frame': '1D', 'show-time-scale': '' },
-          active,
-        )
+        const { tag, settings } = dayWidget(symbol)
+        display(quotes, tag, settings, active)
         return
       }
       const group = watchPage(useWatch ? watch : liquid, map, index)

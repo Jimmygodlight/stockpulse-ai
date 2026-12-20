@@ -2,12 +2,32 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
+  dayChart,
+  dayWidget,
   intradayPage,
   intradayQuote,
   resolveVenue,
   stageText,
   watchPage,
 } from '../v8/public/intraday.js'
+
+test('Both one-day views use the interactive chart with a New York time axis and visible price legend', () => {
+  for (const html of [dayChart(), intradayQuote('SPY')]) {
+    assert.match(html, /data-board="single"/)
+    assert.match(html, /price and time \(ET\)/)
+    assert.match(html, /Touch and hold/)
+  }
+  for (const symbol of ['AMEX:SPY', 'NYSE:BRK.B', 'NASDAQ:AAPL']) {
+    const { tag, settings } = dayWidget(symbol)
+    assert.equal(tag, 'tv-advanced-chart')
+    assert.equal(settings.symbol, symbol)
+    assert.equal(settings['time-frame'], '1D')
+    assert.equal(settings.timezone, 'America/New_York')
+    assert.equal(settings.interval, '1')
+    assert.equal(settings['hide-legend'], undefined)
+    assert.equal(settings['allow-symbol-change'], undefined)
+  }
+})
 
 test('Resolve exchange-qualified symbols and preserve listed share classes', () => {
   const venues = JSON.parse(readFileSync(new URL('../v8/public/venues.json', import.meta.url)))

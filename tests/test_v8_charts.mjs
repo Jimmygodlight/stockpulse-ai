@@ -43,9 +43,13 @@ test('Require an available stock period and at least two matching positive close
 
 function canvas() {
   const cursor = { replaceChildren() {} }
+  const inspection = { hidden: true }
+  const day = { style: {}, offsetWidth: 136 }
+  const ticks = [0, 150].map((x) => ({ style: {}, getBBox: () => ({ x, width: 44 }) }))
   const tip = {
     style: {},
     offsetWidth: 116,
+    offsetHeight: 42,
     append(row) {
       this.textContent += row.textContent
     },
@@ -53,8 +57,17 @@ function canvas() {
   return {
     clientWidth: 270,
     clientHeight: 180,
+    focus() {},
     isConnected: true,
-    querySelector: (selector) => (selector === '.tip' ? tip : cursor),
+    inspection,
+    cursor,
+    tip,
+    day,
+    ticks,
+    getBoundingClientRect: () => ({ left: 50, width: 270 }),
+    querySelector: (selector) =>
+      ({ '.tip': tip, '.cursor': cursor, '.axis-day': day, '.inspection': inspection })[selector],
+    querySelectorAll: () => ticks,
     inspect(key) {
       this.onkeydown({ key, preventDefault() {} })
       return tip.textContent
@@ -63,6 +76,64 @@ function canvas() {
 }
 
 globalThis.document = { createElement: () => ({ style: {} }) }
+test('Pointer snaps to actual sessions across a weekend and clamps the date and price to either edge', () => {
+  const el = canvas()
+  chart(el, dates, [{ name: 'ABC', color: 'blue', values: stock.prices }])
+  el.onpointerenter({ clientX: 50 })
+  assert.equal(el.day.textContent, 'Fri, Dec 11, 2026')
+  assert.match(el.tip.textContent, /ABC +\$80.00/)
+  assert.equal(el.ticks[0].style.visibility, 'hidden')
+  assert.equal(el.ticks[1].style.visibility, '')
+  assert.ok(parseFloat(el.day.style.left) >= 0)
+  el.onpointermove({ clientX: 93 })
+  assert.equal(el.day.dateTime, '2026-12-14')
+  assert.match(el.tip.textContent, /ABC +\$100.00/)
+  el.onpointermove({ clientX: 206 + 50 })
+  assert.equal(el.day.textContent, 'Fri, Dec 18, 2026')
+  assert.match(el.tip.textContent, /ABC +\$200.00/)
+  for (const node of [el.tip, el.day]) {
+    assert.ok(parseFloat(node.style.left) >= 0)
+    assert.ok(parseFloat(node.style.left) + node.offsetWidth <= el.clientWidth)
+  }
+  assert.equal(el.inspection.hidden, false)
+  el.onpointerleave({ pointerType: 'mouse' })
+  assert.equal(el.inspection.hidden, true)
+  assert.ok(el.ticks.every((t) => t.style.visibility === ''))
+  el.isConnected = false
+  clearCharts()
+})
+
+test('Touch taps stay readable until blur or scroll cancellation, and keyboard uses the same sessions', () => {
+  const el = canvas()
+  chart(el, dates, [{ name: 'ABC', color: 'blue', values: stock.prices }])
+  el.onpointerdown({ clientX: 135, pointerType: 'touch' })
+  el.onpointerleave({ pointerType: 'touch' })
+  assert.equal(el.day.dateTime, dates[2])
+  assert.equal(el.inspection.hidden, false)
+  el.onpointercancel()
+  assert.equal(el.inspection.hidden, true)
+  el.inspect('End')
+  el.inspect('ArrowLeft')
+  assert.equal(el.day.dateTime, dates.at(-2))
+  el.inspect('Home')
+  assert.equal(el.day.dateTime, dates[0])
+  let dismissed = 0
+  for (let n = 0; n < 2; n++)
+    el.onkeydown({
+      key: 'Escape',
+      preventDefault() {
+        dismissed++
+      },
+    })
+  assert.equal(dismissed, 1)
+  assert.equal(el.inspection.hidden, true)
+  el.onpointerdown({ clientX: 135, pointerType: 'touch' })
+  el.onblur()
+  assert.equal(el.inspection.hidden, true)
+  el.isConnected = false
+  clearCharts()
+})
+
 test('Compact comparison axes, zero line and keyboard inspection use percentage points', () => {
   const el = canvas()
   chart(
