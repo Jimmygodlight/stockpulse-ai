@@ -1,0 +1,32 @@
+{
+  "version": "8",
+  "policy": "V6 volatility",
+  "asof": "2026-12-16",
+  "seed": "ae868ca6be98d39d3f6eb98499fdc7dc669d3d6f68b0072bfac2ad9558ae200e",
+  "horizon": 40,
+  "bps": 5,
+  "date": "2026-12-21",
+  "previous": "2f259cf0b542317f4050f0b8e42434725124a3746914e6cbf9b1f0f34deb4ee9",
+  "captured_at": "2026-12-22T12:59:40.747764+00:00",
+  "v6": [
+    {
+      "ticker": "CVX",
+      "weight": 0.0963784107662134,
+      "score": 0.6627747566372768,
+      "probability": 0.5603347664944709
+    },
+    {
+      "ticker": "REGN",
+      "weight": 0.07293381374389274,
+      "score": 0.6584338887184684,
+      "probability": 0.5700915318562277
+    },
+    {
+      "ticker": "CPAY",
+      "weight": 0.0963784107662134,
+      "score": 0.657351978079781,
+      "probability": 0.6002770497564534
+    }
+  ],
+  "sha256": "5fb501f1cd72218b8c6bebf1a297627e696b86e2891cc06ff5d5e0d3dbce7955"
+}
