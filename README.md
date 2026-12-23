@@ -1,33 +1,37 @@
 <h1 align="center"><img src="v8/public/mark.svg" alt="" width="38" height="34"> StockPulse</h1>
 
-<p align="center">Explore US stocks, see why a company made the daily picks and track how the strategy compares with the S&amp;P 500.</p>
+<p align="center">Screen US stocks, explore daily forecasts and practice trading with $10,000 in virtual cash.</p>
 
 <h2 align="center"><a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/">Try StockPulse in your browser</a></h2>
 
 <p align="center">No account, installation or API key required.</p>
 
-[![StockPulse showing three paper picks, their forecast ranges, separate price and forecast dates, an SPY chart and the watchlist](v8/overview.jpg)](https://stockpulse-v8.elated-basil-3696.chatgpt.site/)
+[![StockPulse showing daily forecasts, market breadth, the SPY chart, watchlist and Practice button](v8/overview.jpg)](https://stockpulse-v8.elated-basil-3696.chatgpt.site/)
 
 <p align="center">
   <a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview"><strong>Forecasts</strong></a> ·
   <a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday">Intraday</a> ·
   <a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/#screener">Screener</a> ·
   <a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio">Paper portfolio</a> ·
+  <a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/#practice">Practice</a> ·
   <a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests">Backtests</a>
 </p>
 
 ## What’s new in StockPulse
 
-| Feature | Try it |
+| Explore | Try it |
 | :--- | :--- |
-| [Daily picks](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Open **Why this signal?** to see what drove a pick, its estimated return after costs and its chance of a gain over 40 trading sessions. |
-| [Risk and uncertainty](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Expand **Risk, costs & evidence** to compare the illustrative range with past moves. Recent volatility sets the width. Actual returns can fall outside it. |
-| [Market movers](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#screener) | Press `/` to search 5,000+ US listings. Save favorites with the star. Filter **Daily signals** by market cap and see up to 50 gainers and 50 losers. |
-| [Interactive charts](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday) | Hover on **1D** for New York time. On **1W** through **1Y**, hover or tap for the date and close. Use **Compare** on the Forecasts page to plot a stock against SPY. |
-| [Paper portfolio](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio) | Follow a simulated $10,000 account from signal to exit. Export the trade journal as CSV. StockPulse sends no orders to a broker. |
-| [Backtests](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests) | Compare the strategy with buying and holding SPY over identical dates. Switch stock lists, inspect the biggest decline and filter the trading-cost table. |
+| [Market heatmap](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Under **Market overview**, choose **Heatmap**. Filter by sector, switch between a day, week or month and open a company from its tile. Tile size reflects market cap. |
+| [Interactive charts](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Add moving averages and Bollinger bands. Hover or tap to read the price and indicators for a date. Use **Compare** to check performance against SPY or another stock. |
+| [Stock screener](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#screener) | Search 5,000+ US listings. Open **Saved** for three starter screens, combine eight filters and export all matches as CSV. |
+| [Watchlist and alerts](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Press `/` to find a stock and star it. Switch return periods or choose **Set alert** for a future close above or below a threshold. |
+| [Practice account](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#practice) | Try a virtual buy or sell. Review the fee and cash balance before confirming, then track holdings, profit and loss, allocation and trade history. |
+| [Daily picks](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Open **Why this signal?** to see the ranking factors, estimated return after costs and chance of a gain over 40 trading sessions. **Risk, costs & evidence** explains the illustrative range. |
+| [Paper portfolio](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio) · [Backtests](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests) | Follow the model’s simulated trades separately from your own. Compare its historical returns and drawdowns with SPY over the same dates. |
 
-The redesign includes a mobile layout, light and dark themes, and a collapsible **Methodology & model changelog**. The [dashboard update](https://github.com/Jimmygodlight/stockpulse-ai/pull/26) passed [61 JavaScript and 65 Python tests](v8/README.md#release-checks).
+**Your practice trades, saved screens, alerts and watchlist stay in this browser.** Practice trades use verified closing prices and a simulated 0.05% fee per side. Alerts check the latest confirmed close when the site refreshes. They can miss sessions while you’re away. StockPulse sends no real orders or push notifications.
+
+[Dashboard guide](v8/README.md#use-the-dashboard) · [Practice rules](v8/README.md#personal-practice-account) · [Release checks](v8/README.md#release-checks)
 
 ## 🧠 What it does
 

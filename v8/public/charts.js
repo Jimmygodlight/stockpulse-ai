@@ -68,10 +68,11 @@ function paths(data, x, y) {
   })
   return chunks
 }
-export function spark(values) {
-  const data = values.slice(-22),
+export function spark(values, sessions = 21, reference = false) {
+  const data = values.slice(-sessions - 1),
     valid = data.filter(Number.isFinite)
-  if (valid.length < 2) return ''
+  if (data.length <= sessions || !Number.isFinite(data[0]) || !Number.isFinite(data.at(-1)))
+    return ''
   const min = Math.min(...valid),
     span = Math.max(...valid) - min
   const trace = paths(
@@ -81,7 +82,7 @@ export function spark(values) {
   )
   return (
     '<svg aria-hidden="true" viewBox="0 0 94 34" class="spark ' +
-    (valid.at(-1) >= valid[0] ? 'up' : 'down') +
+    (reference || data.at(-1) === data[0] ? 'reference' : data.at(-1) > data[0] ? 'up' : 'down') +
     '"><path d="' +
     trace.map((c) => c.line).join('') +
     '"/></svg>'
@@ -122,11 +123,12 @@ function draw(el, m) {
     el.textContent = 'No prices in this period.'
     return
   }
-  const compact = width < 480,
-    w = width - (compact && !percent ? 63 : 79),
-    h = height - 34
   const min = Math.min(...values),
     max = Math.max(...values)
+  const compact = width < 480,
+    gutter = compact && !percent ? 63 : 79,
+    w = width - (!percent && max >= 10000 ? 90 : gutter),
+    h = height - 34
   const span = max - min || Math.abs(max) * 0.01 || 1
   const rough = span / 4,
     power = 10 ** Math.floor(Math.log10(rough))
@@ -137,23 +139,26 @@ function draw(el, m) {
   const y = (v) => round(4 + ((h - 6) * (hi - v)) / (hi - lo))
   const axis = new Intl.NumberFormat('en-US', {
     signDisplay: percent ? 'exceptZero' : 'auto',
-    maximumFractionDigits: percent
-      ? Math.min(6, Math.max(1, 1 - Math.floor(Math.log10(step))))
-      : step < 1
-        ? 2
-        : 1,
+    maximumFractionDigits: Math.min(6, Math.max(1, 1 - Math.floor(Math.log10(step)))),
   })
   const main = series[0],
     end = main.values.at(-1),
     color = main.color
+  // Overlays share the price scale and leave the main quote's tag intact.
+  // Two independent performance lines or comparisons do not share a tag.
+  const showTag = series.length === 1 || series.slice(1).every((s) => s.study)
   const labelY = Number.isFinite(end) ? y(end) : -100
   let grid = '',
     art = ''
-  for (let tick = Math.ceil(lo / step); tick <= Math.floor(hi / step); tick++) {
+  // Step is at least a quarter of the span. Bound the loop even if two
+  // study values differ by just one unit of floating point precision.
+  const firstTick = Math.ceil(lo / step)
+  for (let i = 0; i < 8 && firstTick + i <= Math.floor(hi / step); i++) {
+    const tick = firstTick + i
     const v = tick * step
     const stroke = percent && tick === 0 ? 'stroke="var(--muted)" opacity=".65"' : 'class="grid"'
     grid += '<path ' + stroke + ' d="M3 ' + y(v) + 'H' + w + '"/>'
-    if (series.length > 1 || Math.abs(y(v) - labelY) > 20)
+    if (!showTag || Math.abs(y(v) - labelY) > 20)
       grid +=
         '<text x="' +
         (w + 14) +
@@ -188,7 +193,7 @@ function draw(el, m) {
   for (const s of series) {
     const segments = paths(s.values, x, y)
     for (const c of segments) {
-      if (percent && c.a === c.b) {
+      if (c.a === c.b) {
         art +=
           '<circle fill="' +
           s.color +
@@ -202,10 +207,11 @@ function draw(el, m) {
       if (s === main && !percent)
         art +=
           '<path fill="url(#' + id + ')" d="' + c.line + 'L' + c.b + ' ' + h + 'H' + c.a + 'Z"/>'
-      art += '<path stroke="' + s.color + '" class="trace" d="' + c.line + '"/>'
+      const type = s.study === 'average' ? ' average' : s.study === 'band' ? ' band' : ''
+      art += '<path stroke="' + s.color + '" class="trace' + type + '" d="' + c.line + '"/>'
     }
   }
-  if (series.length === 1 && labelY > 0) {
+  if (showTag && labelY > 0) {
     art +=
       '<g fill="' +
       color +
