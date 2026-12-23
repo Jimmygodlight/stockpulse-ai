@@ -1,3 +1,4 @@
+import { forecastWindow, scenarioRange, historicalRange, signalDrivers } from './forecast.js'
 import { expectedClose, watchFeeds } from './freshness.js'
 import { dayChart, intradayPage, intradayQuote, mountIntraday } from './intraday.js'
 import { validMarket, change, mergeQuotes, movers, matches, relevance } from './market.js'
@@ -9,7 +10,7 @@ const main = $('main'),
 const source = 'https://raw.githubusercontent.com/Jimmygodlight/stockpulse-ai/v8-data/data.json'
 const repo = 'https://github.com/Jimmygodlight/stockpulse-ai'
 const views = {
-  overview: 'Market overview',
+  overview: 'Stock forecasts',
   intraday: 'Intraday market',
   screener: 'Stock screener',
   portfolio: 'Paper portfolio',
@@ -64,14 +65,7 @@ let stopBoard,
   stopHero,
   stopQuote,
   useWatch = false
-let data,
-  byTicker,
-  stocks,
-  sectors,
-  historyData,
-  page,
-  status = 'Bundled snapshot',
-  toastTimeout
+let data, byTicker, stocks, sectors, historyData, page, toastTimeout
 let watch = get('watch', ['AAPL', 'NVDA', 'TSLA', 'META', 'GOOGL'])
 let cohort = 'expanded',
   symbol = 'SPY',
@@ -146,58 +140,91 @@ const identity = (s, subtitle = s.name) =>
 const star = (t) =>
   `<button class="iconbtn star" data-star="${t}" aria-label="Watch ${t}" title="Toggle ${t} on watchlist" aria-pressed="${watch.includes(t)}">${ic('star')}</button>`
 const pick = (t) => data.picks.find((p) => p.ticker === t)
-const probability = (p) =>
-  Number.isFinite(p)
-    ? `<span class="probability"><i style="--prob:${Math.max(0, Math.min(100, 100 * p))}%"></i>${pct(p, 1)}</span>`
-    : '—'
 let checking = false
 let checked = null
 let failed = false
+let marketVerified = false
+let modelVerified = false
+let forecastDates
+let modelByTicker
 
 function feedStatus() {
   const target = expectedClose()
-  const latest = page === 'portfolio' ? data.asof : marketDate()
   const directory = marketFeed?.asof
-  const forecast = data.asof
-  const behind = target && latest < target
-  const mixed = page !== 'portfolio' && (!directory || directory !== forecast)
-  const older = page === 'portfolio' ? 0 : stocks.filter((s) => s.asof < latest).length
-  const warning = failed || !target || behind || mixed
+  const latest = marketDate()
+  const older = stocks.filter((s) => s.asof < latest).length
+  const priceLag = target && (!directory || directory < target)
+  const modelLag = data.asof < latest || (target && data.asof < target)
   const stamp = checked?.toLocaleTimeString('en-US', {
     timeZone: 'America/New_York',
     hour: 'numeric',
     minute: '2-digit',
   })
-  const hint = checking
-    ? 'Checking daily feeds'
-    : 'Check for new daily prices and forecasts' + (stamp ? ' · Last check ' + stamp + ' ET' : '')
-  const label = !target ? 'Snapshot' : behind ? 'Last close' : mixed ? 'Latest prices' : 'Close'
   const notes = []
-  if (failed) notes.push('Could not verify both feeds. Showing saved prices.')
-  if (behind) notes.push(`Waiting for the ${dateLabel(target, false)} close.`)
-  if (mixed)
-    notes.push(
-      `${directory ? 'US listings ' + dateLabel(directory, false) : 'US directory unavailable'} · V6 ${dateLabel(forecast, false)}.`,
-    )
+  if (failed) {
+    const which =
+      !marketVerified && !modelVerified
+        ? 'either feed'
+        : !marketVerified
+          ? 'the price feed'
+          : 'the forecast feed'
+    notes.push(`Could not verify ${which}. Showing saved data where needed.`)
+  }
+  if (!directory) notes.push('US directory unavailable. Showing research stocks only.')
+  else if (priceLag) notes.push(`Waiting for the ${dateLabel(target, false)} price file.`)
   if (older)
     notes.push(
       `${older.toLocaleString('en-US')} older ${older === 1 ? 'quote is' : 'quotes are'} excluded from daily movers.`,
     )
-  return `<div class="sync-tools">
-    <button class="date" data-action="method">${ic(warning ? 'clock-3' : 'circle-check')}<span>${label} · ${dateLabel(latest)}</span>${ic('info')}</button>
-    <button class="iconbtn check-feeds" data-action="sync" aria-label="Check daily updates" title="${hint}" ${checking ? 'disabled' : ''}>${ic('repeat')}</button>
-    </div>${notes.length ? `<div class="sync-note">${notes.join(' ')}</div>` : ''}`
+  const waiting = failed || !checked || !target || modelLag || priceLag
+  const status = !checked
+    ? 'Saved data'
+    : failed
+      ? 'Last available'
+      : !target
+        ? 'Dated snapshot'
+        : modelLag
+          ? 'Forecast pending'
+          : priceLag
+            ? 'Prices pending'
+            : 'Up to date'
+  const title = checking
+    ? 'Checking feeds'
+    : 'Check daily updates' + (stamp ? ' · Last checked ' + stamp + ' ET' : '')
+  return `<div class="status-strip">
+    <button class="data-state ${waiting ? 'waiting-data' : ''}" data-action="method" aria-label="${status}. Data status and methodology" title="Data sources and update schedule">${ic(waiting ? 'clock-3' : 'circle-check')}${status}</button>
+    <div class="feed-line"><b>Prices</b> <time datetime="${directory || data.asof}">${dateLabel(directory || data.asof)}</time><span>${directory ? directorySource() : 'Yahoo Finance'}</span></div>
+    <div class="feed-line"><b>Forecasts</b> <time datetime="${data.asof}">${dateLabel(data.asof)}</time><span>Yahoo Finance + SEC</span></div>
+    <div class="poll-line"><span>Daily<span class="poll-extra"> updates</span> · Checks every 5 min</span><button class="iconbtn check-feeds" data-action="sync" aria-label="Check daily updates" title="${title}" ${checking ? 'disabled' : ''}>${ic('repeat')}</button></div>
+    </div>${notes.length ? `<p class="sync-note">${notes.join(' ')}</p>` : ''}`
 }
-function title() {
-  const status =
-    page === 'backtests'
-      ? `<button class="date" data-action="method">${ic('calendar-days')}<span>Jan 2, 2025 – Dec 11, 2026</span>${ic('info')}</button>`
-      : `<div class="daily-health" role="status">${feedStatus()}</div>`
-  return `<div class="heading"><h1>${views[page]}</h1>${status}</div>`
+function title(extra = '') {
+  return `<div class="heading"><h1>${views[page]}</h1>${extra || `<button class="date" data-action="method">${ic('info')}Data & methodology</button>`}</div>`
 }
 function updateClock() {
   const el = $('.daily-health')
   if (el) el.innerHTML = feedStatus()
+}
+function directorySource() {
+  return marketFeed?.provider === 'yahoo' ? 'Yahoo Finance' : 'Nasdaq'
+}
+function quoteSource(s) {
+  if (!s.listed || s.asof > marketFeed?.asof) return 'Yahoo Finance'
+  if (s.asof < marketFeed?.asof) return 'Saved close'
+  return directorySource()
+}
+function quoteCaption(s, other, pair) {
+  const when = pair ? pair.dates.at(-1) : s.asof
+  const sources = [...new Set((pair ? [s, other] : [s]).map(quoteSource))]
+  return `<div class="chart-source">Close · ${dateLabel(when)} · ${sources.join(' + ')} · Daily</div>`
+}
+function windowLabel() {
+  if (!forecastDates) return '40 trading sessions'
+  const { entryDate, exitDate } = forecastDates
+  return `${dateLabel(entryDate, entryDate.slice(0, 4) !== exitDate.slice(0, 4))} – ${dateLabel(exitDate)} · 40 trading sessions`
+}
+function forecastSource() {
+  return `Cutoff ${dateLabel(data.asof)} · Yahoo Finance + SEC · Scheduled nightly`
 }
 
 function datedPrice(s) {
@@ -210,8 +237,8 @@ function datedPrice(s) {
 }
 
 function marketSource() {
-  if (!marketFeed || marketFeed.asof < data.asof) return 'Yahoo Finance · V6 coverage'
-  return marketFeed.provider === 'yahoo' ? 'Yahoo Finance' : 'Nasdaq'
+  if (!marketFeed || marketFeed.asof < data.asof) return 'Yahoo Finance · research stocks'
+  return directorySource()
 }
 function capNote() {
   const stamp = marketFeed?.metadataAsOf || marketFeed?.asof
@@ -279,7 +306,7 @@ function priceView(s, period, isDetail = false, other = null, pair = null) {
       </div>${chartBox(s.ticker + ' close in USD')}`
   }
   return {
-    html: `<div class="quote${period === '1D' ? ' day-view' : ''}${period === 'Close' ? ' short-view' : ''}">${head}${body}</div>`,
+    html: `<div class="quote${period === '1D' ? ' day-view' : ''}${period === 'Close' ? ' short-view' : ''}">${head}${body}${period === '1D' || period === 'Close' ? '' : quoteCaption(s, other, pair)}</div>`,
     plot(root) {
       clearCharts()
       if (period === '1D')
@@ -346,7 +373,8 @@ function selectChart(t, period = range, other = '') {
     return
   }
   refreshChart()
-  if ($('.benchmark').getBoundingClientRect().top < 0)
+  const top = $('.benchmark').getBoundingClientRect().top
+  if (top < $('.data-band').clientHeight || top > window.innerHeight - 180)
     $('.benchmark').scrollIntoView({ block: 'start' })
 }
 
@@ -384,33 +412,57 @@ function sectorMap() {
   return `<section class="card sectors"><div class="card-head"><h2>Sector performance</h2><span class="meta">1 day</span></div>
     <div class="bars">${groups.map((g) => `<button title="${escape(g.sector)} in screener" data-sector="${g.i}"><span>${escape(names[g.sector] || g.sector)}</span><i class="${tone(g.n)}" style="width:${(100 * Math.abs(g.n)) / max}%"></i>${delta(g.n)}</button>`).join('')}</div></section>`
 }
+function estimate(value) {
+  return `<span class="${tone(value)}">${pct(value, 1, true)}</span>`
+}
+function intervalText(range) {
+  return range ? `${pct(range.low, 1, true)} to ${pct(range.high, 1, true)}` : 'Unavailable'
+}
+function forecastDeck() {
+  const selected = data.picks.map((p) => modelByTicker[p.ticker]).filter((s) => s?.eligible)
+  const total = data.stocks.filter((s) => s.eligible).length
+  return `<section class="forecast-deck" aria-label="Current stock forecasts">
+    <div class="heading">
+      <div><h1>Stock forecasts</h1><p class="window">${ic('calendar-days')}${windowLabel()}</p></div>
+      <button class="explore" data-action="forecasts">All ${total} forecasts</button>
+    </div>
+    <div class="card focus-list">${
+      selected
+        .map(
+          (s) => `<button class="focus-stock" data-stock="${s.ticker}" aria-haspopup="dialog">
+        <span class="focus-name">${identity(s)}<span class="sector-name">${escape(s.sector)}</span></span>
+        <span class="focus-values"><span>Est. net return<strong>${estimate(s.net)}</strong></span>
+          <span>Chance of gain<strong>${pct(s.win, 1)}</strong></span>
+          <span class="reason">Why this signal? ${ic('info')}</span>
+        </span>
+        <span class="range-note">Illustrative range <b>${intervalText(scenarioRange(s))}</b></span>
+      </button>`,
+        )
+        .join('') ||
+      '<p class="empty">No stocks passed the selection rules at this close. Browse all forecasts to review the estimates.</p>'
+    }
+    </div>
+    <div class="forecast-meta"><span>${data.paper.recorded ? 'Paper picks' : 'Preview'} · ${forecastSource()}</span><button data-action="method">${ic('info')} How to read these estimates</button></div>
+  </section>`
+}
 function overview() {
   const view = overviewChart()
   main.innerHTML =
-    title() +
-    `<div class="overview">
+    forecastDeck() +
+    `<h2 class="section-title">Market overview</h2>
+    <div class="overview">
     <section class="card benchmark">${view.html}</section>
     <section class="card watch">${watchlist()}</section>
     <section class="card daily" aria-label="Market movers"></section>
-    <section class="card picks"><div class="card-head"><h2>${ic('sparkles')}V6 paper picks</h2><button class="meta" data-action="method">${dateLabel(data.asof, false)} · 40 sessions ${ic('info')}</button></div>
-      <div class="pick-row labels"><span>Company</span><span>At signal</span><span>1 day</span><span>1 month</span><span>Win estimate</span></div>
-      ${
-        data.picks
-          .map((p) => {
-            const s = data.stocks.find((s) => s.ticker === p.ticker)
-            return `<button class="pick-row" data-stock="${s.ticker}">${identity(s)}<span>${dollars(last(s))}</span>${delta(change(s))}${spark(s.prices)}${probability(p.probability)}</button>`
-          })
-          .join('') || '<p class="empty">No stocks passed the selection rules at this close.</p>'
-      }
-      <div class="signal-foot">${ic('info')}<span>${data.paper.recorded ? 'V6 estimates the chance of a profitable trade after costs.' : 'Preview only. No signal was recorded for this date.'}</span></div>
-    </section>
-    ${sectorMap()}
     <section class="card health"><div class="card-head"><h2>Market conditions · ${dateLabel(data.asof, false)}</h2>${action('method', 'About market conditions', 'info')}</div><div class="stats">
-    ${metric('Regime', escape(data.market.regime))}${metric('Breadth', pct(data.market.breadth, 1))}${metric('SPY volatility', pct(data.market.volatility, 1))}${metric('SPY vs. 200D', data.market.above200 ? 'Above' : 'Below')}</div></section>
+    ${metric('Regime', escape(data.market.regime))}${metric('Breadth', pct(data.market.breadth, 1))}${metric('SPY volatility', pct(data.market.volatility, 1))}${metric('SPY vs. 200D', data.market.above200 ? 'Above' : 'Below')}</div>
+    <p class="caption">Breadth measures how many eligible stocks are above their 100-day average. SPY volatility measures how much the market has moved over 21 sessions, scaled to a year.</p></section>
+    ${sectorMap()}
   </div>`
   stopHero = view.plot($('.benchmark'))
   renderSignals()
 }
+
 function choices(list, value, kind) {
   return `<div class="switch">${list.map((k) => `<button aria-pressed="${k === value}" data-${kind}="${k}">${k}</button>`).join('')}</div>`
 }
@@ -418,10 +470,11 @@ function screener() {
   main.innerHTML =
     title() +
     `<section class="card">
-    <div class="filters">${choices(['All stocks', 'Gainers', 'Losers', 'V6 picks', 'Watchlist'], screen.mode, 'mode')}
+    <div class="filters">${choices(['All stocks', 'Gainers', 'Losers', 'Forecasts', 'Paper picks', 'Watchlist'], screen.mode, 'mode')}
     <label class="input">${ic('search')}<input id="query" type="search" aria-label="Filter by stock" placeholder="Ticker or company"></label>
     <label class="select"><select id="sector" aria-label="Filter by sector"><option value="">All sectors</option>${sectors.map((v) => `<option ${v === screen.sector ? 'selected' : ''}>${escape(v)}</option>`).join('')}</select>${ic('chevron-down')}</label></div>
-    <div id="table"></div></section><p class="caption">${marketSource()} · ${capNote()}Older prices show their own dates. V6 estimates are dated ${dateLabel(data.asof)} and cover 40 sessions. A dash means data or a forecast is unavailable.</p>`
+    <p class="table-key">Forecasts · ${windowLabel()} · Cutoff ${dateLabel(data.asof)}<br>Rank reflects trend, revenue growth and financial quality. Gain chance and net return are estimates after costs. Volatility measures recent daily swings scaled to a year.${['Forecasts', 'Paper picks'].includes(screen.mode) ? ' Ranges illustrate risk and have no assigned probability.' : ''}</p>
+    <div id="table"></div></section><p class="caption">${marketSource()} · ${capNote()}Older prices show their own dates. Yahoo Finance + SEC forecasts update overnight. A dash means data or a forecast is unavailable.</p>`
   $('#query').value = screen.term
   $('#query').oninput = (e) => {
     screen.term = e.target.value
@@ -436,17 +489,57 @@ function screener() {
   table()
 }
 function table() {
-  const fields = {
-    ticker: 'Company',
+  const showForecast = ['Forecasts', 'Paper picks'].includes(screen.mode)
+  const company = { ticker: 'Company' }
+  const estimates = {
+    net: 'Est. net return',
+    win: 'Gain chance',
+    volatility: 'Volatility',
+    score: 'Rank score',
+  }
+  const marketFields = {
     price: 'Price',
     day: '1 day',
     month: '1 month',
     cap: 'Market cap',
     volume: 'Volume',
-    score: 'V6 rank score',
-    win: 'Win est.',
-    net: 'Net est.',
-    volatility: 'Volatility',
+  }
+  const fields = showForecast
+    ? {
+        ...company,
+        net: estimates.net,
+        win: estimates.win,
+        range: 'Illustrative range',
+        volatility: estimates.volatility,
+        score: estimates.score,
+        price: 'Latest close',
+      }
+    : { ...company, ...marketFields, ...estimates }
+  const cell = (s, key) => {
+    switch (key) {
+      case 'ticker':
+        return `<button data-stock="${s.ticker}">${identity(s)}</button>`
+      case 'price':
+        return datedPrice(s)
+      case 'day':
+        return delta(change(s))
+      case 'month':
+        return delta(change(s, 21))
+      case 'cap':
+        return concise(s.cap, true)
+      case 'volume':
+        return concise(s.volume)
+      case 'score':
+        return s.score?.toFixed(3) ?? '—'
+      case 'win':
+        return pct(s.win, 1)
+      case 'net':
+        return estimate(s.net)
+      case 'range':
+        return intervalText(scenarioRange(modelByTicker[s.ticker]))
+      case 'volatility':
+        return pct(s.volatility, 1)
+    }
   }
   const rows = (screen.mode === 'Watchlist' ? allQuotes : stocks).filter(
     (s) =>
@@ -456,7 +549,8 @@ function table() {
         (screen.mode === 'Gainers' && s.asof === marketDate() && s.day > 0) ||
         (screen.mode === 'Losers' && s.asof === marketDate() && s.day < 0) ||
         (screen.mode === 'Watchlist' && watch.includes(s.ticker)) ||
-        (screen.mode === 'V6 picks' && pick(s.ticker))),
+        (screen.mode === 'Forecasts' && s.eligible) ||
+        (screen.mode === 'Paper picks' && pick(s.ticker))),
   )
   const val = (s) => {
     if (screen.sort === 'price') return last(s)
@@ -483,16 +577,19 @@ function table() {
     `<div class="scroll"><table><thead><tr><th><span class="sr">Follow</span></th>${Object.entries(
       fields,
     )
-      .map(
-        ([key, name]) =>
-          `<th ${screen.sort === key ? 'aria-sort="' + (screen.desc ? 'descending' : 'ascending') + '"' : ''}><button data-sort="${key}">${name}${screen.sort === key ? ic(screen.desc ? 'chevron-down' : 'chevron-up') : ''}</button></th>`,
+      .map(([key, name]) =>
+        key === 'range'
+          ? `<th>${name}</th>`
+          : `<th ${screen.sort === key ? 'aria-sort="' + (screen.desc ? 'descending' : 'ascending') + '"' : ''}><button data-sort="${key}">${name}${screen.sort === key ? ic(screen.desc ? 'chevron-down' : 'chevron-up') : ''}</button></th>`,
       )
       .join('')}</tr></thead><tbody>
     ${rows
       .slice(i, i + limit)
       .map(
         (s) =>
-          `<tr data-stock="${s.ticker}"><td>${star(s.ticker)}</td><td><button data-stock="${s.ticker}">${identity(s)}</button></td><td>${datedPrice(s)}</td><td>${delta(change(s))}</td><td>${delta(change(s, 21))}</td><td>${concise(s.cap, true)}</td><td>${concise(s.volume)}</td><td>${s.score?.toFixed(3) ?? '—'}</td><td>${pct(s.win, 1)}</td><td>${delta(s.net)}</td><td>${pct(s.volatility, 1)}</td></tr>`,
+          `<tr data-stock="${s.ticker}"><td>${star(s.ticker)}</td>${Object.keys(fields)
+            .map((key) => `<td>${cell(s, key)}</td>`)
+            .join('')}</tr>`,
       )
       .join('')}</tbody></table></div>
     ${rows.length ? '' : '<div class="empty">No matching stocks. <button data-action="reset">Clear filters</button></div>'}
@@ -515,11 +612,12 @@ function portfolio() {
       p.curve.length > 1
         ? chartBox('Paper portfolio versus SPY') +
           '<div class="legend-row">' +
-          legend('Paper V6', 'purple') +
+          legend('StockPulse', 'purple') +
           legend('SPY', 'green') +
           '</div>'
         : `<div class="waiting">${ic('clock-3')}<div><strong>Waiting for the first market open</strong><p>Signals recorded on ${dateLabel(p.start)} enter at the next available open. The first full 40-session results are due ${dateLabel(p.signals[0].exitDate)}.</p></div></div>`
     }
+    <div class="study-source"><span>Paper results · ${dateLabel(p.start)} – ${dateLabel(data.asof)}</span><span>Yahoo Finance + SEC · Updated overnight</span></div>
     <p class="caption">Started ${dateLabel(p.start)} with ${dollars(p.capital)}. ${p.loggedDays} sessions logged · ${p.missingSessions} missed · ${p.closed} completed trades · ${p.open} open · ${p.pending} pending. ${p.halted ? 'New entries halted on ' + dateLabel(p.haltDate) + '.' : ''}</p>
   </section>
   <section class="card"><div class="card-head"><h2>Signal journal</h2>${action('download', 'Download the journal as CSV', 'download')}</div>
@@ -533,34 +631,88 @@ function portfolio() {
       $('.chart'),
       p.curve.map((c) => c.date),
       [
-        { name: 'V6', values: p.curve.map((c) => c.value), color: 'var(--purple)' },
+        { name: 'StockPulse', values: p.curve.map((c) => c.value), color: 'var(--purple)' },
         { name: 'SPY', values: p.curve.map((c) => c.spy), color: 'var(--green)' },
       ],
     )
 }
+let feeView = 'all'
+const points = (n) => (n > 0 ? '+' : '') + (n * 100).toFixed(2) + ' pp'
+const money = (n) => dollars(n).replace(/\.00$/, '')
 function backtests() {
-  const h = historyData[cohort],
-    c = h.costs[0]
-  main.innerHTML =
-    title() +
-    `<section class="card performance"><div class="card-head"><h2>Growth of $10,000</h2>${choices(['547 stocks', '502 stocks'], h.equities + ' stocks', 'cohort')}</div>
-    <div class="stats">${metric(legend('V6 volatility', 'purple'), pct(c.v6.total_return, 2, true))}${metric(legend('V7 dynamic cash', 'blue'), pct(c.v7.total_return, 2, true))}${metric(legend('SPY', 'green'), pct(c.spy, 2, true))}${metric('V7 max drawdown', delta(c.v7.drawdown))}</div>
-    ${chartBox('Growth of ten thousand dollars')}
-    <p class="caption">Historical simulation · 0.05% per side · Liquidated at the last close. ${cohort === 'expanded' ? 'Historical membership snapshots may omit delisted names.' : 'Current constituents introduce survivorship bias.'}</p></section>
-    <section class="card"><div class="card-head"><h2>Performance after costs</h2><span class="badge">Historical</span></div>
-    <div class="scroll"><table class="cases"><thead><tr><th>Cost per side</th><th>V6 net</th><th>V7 net</th><th>SPY</th><th>V7 win rate</th><th>V7 drawdown</th></tr></thead><tbody>
-    ${h.costs.map((k) => `<tr><td>${(k.bps / 100).toFixed(2)}%</td><td>${pct(k.v6.total_return)}</td><td>${pct(k.v7.total_return)}</td><td>${pct(k.spy)}</td><td>${pct(k.v7.stock_win_rate)}</td><td class="down">${pct(k.v7.drawdown)}</td></tr>`).join('')}</tbody></table></div>
-    <p class="caption">V7 changed how much unused cash went into SPY. At the lowest fee, V7 lagged SPY by ${((c.spy - c.v7.total_return) * 100).toFixed(2)} percentage points. V6 remains the paper reference. Win rates cover ${c.v7.stock_trades.toLocaleString('en-US')} stock trades. These dates have been studied before. <a href="${repo}/tree/main/evaluation/v7" target="_blank" rel="noopener">Read the study</a></p></section>`
-  chart(
-    $('.chart'),
-    h.dates,
-    ['v6', 'v7', 'spy'].map((k, i) => ({
-      name: k.toUpperCase(),
-      values: h[k],
-      color: 'var(--' + ['purple', 'blue', 'green'][i] + ')',
-    })),
-  )
+  const h = historyData[cohort]
+  const c = h.costs[0],
+    strategy = c.v6
+  const spread = strategy.total_return - c.spy
+  const start = dateLabel(h.dates[0]),
+    end = dateLabel(h.dates.at(-1))
+  const period = `${start} – ${end}`
+  const fee = (n) => pct(n / 10000)
+  const kpi = (label, value, note) =>
+    `<div><dt>${label}</dt><dd>${value}</dd><dd>${note}</dd></div>`
+  const benchmark = 'Buy and hold SPY'
+  const diff = Math.abs(spread * 100).toFixed(2)
+  const result =
+    spread === 0
+      ? 'StockPulse matched SPY.'
+      : `StockPulse ${spread < 0 ? 'trailed' : 'beat'} SPY by ${diff} percentage points.`
+  main.innerHTML = `<div class="heading proof-heading"><div>
+    <h1>Backtests</h1>
+    <p class="window">${ic('calendar-days')}${period} · Historical simulation</p></div>
+    <div class="switch" role="group" aria-label="Stocks included in the simulation">
+      <button data-cohort="expanded" aria-pressed="${cohort === 'expanded'}">Dated membership</button>
+      <button data-cohort="original" aria-pressed="${cohort === 'original'}">Fixed list</button>
+    </div>
+  </div>
+  <section class="card study" aria-label="Historical performance against SPY">
+    <dl class="summary-kpis">
+      ${kpi('StockPulse return', pct(strategy.total_return, 2, true), 'Total gain after trading costs')}
+      ${kpi('S&amp;P 500 return', pct(c.spy, 2, true), 'Buy and hold the SPY fund')}
+      ${kpi('Max drawdown', pct(strategy.drawdown), 'Largest fall from a prior peak')}
+      ${kpi('Profitable trades', pct(strategy.stock_win_rate, 1), `Share of ${strategy.stock_trades.toLocaleString('en-US')} trades with a net gain`)}
+    </dl>
+    <div class="growth-head">
+      <div><h2>Growth of $10,000</h2><p>${result}</p></div>
+      <div class="legend-row">${legend('StockPulse', 'purple')}<b>${money(h.v6.at(-1))}</b>${legend(benchmark, 'blue')}<b>${money(h.spy.at(-1))}</b></div>
+    </div>
+    ${chartBox('StockPulse and buy-and-hold SPY in USD, ' + period)}
+    <div class="study-source"><span>${ic('calendar-days')} Fixed study · ${period}</span><span>Yahoo Finance adjusted prices + SEC filings · ${fee(c.bps)} per side</span></div>
+  </section>
+  <section class="card assumptions">
+    <h2>How to read this test</h2>
+    <div class="assumption-grid">
+      <div><h3>Walk-forward replay</h3><p>The model refit daily using completed outcomes. Rules were validated in 2022–24. Researchers have already studied this test period, so it is no longer an untouched holdout.</p></div>
+      <div><h3>${h.equities} stocks</h3><p>${cohort === 'expanded' ? 'Stocks enter and leave the index on historical dates. Gaps in former members’ histories can still bias the result.' : 'The same current stock list applies throughout the test. Excluding former members creates survivorship bias.'}</p></div>
+      <div><h3>Daily decisions</h3><p>After each close, the strategy can select up to three stocks. Trades enter at the next open and exit after 40 sessions or at the end of the test. SPY is held from the first tradable open.</p></div>
+    </div>
+    <details><summary>Trading assumptions and limitations</summary>
+    <p>The simulation rotates 40 cash allocations. Market volatility sets the size of new trades. A 20% fall from peak stops new purchases. Existing positions can lose more. Both portfolios allow fractional shares and close at the last price in the study.</p>
+    <p>Both portfolios pay ${fee(c.bps)} on each purchase and sale in the chart. Cash earns no interest. Taxes, market impact and slippage between the quoted and executed price are not modeled separately. The trade win rate includes positions closed at the end of the test.</p>
+    </details>
+  </section>
+  <section class="card cost-study">
+    <div class="card-head"><h2>Trading costs</h2>
+      <label class="select"><select id="cost-filter" aria-label="Cost per purchase or sale">
+        <option value="all">All costs</option>${h.costs.map((row) => `<option value="${row.bps}" ${feeView === String(row.bps) ? 'selected' : ''}>${fee(row.bps)} per side</option>`).join('')}
+      </select>${ic('chevron-down')}</label>
+    </div>
+    <div class="scroll"><table class="cases"><thead><tr><th>Cost per side</th><th>StockPulse return</th><th>SPY return</th><th>Gap vs. SPY</th><th>StockPulse drawdown</th><th>SPY drawdown</th></tr></thead>
+    <tbody>${h.costs.map((k) => `<tr data-fee="${k.bps}" ${feeView !== 'all' && feeView !== String(k.bps) ? 'hidden' : ''}><td>${fee(k.bps)}</td><td>${pct(k.v6.total_return)}</td><td>${pct(k.spy)}</td><td>${points(k.v6.total_return - k.spy)}</td><td>${pct(k.v6.drawdown)}</td><td>${pct(k.spy_drawdown)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="caption">Gap is the StockPulse return minus SPY in percentage points (pp). The filter changes only this table. The chart always uses ${fee(c.bps)} per purchase or sale.</p>
+  </section>
+  <div class="study-links"><button data-action="method">${ic('info')} Methodology &amp; model changelog</button><a href="#overview">View stock forecasts</a></div>`
+  $('#cost-filter').onchange = (e) => {
+    feeView = e.target.value
+    document.querySelectorAll('[data-fee]').forEach((row) => {
+      row.hidden = feeView !== 'all' && row.dataset.fee !== feeView
+    })
+  }
+  chart($('.chart'), h.dates, [
+    { name: 'StockPulse', values: h.v6, color: 'var(--purple)' },
+    { name: 'SPY', values: h.spy, color: 'var(--blue)' },
+  ])
 }
+
 function download() {
   const keys = [
     'date',
@@ -633,7 +785,7 @@ function signalPanel() {
           .slice(0, depth)
           .map(
             ({ stock: s, value }) => `<button class="leader" data-stock="${s.ticker}">
-        ${identity(s)}<span class="size" title="${forecast ? 'V6 win estimate' : 'Market cap'}">${forecast ? pct(s.win, 1) : concise(s.cap, true)}</span>
+        ${identity(s)}<span class="size" title="${forecast ? 'Estimated chance of a gain' : 'Market cap'}">${forecast ? pct(s.win, 1) : concise(s.cap, true)}</span>
         <span class="leader-price" title="Closing price · ${dateLabel(s.asof)}">${dollars(last(s))}</span>
         <span class="move ${tone(value)}" title="${forecast ? 'Estimated net return over 40 sessions' : 'Change from previous close'}">${signedPercent(value)}</span>
       </button>`,
@@ -643,7 +795,7 @@ function signalPanel() {
     </div>`
   }
   return `<div class="signal-top"><div><h2>${ic('activity')}Daily signals</h2>
-      <span class="meta">${dateLabel(stamp)} · ${forecast ? `${highest.length + lowest.length} V6 estimates` : `${stocks.filter((s) => s.asof === stamp && Number.isFinite(s.day) && (s.cap || 0) >= capFilters[capFilter]).length.toLocaleString('en-US')} stocks`}</span></div>
+      <span class="meta">${dateLabel(stamp)} · ${forecast ? `${highest.length + lowest.length} forecasts · Yahoo Finance + SEC · Nightly` : `${stocks.filter((s) => s.asof === stamp && Number.isFinite(s.day) && (s.cap || 0) >= capFilters[capFilter]).length.toLocaleString('en-US')} stocks`}</span></div>
       <div class="signal-tools">${choices(['Daily move', '40-session forecast'], signalType, 'signal')}
       <label class="select"><select aria-label="Market cap" id="capitalization">${Object.keys(
         capFilters,
@@ -653,8 +805,8 @@ function signalPanel() {
       <label class="select"><select aria-label="Rows per side" id="depth">${[5, 10, 20, 50].map((n) => `<option value="${n}" ${n === depth ? 'selected' : ''}>Top ${n}</option>`).join('')}</select>${ic('chevron-down')}</label>
       </div></div>
     <div class="leaderboard">${side(highest, true)}${side(lowest, false)}</div>
-    <div class="board-foot"><span>${forecast ? 'V6 win estimate, price at signal and estimated return after costs. Low estimates can still be positive.' : 'Prices and daily change from ' + marketSource() + '. ' + capNote() + 'Thinly traded stocks can have extreme moves.'}</span>
-      <span class="rank-links"><a href="#intraday">Intraday movers</a><a href="#screener">Open screener →</a></span>
+    <div class="board-foot"><span>${forecast ? 'Chance of gain, signal price and estimated return after costs. Low estimates can still be positive.' : 'Prices and daily change from ' + marketSource() + '. ' + capNote() + 'Thinly traded stocks can have extreme moves.'}</span>
+      <span class="rank-links"><a href="#intraday">Intraday movers</a><a href="#screener">Open screener</a></span>
     </div>`
 }
 function renderSignals() {
@@ -701,17 +853,49 @@ function listingFacts(s) {
   </div>`
 }
 function modelPanel(s, p) {
-  if (!s.model)
-    return `<div class="inset"><h3>Market data only</h3><p>${escape(s.sector)} · This stock is outside V6’s 502-stock research universe. It has no model forecast or paper allocation.</p><p class="caption">${s.asof === marketFeed?.asof && marketFeed?.provider === 'yahoo' ? 'Yahoo Finance' : 'Market close'} · ${dateLabel(s.asof)} · USD</p></div>`
-  return `<div class="inset">
-    <div class="card-head"><h3>${ic('sparkles')}Model analysis</h3><span class="meta">${dateLabel(data.asof)}</span></div>
-    <p>${escape(s.explanation)}</p>
-    ${s.note ? `<p><b>${escape(s.noteProvider)} summary</b> · ${escape(s.note)}</p>` : ''}
-    ${p ? `<p class="callout">V6 ${data.paper.recorded ? 'recorded' : 'previewed'} this signal at a ${pct(p.probability, 1)} estimated chance of a net gain.</p>` : ''}
-    <div class="stats">${metric('Win estimate', pct(s.win, 1))}${metric('Net estimate', delta(s.net))}${metric('Beat SPY', pct(s.beat, 1))}${metric('Volatility', pct(s.volatility, 1))}</div>
-    <p class="caption">Model estimates cover 40 sessions after costs. Annualized volatility uses 63 sessions. ${escape(s.sector)} · ${s.filed ? 'Filed ' + dateLabel(s.filed) + ' · ' : ''}${s.cik ? `<a href="https://www.sec.gov/edgar/browse/?CIK=${s.cik}" target="_blank" rel="noopener">SEC filings</a>` : ''}</p>
-    </div>`
+  const raw = modelByTicker[s.ticker]
+  if (!raw?.eligible) {
+    const reason =
+      s.ticker === 'SPY'
+        ? 'SPY tracks the S&P 500 and serves as the buy-and-hold benchmark.'
+        : !raw
+          ? 'This stock is outside the 502-stock research list. It has no model forecast or paper allocation.'
+          : 'No forecast at the latest cutoff. The screen requires sufficient trading history, positive volume and recent filings with revenue growth and return on assets.'
+    return `<section class="inset"><h3>${s.ticker === 'SPY' ? 'Market benchmark' : 'Market data only'}</h3><p>${reason}</p><p class="caption">${quoteSource(s)} · ${dateLabel(s.asof)} · USD</p></section>`
+  }
+  const range = scenarioRange(raw)
+  const history = historicalRange(raw)
+  const reasons = signalDrivers(raw)
+  const note = raw.note && !/\bv[678]\b/i.test(raw.note + ' ' + raw.noteProvider)
+  return `<section class="forecast-panel">
+    <div class="forecast-kicker"><h3>${ic('activity')}${s.ticker} forecast</h3>${p ? `<span class="badge">${data.paper.recorded ? 'Paper pick' : 'Preview'}</span>` : ''}</div>
+    <p class="window">${windowLabel()}</p>
+    <div class="stats">
+      ${metric('Est. net return', estimate(raw.net))}
+      ${metric('Chance of gain', pct(raw.win, 1))}
+      ${metric('Chance to beat SPY', pct(raw.beat, 1))}
+      ${metric('Annual volatility', pct(raw.volatility, 1))}
+    </div>
+    ${
+      range
+        ? `<div class="scenario"><div><b>Illustrative range</b><strong>${intervalText(range)}</strong></div>
+        <p>Recent volatility scaled to 40 sessions around the estimate. Actual returns can fall outside this range. It has no assigned probability.</p></div>`
+        : ''
+    }
+    <p class="chart-source">${forecastSource()} · Signal close ${dollars(last(raw))}</p>
+    <h3>Why this signal?</h3>
+    <ul>${reasons.map((r) => `<li>${escape(r)}</li>`).join('') || '<li>Individual ranking factors are unavailable for this stock.</li>'}
+    ${p ? '<li>The paper strategy selects up to three stocks from different sectors.</li>' : ''}</ul>
+    <details><summary>Risk, costs &amp; evidence</summary>
+      <p>Chance of gain estimates how often a trade like this could finish above zero after 0.05% costs on each side. Beating SPY is a separate estimate. Both can be poorly calibrated.</p>
+      <p>Annual volatility measures the size of daily moves over the last 63 sessions, scaled to a year. The ranking factors help select stocks. They do not explain an exact future return.</p>
+      ${history ? `<p>In the year ending ${dateLabel(data.asof)}, the middle 80% of ${history.count} overlapping 40-session price changes ran from ${intervalText(history)}. These historical moves use closing prices before costs.</p>` : ''}
+      ${note ? `<p>${escape(raw.noteProvider)} summary · ${escape(raw.note)}</p>` : ''}
+      <p>${escape(s.sector)} · ${s.filed ? 'Filed ' + dateLabel(s.filed) + ' · ' : ''}${s.cik ? `<a href="https://www.sec.gov/edgar/browse/?CIK=${s.cik}" target="_blank" rel="noopener">SEC filings</a>` : ''}</p>
+    </details>
+  </section>`
 }
+
 function board() {
   stopBoard?.()
   main.innerHTML = intradayPage(useWatch)
@@ -735,10 +919,11 @@ function stock(t) {
   detailRange = chartRange(s, detailRange)
   const view = priceView(s, detailRange, true)
   modal(
-    view.html +
-      `<div class="quote-cta"><span>Close · ${dateLabel(s.asof)} · ${dollars(last(s))}</span><button class="reload" data-action="onChart">${ic('chart-line')}Show on overview</button></div>` +
+    (modelByTicker[t]?.eligible ? modelPanel(s, pick(t)) : '') +
+      view.html +
+      `<div class="quote-cta"><span>Close · ${dateLabel(s.asof)} · ${dollars(last(s))}</span><button class="reload" data-action="onChart">${ic('chart-line')}Show on main chart</button></div>` +
       listingFacts(s) +
-      modelPanel(s, pick(t)),
+      (modelByTicker[t]?.eligible ? '' : modelPanel(s, pick(t))),
     'detail',
   )
   stopQuote = view.plot(dlg)
@@ -805,17 +990,37 @@ function search(kind = 'stock') {
   results()
 }
 function method() {
+  const h = historyData.expanded,
+    c = h.costs[0]
+  const stamp = checked?.toLocaleString('en-US', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'America/New_York',
+  })
+  const label = (verified) => (verified ? 'Published' : 'Saved copy')
   modal(
-    `<h2 id="title">Data &amp; methodology</h2>
-  <h3>Intraday quotes</h3><p>TradingView widgets show delayed US quotes and their own market rankings. StockPulse requests updates every 60 seconds during regular US hours on visible intraday views. The request time is separate from the trade time. These prices never enter the model or the paper journal. Opening a 1D chart or viewing Intraday sends the selected tickers to TradingView. <a href="https://www.tradingview.com/widget-docs/faq/data/" target="_blank" rel="noopener noreferrer">About the delay</a></p>
-  <h3>Daily updates</h3><p>${status} · ${dateLabel(data.asof)}. ${marketFeed ? marketFeed.stocks.length.toLocaleString('en-US') + ' US listings through ' + dateLabel(marketFeed.asof) + '. ' : ''}${capNote()}StockPulse checks for published updates every five minutes while this tab is visible and online. ${checked ? 'Last check at ' + checked.toLocaleTimeString('en-US', { timeZone: 'America/New_York' }) + ' ET.' : ''}</p>
-  <p>Nasdaq provides the stock directory. When its close is late, StockPulse checks dated Yahoo Finance prices. Backup quotes have no volume field. Stocks with an older date or an unverified daily change are excluded from daily movers. Forecasts stay on their own recorded dates.</p>
-  <h3>Market data</h3><p>The benchmark and V6 use adjusted prices from Yahoo Finance through ${dateLabel(data.asof)}. Latest usable SEC filing dated ${dateLabel(data.filingsAsOf)}. Quotes are in USD and may be revised. Daily moves rank the percentage change from the previous close. Market cap filters apply to both columns. Forecast rankings show the highest and lowest estimated net returns. The strategy is long-only. Choose 1D for a delayed TradingView chart. Longer ranges use up to 252 closing sessions. Compare plots percentage changes from the first shared close through the last shared close. The dates above the chart show the matched window. New listings show a closing quote until at least a week is available. Initial histories use Yahoo Finance. Daily quotes use Nasdaq or the dated backup. A gap or inconsistent previous close restarts the chart.</p>
-  <h3>Signals and risk</h3><p>V6 ranks stocks by trend (60%), revenue growth (30%) and quality (10%). ${stocks.filter((s) => s.eligible).length} of ${stocks.filter((s) => s.model).length} stocks in the V6 universe have forecasts. The portfolio takes up to three stocks from distinct sectors and adjusts exposure using SPY volatility. A model estimate is uncertain and can be poorly calibrated.</p>
-  <p>Signals aim to enter at the next open and exit after 40 sessions. Estimated costs are 0.05% each way. The V7 benchmark model measures the chance of beating SPY over the same period.</p>
-  <h3>Market indicators</h3><p>Sector returns are equal-weighted daily averages. Sparklines cover one trading month. Breadth is the share of eligible stocks above their 100-day average. The regime combines breadth with SPY’s 200-day trend. Market volatility uses 21 sessions of SPY returns, annualized.</p>
-  <p>Watchlists are saved in this browser. No orders are sent. The paper strategy uses a fixed list of companies and can suffer from survivorship bias.</p>
-  <p><a href="${repo}/tree/main/v8" target="_blank" rel="noopener">Source and methodology</a> · <a href="${repo}/tree/v8-data" target="_blank" rel="noopener">Published feed</a> · <a href="licenses.txt" target="_blank" rel="noopener">Licenses</a></p>`,
+    `<h2 id="title">Methodology &amp; model changelog</h2>
+    <h3>Current forecasts</h3>
+    <p>${windowLabel()}. We estimate the return from the next open to the close of the 40th trading session, with costs of 0.05% each way. Chance of gain is the estimated probability of finishing above zero after costs. These estimates can be poorly calibrated.</p>
+    <p>The illustrative range adds and subtracts one volatility estimate from the expected return. We measure 63 daily returns, annualize their standard deviation and scale it by the square root of 40/252. This is a risk illustration without a guaranteed confidence level. Losses can be larger.</p>
+    <p>${data.stocks.filter((s) => s.eligible).length} of ${data.stocks.length - 1} stocks have estimates. The paper strategy ranks candidates by price trend (60%), revenue growth (30%) and financial quality (10%). It can select up to three stocks in different sectors and adjusts exposure using SPY volatility. Its fixed stock list introduces survivorship bias.</p>
+    <h3>Data status</h3>
+    <p>${marketFeed ? `${label(marketVerified)} · ${marketFeed.stocks.length.toLocaleString('en-US')} US listings from ${directorySource()} through ${dateLabel(marketFeed.asof)}. ${capNote()}` : 'US price directory unavailable. Showing the research list.'}
+    ${label(modelVerified)} · Forecasts and SPY through ${dateLabel(data.asof)} use adjusted Yahoo Finance prices. Latest SEC filing used · ${dateLabel(data.filingsAsOf)}.</p>
+    <p>Price updates are scheduled at 22:40 UTC Monday–Friday. The forecast and a second price check run at 05:35 UTC Tuesday–Saturday. Jobs can run late. On holidays, the latest trading session remains in view.</p>
+    <p>While visible and online, StockPulse checks for new files every five minutes and when you return. If a check fails it keeps the last available data. ${stamp ? 'Last checked ' + stamp + ' ET.' : 'Checking the saved data against published files.'}</p>
+    <details><summary>Prices, market indicators &amp; privacy</summary>
+    <p>Nasdaq supplies US listings. If its close is late, we check Yahoo Finance. Backup quotes have no volume. Older quotes and unverified changes stay out of daily movers. Prices are in USD. Charts can combine Yahoo Finance history with newer Nasdaq closes. Gaps restart the series. Comparisons use shared dates.</p>
+    <p>Sector returns are equal-weighted averages. Breadth is the share of eligible stocks above their 100-day average. The market regime combines breadth with the S&amp;P 500 fund’s 200-day trend. SPY volatility uses 21 sessions, scaled to a year.</p>
+    <p>TradingView supplies <a href="https://www.tradingview.com/widget-docs/faq/data/" target="_blank" rel="noopener">delayed intraday quotes</a>. Visible intraday views request updates every 60 seconds during regular US market hours. The request time differs from the trade time. These prices do not enter forecasts or paper results.</p>
+    <p>Watchlists stay in your browser. Opening a 1D chart or Intraday sends the selected tickers to TradingView. StockPulse sends no orders.</p></details>
+    <details class="changes"><summary>Model changelog</summary>
+      <p><b>V6 · Current strategy.</b> The strategy reduces new exposure when market volatility rises. It remains the rule used for paper picks and the headline backtest.</p>
+      <p><b>V7 · Benchmark research.</b> We added estimates of beating SPY and tested investing some idle cash in SPY. In the ${h.equities}-stock test from ${dateLabel(h.dates[0])} to ${dateLabel(h.dates.at(-1))}, return rose from ${pct(c.v6.total_return)} to ${pct(c.v7.total_return)} but the largest drop worsened from ${pct(c.v6.drawdown)} to ${pct(c.v7.drawdown)}. Both trailed SPY. We kept the original cash rules.</p>
+      <p><b>V8 · Data and tracking.</b> Dated daily forecasts, market prices and a paper journal let you track decisions after publication. The selection rule is unchanged.</p>
+      <p><a href="${repo}/tree/main/evaluation/v7" target="_blank" rel="noopener">Read the comparison study</a></p>
+    </details>
+    <p><a href="${repo}/tree/main/v8" target="_blank" rel="noopener">Source and methodology</a> · <a href="${repo}/tree/v8-data" target="_blank" rel="noopener">Published feed</a> · <a href="licenses.txt" target="_blank" rel="noopener">Licenses</a></p>`,
     'method',
   )
 }
@@ -828,6 +1033,7 @@ function render() {
   stopHero = null
   page = location.hash.slice(1)
   if (!Object.hasOwn(views, page)) page = 'overview'
+  updateClock()
   document.title = views[page] + ' · StockPulse'
   document
     .querySelectorAll('nav a')
@@ -873,6 +1079,10 @@ const actions = {
     save('theme', value)
     if (page === 'intraday') board()
     if (page === 'overview' && range === '1D') refreshChart()
+  },
+  forecasts() {
+    screen = { term: '', sector: '', mode: 'Forecasts', sort: 'score', desc: true, page: 1 }
+    location.hash = 'screener'
   },
   search: () => search(),
   manage: () => search('star'),
@@ -935,8 +1145,10 @@ document.addEventListener('click', (e) => {
     const s = byTicker[dlg.open ? detail : symbol]
     if (!s || !ranges(s).includes(d.period)) return
     if (dlg.open) {
+      const scroll = dlg.scrollTop
       detailRange = d.period
       stock(detail)
+      dlg.scrollTop = scroll
     } else {
       range = d.period
       refreshChart()
@@ -949,7 +1161,11 @@ document.addEventListener('click', (e) => {
   } else if (d.mode) {
     screen.mode = d.mode
     screen.sort =
-      d.mode === 'Gainers' || d.mode === 'Losers' ? 'day' : d.mode === 'V6 picks' ? 'score' : 'cap'
+      d.mode === 'Gainers' || d.mode === 'Losers'
+        ? 'day'
+        : ['Paper picks', 'Forecasts'].includes(d.mode)
+          ? 'score'
+          : 'cap'
     screen.desc = d.mode !== 'Losers'
     screen.page = 1
     screener()
@@ -970,9 +1186,10 @@ document.addEventListener('click', (e) => {
     portfolio()
     clearCharts()
   } else if (d.cohort) {
-    cohort = d.cohort.startsWith('547') ? 'expanded' : 'original'
+    cohort = d.cohort === 'original' ? 'original' : 'expanded'
     backtests()
     clearCharts()
+    if (e.detail === 0) $('[data-cohort][aria-pressed="true"]')?.focus()
   }
 })
 document.addEventListener('keydown', (e) => {
@@ -1058,6 +1275,8 @@ function valid(d) {
 }
 function mount(feed) {
   data = feed
+  modelByTicker = Object.fromEntries(data.stocks.map((s) => [s.ticker, s]))
+  forecastDates = forecastWindow(data.asof)
   allQuotes = mergeQuotes(data, marketFeed)
   byTicker = Object.fromEntries(allQuotes.map((s) => [s.ticker, s]))
   stocks = allQuotes.filter((s) => s.ticker !== 'SPY')
@@ -1079,6 +1298,7 @@ async function start() {
     if (validMarket(market)) marketFeed = market
     mount(initial)
   } catch {
+    $('.daily-health').textContent = 'Saved data unavailable'
     main.innerHTML =
       '<p class="empty" role="alert">Market data unavailable. Reload the page to try again.</p>'
     return
@@ -1090,7 +1310,7 @@ async function start() {
 async function refreshFeeds(manual = false) {
   if (checking) return
   checking = true
-  if (manual) updateClock()
+  updateClock()
   try {
     const live = (url) =>
       json(url, {
@@ -1116,9 +1336,11 @@ async function refreshFeeds(manual = false) {
       (!marketFeed ||
         market.asof > marketFeed.asof ||
         (market.asof === marketFeed.asof && (!market.provider || marketFeed.provider === 'yahoo')))
+    marketVerified = acceptMarket
+    modelVerified = accept
     failed = !accept || !acceptMarket
     checked = new Date()
-    if (accept) status = 'Published V6 close'
+
     const refreshModel = accept && JSON.stringify(remote) !== JSON.stringify(data)
     const refreshMarket = acceptMarket && JSON.stringify(market) !== JSON.stringify(marketFeed)
     if (refreshModel || refreshMarket) {
@@ -1135,7 +1357,15 @@ async function refreshFeeds(manual = false) {
       if (dlg.open && dlg.classList.contains('detail')) stock(detail)
       if (dlg.open && dlg.classList.contains('finder')) $('#find').oninput()
     }
-    if (dlg.open && dlg.classList.contains('method') && (refreshModel || refreshMarket)) method()
+    if (dlg.open && dlg.classList.contains('method')) {
+      const open = Array.from(dlg.querySelectorAll('details'), (item) => item.open)
+      const scroll = dlg.scrollTop
+      method()
+      dlg.querySelectorAll('details').forEach((item, i) => {
+        item.open = !!open[i]
+      })
+      dlg.scrollTop = scroll
+    }
     if (manual) {
       if (failed) notify('Some feeds were unavailable. Kept the latest verified closes.')
       else
