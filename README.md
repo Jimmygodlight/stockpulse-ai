@@ -1,47 +1,91 @@
-# StockPulse
+<h1 align="center"><img src="v8/public/mark.svg" alt="" width="38" height="34"> StockPulse</h1>
 
-**Explore 5,000+ US-listed stocks, track the biggest daily moves and compare a simulated portfolio with the S&P 500.**
+<p align="center">Explore US stocks, see why a company made the daily picks and track how the strategy compares with the S&amp;P 500.</p>
 
-[**Open StockPulse**](https://stockpulse-v8.elated-basil-3696.chatgpt.site/) · [Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday) · [Stock screener](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#screener) · [Paper portfolio](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio) · [Backtests](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests)
+<h2 align="center"><a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/">Try StockPulse in your browser</a></h2>
 
-[![StockPulse with the interactive SPY price chart and a five-stock watchlist](v8/overview.jpg)](https://stockpulse-v8.elated-basil-3696.chatgpt.site/)
+<p align="center">No account, installation or API key required.</p>
 
-## Stock forecasts and market research
+[![StockPulse showing three paper picks, their forecast ranges, separate price and forecast dates, an SPY chart and the watchlist](v8/overview.jpg)](https://stockpulse-v8.elated-basil-3696.chatgpt.site/)
 
-**Forecasts** opens with the latest paper picks and the exact dates of their 40-trading-session window. Select a stock for its estimated return after costs, chance of a gain and ranking factors. The illustrative range uses recent volatility and has no assigned probability. Choose **All forecasts** to see the full eligible list.
+<p align="center">
+  <a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview"><strong>Forecasts</strong></a> ·
+  <a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday">Intraday</a> ·
+  <a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/#screener">Screener</a> ·
+  <a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio">Paper portfolio</a> ·
+  <a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests">Backtests</a>
+</p>
 
-**Market overview** starts with SPY. Select a watchlist stock or click the ticker above the chart to switch symbols. Hover over **1D** to see the time in New York on TradingView’s delayed chart. On **1W** through **1Y**, hover or tap to see the exact trading date and closing price. **Compare** plots two stocks or a stock and SPY as percentage changes over shared dates.
+## What’s new in StockPulse
 
-**[Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday)** shows delayed US prices, watchlist quotes and the biggest gainers and losers from TradingView. Search for a stock to see its one-day chart. StockPulse requests a refresh every 60 seconds while this view is visible during regular US trading hours. Exchange delays still apply. Forecasts and paper trades use daily closes.
+| Feature | Try it |
+| :--- | :--- |
+| [Daily picks](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Open **Why this signal?** to see what drove a pick, its estimated return after costs and its chance of a gain over 40 trading sessions. |
+| [Risk and uncertainty](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Expand **Risk, costs & evidence** to compare the illustrative range with past moves. Recent volatility sets the width. Actual returns can fall outside it. |
+| [Market movers](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#screener) | Press `/` to search 5,000+ US listings. Save favorites with the star. Filter **Daily signals** by market cap and see up to 50 gainers and 50 losers. |
+| [Interactive charts](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday) | Hover on **1D** for New York time. On **1W** through **1Y**, hover or tap for the date and close. Use **Compare** on the Forecasts page to plot a stock against SPY. |
+| [Paper portfolio](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio) | Follow a simulated $10,000 account from signal to exit. Export the trade journal as CSV. StockPulse sends no orders to a broker. |
+| [Backtests](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests) | Compare the strategy with buying and holding SPY over identical dates. Switch stock lists, inspect the biggest decline and filter the trading-cost table. |
 
-Press `/` to search by company or ticker. The December 18, 2026 snapshot covers **5,210 US listings**, including ARM, ASML, RKLB and TSM. Star a stock to save it on this device.
-
-The status bar shows separate dates for prices and forecasts. The dashboard checks for new files every five minutes while visible and online. Click the refresh icon beside the date for an immediate check. When Nasdaq is late, StockPulse uses dated Yahoo Finance closes and marks older quotes separately.
-
-**Daily signals** shows the 10 biggest gainers and 10 biggest losers by percentage change from the previous close. Choose up to 50 per side or filter by market cap. Switch to **40-session forecast** for the highest and lowest estimated returns after costs. Only eligible stocks in the original 502-stock roster receive forecasts. Check the date on each view because the feeds update separately.
-
-The paper portfolio follows the same strategy as the main backtest. Its first three signals were recorded on December 16, 2026. The first full 40-session outcomes are due **February 16, 2027**. A win estimate beside a signal is a forecast. The journal measures the result after fees.
-
-[Run StockPulse locally](v8/README.md#run-locally) · [Daily update status](https://github.com/Jimmygodlight/stockpulse-ai/actions/workflows/stockpulse.yml) · [Published data](https://github.com/Jimmygodlight/stockpulse-ai/tree/v8-data) · [Latest VM results](#latest-vm-results) · [Original V4 study](#v4-results)
-
-**[Backtests](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests)** compares StockPulse with buy-and-hold SPY from January 2, 2025 through December 11, 2026. With historical membership and 0.05% costs per side, StockPulse gained 16.77% and SPY gained 22.28%. The dates have been studied before. These results are a fixed historical simulation.
+The redesign includes a mobile layout, light and dark themes, and a collapsible **Methodology & model changelog**. The [dashboard update](https://github.com/Jimmygodlight/stockpulse-ai/pull/26) passed [61 JavaScript and 65 Python tests](v8/README.md#release-checks).
 
 ## 🧠 What it does
 
-StockPulse AI ranks US stocks using price momentum, sales growth and financial
-quality. The original V4 study compared **12 strategies across 502 stocks**, using only
-SEC filings available before each signal. It simulated buying at the next market
-open and holding for 10, 20 or 40 trading sessions.
+StockPulse ranks eligible companies from a **502-stock research list** using price trend (60%), revenue growth (30%) and financial quality (10%). Choose **All forecasts** to see every eligible stock. The wider quote directory includes companies without a forecast.
+
+After each close the strategy can select up to three stocks from different sectors. It reduces new exposure when market volatility rises. Simulated trades enter at the next open and normally exit at the close of the 40th trading session.
+
+The [paper journal](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio) tracks decisions recorded since December 16, 2026. Only completed trades count toward its win rate.
+
+### How fresh is the data?
+
+The status bar shows **separate dates for prices and forecasts**. A newer close can appear while the next forecast is pending. The screenshot above is a dated example.
+
+| Data | Source | Scheduled update |
+| :--- | :--- | :--- |
+| US closing prices and movers | Nasdaq, with Yahoo Finance as a fallback | Mon–Fri at 22:40 UTC, with a second check Tue–Sat at 05:35 UTC |
+| Forecasts and paper trades | Yahoo Finance adjusted prices and SEC filings | Tue–Sat at 05:35 UTC |
+| Intraday quotes | TradingView | Delayed quotes with refresh requests every 60 seconds during regular US market hours while visible |
+
+While open, visible and online, the dashboard checks for new daily files every five minutes. Jobs can run late. If a check fails, the last available data stays on screen.
+
+[Check update runs](https://github.com/Jimmygodlight/stockpulse-ai/actions/workflows/stockpulse.yml) · [Inspect the published data](https://github.com/Jimmygodlight/stockpulse-ai/tree/v8-data)
 
 ## 🎯 Why it matters
 
-A strategy can win more trades and still earn less than an index fund.
-StockPulse shows how much money each strategy made after costs, how far the
-portfolio fell from its peak and what buying and holding SPY would have earned.
+A strategy can win more than half its trades and still trail an index fund. In the [historical backtest](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests), **$10,000 grew to $11,677 with StockPulse and $12,228 with SPY**. StockPulse trailed by **5.51 percentage points** and had a smaller peak-to-trough decline.
+
+| January 2, 2025 – December 11, 2026 | StockPulse | Buy and hold SPY |
+| :--- | ---: | ---: |
+| Total return after costs | +16.77% | +22.28% |
+| Largest decline from a previous peak | −16.44% | −18.76% |
+| Profitable stock trades | 51.6% of 1,461 | — |
+
+The walk-forward simulation used 547 stocks with historical index membership, charged 0.05% per purchase or sale and sold remaining positions at the final close. Missing histories can bias the results. Researchers had already studied this period. The cost filter changes the table only.
+
+**For education and research only. Historical results do not guarantee future performance. StockPulse does not provide financial advice.**
+
+[Read the study](evaluation/v7/README.md) · [Inspect the results](evaluation/v7/expanded/report.json) · [Run locally](#run-stockpulse-locally) · [Latest VM results](#latest-vm-results) · [Original V4 study](#v4-results)
+
+## Run StockPulse locally
+
+With Git and Python 3 installed, run these commands and open [localhost](http://127.0.0.1:8000/).
+
+```bash
+git clone https://github.com/Jimmygodlight/stockpulse-ai.git
+cd stockpulse-ai
+python3 -m http.server 8000 --bind 127.0.0.1 --directory v8/public
+```
+
+The dashboard starts with bundled data and checks for newer published files. [Dashboard guide](v8/README.md) · [Source code](v8/) · [MIT license](LICENSE)
+
+## Research history
+
+The web app uses the V6 strategy for paper picks and the main backtest. V7 tested other ways to invest idle cash. V8 added the dashboard and paper journal. The latest redesign leaves the trading rules unchanged.
 
 ## V7 · Cash allocation and stock selection
 
-V7 tested how much of each day's unused budget to put into SPY and whether to replace individual stocks based on their expected returns relative to SPY. **Dynamic cash allocation improved returns on both datasets.** The stock filter hurt returns, and neither study cleared all the paper-trading requirements. The comparison retains V6. V4 remains the default workflow.
+V7 tested how much of each day's unused budget to put into SPY and whether to replace individual stocks based on their expected returns relative to SPY. **Dynamic cash allocation improved returns on both datasets.** The stock filter hurt returns, and neither study cleared all the paper-trading requirements. The paper portfolio kept V6.
 
 | Cumulative return after costs | V7 dynamic cash | V6 | SPY |
 | :--- | ---: | ---: | ---: |
@@ -66,7 +110,6 @@ On the expanded dataset, V7 kept the same 1,461 stock trades as V6. **51.61% wer
 V6.1 tested seasonal earnings changes, analyst estimates, news sentiment and
 portfolio limits. Both studies selected **reported earnings with V6 position sizing**.
 V6.1 won six more trades than V6 on the original data but earned less money.
-**V4 remains the default.**
 
 | Cumulative return after costs | V6.1 | V6 | V4 | SPY |
 | :--- | ---: | ---: | ---: | ---: |
@@ -100,7 +143,7 @@ Position sizing added **1.65 percentage points** to V4's cumulative return, with
 | Include open trades and sell at the final close | 18.89% | 17.73% | **22.28%** |
 | Maximum drawdown | −16.31% | −15.72% | −18.76% |
 
-**V4 remains the default.** SPY led when open trades were included. These dates
+SPY led when open trades were included. These dates
 have been studied before, and the estimated return advantage over V4 is uncertain.
 V6 can now record both strategies side by side on new paper trades.
 
@@ -170,7 +213,7 @@ calendar year and win rate. StockPulse locked that choice before the replay.
 
 [Run the expanded experiment](evaluation/v5.1-plus/README.md#run-locally-or-on-a-vm) · [Earlier V5.1+ report](evaluation/v5.1-plus/README.md) · [Earlier dashboard](evaluation/v5.1-plus/dashboard.png)
 
-The banner and V5 dashboards use earlier snapshots ending December 10. The table above uses the December 13 VM output.
+The V5 dashboards use earlier snapshots ending December 10. The table above uses the December 13 VM output.
 
 ## V5.1 · Forecasting and paper trading
 
@@ -184,7 +227,7 @@ V5.1 combines XGBoost rankings with a daily profitability check. It records new 
 | Profitable trades | 52.87% | **53.62%** | 53.62% | — |
 | Maximum drawdown | −17.71% | **−16.48%** | −15.72% | −18.76% |
 
-January 2, 2025 through December 10, 2026 · five basis points per side. V5.1 won 10 more trades than V5 across 1,341 trades. The improvement is uncertain, and V4 remains the default. These dates were previously studied.
+January 2, 2025 through December 10, 2026 · five basis points per side. V5.1 won 10 more trades than V5 across 1,341 trades. The improvement over V5 is uncertain. These dates were previously studied.
 
 <details>
 <summary>Preview the V5.1 dashboard</summary>
@@ -248,7 +291,7 @@ stocks qualified for a trade.
 
 </details>
 
-## 📸 Dashboard demo
+## 📸 Original V4 dashboard demo
 
 ![V4 performance](evaluation/v4/performance.svg)
 
@@ -263,20 +306,20 @@ review individual positions.
 
 | Component | Technology |
 | :--- | :--- |
-| V8 web app | JavaScript, SVG charts, CSS, Python and scheduled GitHub Actions |
+| StockPulse web app | JavaScript, SVG charts, CSS, Python and scheduled GitHub Actions |
 | Market and financial data | Nasdaq screener quotes, Yahoo Finance price histories and SEC EDGAR Company Facts |
 | V6.1 research | Dated index membership, earnings, news, probability calibration and three paper portfolios |
 | V6 research | Volatility sizing, Treasury yields, filing changes and paired paper tracking |
 | V5.1 research | XGBoost, LightGBM, CatBoost, daily ridge regression and an offline HTML dashboard |
 | V4 research | Python, pandas, NumPy and daily ridge regression |
-| Dashboard | HTML, CSS and JavaScript, with an offline HTML export |
+| Original V4 dashboard | HTML, CSS and JavaScript, with an offline HTML export |
 | Optional cloud tools | BigQuery ML, Gemini and Google ADK |
 
 <a name="quick-start"></a>
 
-## 📦 Install and run
+## 📦 Install and run the original V4 study
 
-[Use the hosted V8 dashboard](https://stockpulse-v8.elated-basil-3696.chatgpt.site/) or [run V8 locally](v8/README.md#run-locally). The following steps reproduce the original V4 study.
+For the current dashboard, [try StockPulse online](https://stockpulse-v8.elated-basil-3696.chatgpt.site/) or [run it locally](#run-stockpulse-locally). The steps below reproduce the earlier V4 experiment.
 
 V4 runs locally with **Git**, **Python 3.11–3.13** and internet access for
 the downloads. It needs no Google Cloud account or paid API keys. It sends no
@@ -415,7 +458,7 @@ explain how to update the results above after a completed run.
 <summary><strong>Run V4 once on a temporary Google Cloud VM</strong></summary>
 
 Use this option if you want to run a backtest while your computer is off.
-The [existing scheduled deployment](deploy/README.md) runs V3 only.
+The [older Google Cloud deployment](deploy/README.md) runs V3 only. The public dashboard uses [GitHub Actions](.github/workflows/stockpulse.yml).
 
 1. Choose a dedicated project in [Google Cloud](https://console.cloud.google.com/).
    In **Billing**, check your [account type](https://cloud.google.com/free/docs/free-cloud-features),
@@ -434,7 +477,7 @@ The [existing scheduled deployment](deploy/README.md) runs V3 only.
    after creation.
 4. Click **SSH** next to the VM. Run
    `sudo apt-get update && sudo apt-get install -y git python3-venv tmux`.
-   Follow step 1 of [Install and run](#quick-start), install the dependencies
+   Follow step 1 of the [V4 setup](#quick-start), install the dependencies
    with `python -m pip install -r requirements-forecast.txt` and use the VM
    command above. To disconnect, press `Ctrl+B`, release, then press `D`.
 5. **Save the results before deletion.** Run `tar -czf ~/stockpulse-v4.tar.gz results/v4-runs`
@@ -481,4 +524,4 @@ the loaders replace existing tables.
 
 ---
 
-[MIT License](LICENSE) · [V4 source](v4/) · [Tests](tests/)
+[Try StockPulse](https://stockpulse-v8.elated-basil-3696.chatgpt.site/) · [Web app source](v8/) · [V4 source](v4/) · [Tests](tests/) · [MIT License](LICENSE)
