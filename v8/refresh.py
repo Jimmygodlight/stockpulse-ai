@@ -86,27 +86,54 @@ def _fetch(ticker, start, end):
 def _request(ticker, sessions):
     start = date.fromisoformat(sessions[0])
     end = date.fromisoformat(sessions[-1]) + timedelta(days=1)
-    try:
-        bars = _fetch(ticker, start, end)[COLUMNS].copy()
-    except HTTPError as exc:
-        raise RuntimeError(
-            f"{ticker} HTTP {exc.code}. Refresh stopped. Check provider access before retrying."
-        ) from exc
-    except (
-        OSError,
-        IncompleteRead,
-        IndexError,
-        KeyError,
-        ValueError,
-        TypeError,
-    ) as exc:
-        raise RuntimeError(f"Price download failed for {ticker} ({exc})") from exc
-    bars["date"] = bars.date.astype(str)
-    if not bars.ticker.eq(ticker).all() or not pd.Index(bars.date).equals(sessions):
+    # Yahoo can return a successful response with incomplete daily bars.
+    # Retry only a strictly ordered subset of the expected sessions; invalid,
+    # duplicate or unexpected data must still fail immediately.
+    for delay in (5, 25, None):
+        try:
+            bars = _fetch(ticker, start, end)[COLUMNS].copy()
+        except HTTPError as exc:
+            raise RuntimeError(
+                f"{ticker} HTTP {exc.code}. Refresh stopped. Check provider access before retrying."
+            ) from exc
+        except (
+            OSError,
+            IncompleteRead,
+            IndexError,
+            KeyError,
+            ValueError,
+            TypeError,
+        ) as exc:
+            raise RuntimeError(f"Price download failed for {ticker} ({exc})") from exc
+        bars["date"] = bars.date.astype(str)
+        observed = pd.Index(bars.date)
+        if bars.ticker.eq(ticker).all():
+            if observed.equals(sessions):
+                return bars
+            if (
+                len(observed) < len(sessions)
+                and observed.is_unique
+                and observed.equals(sessions[sessions.isin(observed)])
+            ):
+                missing = sessions.difference(observed)
+                detail = ", ".join(missing[:5])
+                if len(missing) > 5:
+                    detail += ", ..."
+                if delay is not None:
+                    print(
+                        f"{ticker} missing {len(missing)} expected bars ({detail}); "
+                        f"retrying in {delay}s",
+                        flush=True,
+                    )
+                    sleep(delay)
+                    continue
+                raise ValueError(
+                    f"{ticker} missing {len(missing)} expected bars ({detail}) "
+                    f"through {sessions[-1]} after retries"
+                )
         raise ValueError(
             f"{ticker} missing, duplicate or unexpected bars through {sessions[-1]}"
         )
-    return bars
 
 
 def _update(ticker, sessions, previous):
