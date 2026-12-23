@@ -192,10 +192,10 @@ function feedStatus() {
     ? 'Checking feeds'
     : 'Check daily updates' + (stamp ? ' · Last checked ' + stamp + ' ET' : '')
   return `<div class="status-strip">
-    <button class="data-state ${waiting ? 'waiting-data' : ''}" data-action="method" aria-label="Data status and methodology" title="Data sources and update schedule">${ic(waiting ? 'clock-3' : 'circle-check')}${status}</button>
+    <button class="data-state ${waiting ? 'waiting-data' : ''}" data-action="method" aria-label="${status}. Data status and methodology" title="Data sources and update schedule">${ic(waiting ? 'clock-3' : 'circle-check')}${status}</button>
     <div class="feed-line"><b>Prices</b> <time datetime="${directory || data.asof}">${dateLabel(directory || data.asof)}</time><span>${directory ? directorySource() : 'Yahoo Finance'}</span></div>
     <div class="feed-line"><b>Forecasts</b> <time datetime="${data.asof}">${dateLabel(data.asof)}</time><span>Yahoo Finance + SEC</span></div>
-    <div class="poll-line"><span>Daily updates · Checks every 5 min</span><button class="iconbtn check-feeds" data-action="sync" aria-label="Check daily updates" title="${title}" ${checking ? 'disabled' : ''}>${ic('repeat')}</button></div>
+    <div class="poll-line"><span>Daily<span class="poll-extra"> updates</span> · Checks every 5 min</span><button class="iconbtn check-feeds" data-action="sync" aria-label="Check daily updates" title="${title}" ${checking ? 'disabled' : ''}>${ic('repeat')}</button></div>
     </div>${notes.length ? `<p class="sync-note">${notes.join(' ')}</p>` : ''}`
 }
 function title(extra = '') {
@@ -424,7 +424,7 @@ function forecastDeck() {
   return `<section class="forecast-deck" aria-label="Current stock forecasts">
     <div class="heading">
       <div><h1>Stock forecasts</h1><p class="window">${ic('calendar-days')}${windowLabel()}</p></div>
-      <button class="explore" data-action="forecasts">All ${total} forecasts <span aria-hidden="true">→</span></button>
+      <button class="explore" data-action="forecasts">All ${total} forecasts</button>
     </div>
     <div class="card focus-list">${
       selected
@@ -433,7 +433,7 @@ function forecastDeck() {
         <span class="focus-name">${identity(s)}<span class="sector-name">${escape(s.sector)}</span></span>
         <span class="focus-values"><span>Est. net return<strong>${estimate(s.net)}</strong></span>
           <span>Chance of gain<strong>${pct(s.win, 1)}</strong></span>
-          <span class="reason">Why this signal? <span aria-hidden="true">→</span></span>
+          <span class="reason">Why this signal? ${ic('info')}</span>
         </span>
         <span class="range-note">Illustrative range <b>${intervalText(scenarioRange(s))}</b></span>
       </button>`,
@@ -700,7 +700,7 @@ function backtests() {
     <tbody>${h.costs.map((k) => `<tr data-fee="${k.bps}" ${feeView !== 'all' && feeView !== String(k.bps) ? 'hidden' : ''}><td>${fee(k.bps)}</td><td>${pct(k.v6.total_return)}</td><td>${pct(k.spy)}</td><td>${points(k.v6.total_return - k.spy)}</td><td>${pct(k.v6.drawdown)}</td><td>${pct(k.spy_drawdown)}</td></tr>`).join('')}</tbody></table></div>
     <p class="caption">Gap is the StockPulse return minus SPY in percentage points (pp). The filter changes only this table. The chart always uses ${fee(c.bps)} per purchase or sale.</p>
   </section>
-  <div class="study-links"><button data-action="method">${ic('info')} Methodology &amp; model changelog</button><a href="#overview">View stock forecasts →</a></div>`
+  <div class="study-links"><button data-action="method">${ic('info')} Methodology &amp; model changelog</button><a href="#overview">View stock forecasts</a></div>`
   $('#cost-filter').onchange = (e) => {
     feeView = e.target.value
     document.querySelectorAll('[data-fee]').forEach((row) => {
@@ -806,7 +806,7 @@ function signalPanel() {
       </div></div>
     <div class="leaderboard">${side(highest, true)}${side(lowest, false)}</div>
     <div class="board-foot"><span>${forecast ? 'Chance of gain, signal price and estimated return after costs. Low estimates can still be positive.' : 'Prices and daily change from ' + marketSource() + '. ' + capNote() + 'Thinly traded stocks can have extreme moves.'}</span>
-      <span class="rank-links"><a href="#intraday">Intraday movers</a><a href="#screener">Open screener →</a></span>
+      <span class="rank-links"><a href="#intraday">Intraday movers</a><a href="#screener">Open screener</a></span>
     </div>`
 }
 function renderSignals() {

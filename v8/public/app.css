@@ -2343,9 +2343,6 @@ html {
 .explore:hover {
   border-color: var(--purple);
 }
-.explore span {
-  font-size: 1.1rem;
-}
 .focus-list {
   display: grid;
   grid-auto-flow: column;
@@ -2408,6 +2405,11 @@ html {
   font-weight: 530;
   color: var(--sub);
   margin-left: 6px;
+}
+.reason .icon {
+  display: none;
+  width: 16px;
+  height: 16px;
 }
 .reason {
   margin-left: auto;
@@ -2684,9 +2686,8 @@ footer > span {
   .reason {
     font-size: 0;
   }
-  .reason span {
+  .reason .icon {
     display: block;
-    font-size: 1.2rem;
   }
   .poll-line {
     gap: 2px;
@@ -2871,11 +2872,14 @@ footer > span {
 }
 @media (max-width: 560px) {
   .status-strip {
-    font-size: 0.725rem;
+    font-size: 0.75rem;
     grid-template-columns: 1fr 1fr;
   }
+  .poll-extra {
+    display: none;
+  }
   .poll-line {
-    font-size: 0.69rem;
+    font-size: 0.75rem;
     white-space: nowrap;
   }
   .window {
@@ -2903,11 +2907,8 @@ footer > span {
     padding: 5px 7px;
     gap: 5px;
   }
-  .explore span {
-    font-size: 0.88rem;
-  }
   .focus-values {
-    font-size: 0.715rem;
+    font-size: 0.75rem;
     gap: 12px;
   }
   .focus-values strong {
@@ -2919,9 +2920,13 @@ footer > span {
     font-size: 0.74rem;
   }
   .focus-stock .reason {
-    display: none;
+    position: absolute;
+    bottom: 13px;
+    right: var(--pad);
+    line-height: 1;
   }
   .range-note {
+    padding-right: 22px;
     margin-left: 37px;
   }
   .forecast-meta {
@@ -2987,7 +2992,6 @@ footer > span {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    font-size: 0.705rem;
   }
   .feed-line {
     flex-basis: 45%;
@@ -3012,7 +3016,7 @@ footer > span {
     padding: 12px;
   }
   .range-note {
-    font-size: 0.72rem;
+    font-size: 0.75rem;
   }
   .focus-name .identity small {
     max-width: 100%;
@@ -3031,12 +3035,6 @@ footer > span {
   }
 }
 @media (max-width: 360px) {
-  .status-strip {
-    font-size: 0.68rem;
-  }
-  .poll-line {
-    font-size: 0.62rem;
-  }
   .focus-name .identity small {
     display: none;
   }

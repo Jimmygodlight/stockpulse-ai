@@ -543,6 +543,10 @@ test('Header separates verified prices from an older forecast and tracks indepen
   )
   const status = () => visibleText(element('.daily-health').innerHTML)
   assert.match(status(), /Forecast pending/)
+  assert.match(
+    element('.daily-health').innerHTML,
+    /aria-label="Forecast pending\. Data status and methodology"/,
+  )
   assert.match(status(), /Prices Dec 22, 2026 Nasdaq/)
   assert.match(status(), /Forecasts Dec 21, 2026 Yahoo Finance \+ SEC/)
   assert.match(status(), /Checks every 5 min/)
