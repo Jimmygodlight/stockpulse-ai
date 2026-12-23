@@ -116,12 +116,12 @@ test('Map links stock details, exposes stale metadata dates, handles sparse sect
   }
   const root = { querySelector: (q) => nodes[q], querySelectorAll: () => buttons }
   const rows = [
-    { ...stock, name: '<script>"', capAsOf: dates[4] },
+    { ...stock, name: 'A&B <ScRiPt>"', capAsOf: dates[4] },
     { ...stock, ticker: 'ZZ', sector: 'Other', day: -0.1 },
   ]
   const stop = mountHeatmap(root, rows, asof)
   assert.match(grid.innerHTML, /data-stock="ABC"/)
-  assert.doesNotMatch(grid.innerHTML, /<script>/)
+  assert.ok(grid.innerHTML.includes('aria-label="ABC · A&amp;B &lt;ScRiPt&gt;&quot; · $12.00 · '))
   assert.match(grid.innerHTML, /\+33.33%/)
   assert.match(key.innerHTML, /Dec 17/)
   grid.onpointerover({ target: { closest: () => ({ dataset: { tile: 0 } }) } })
