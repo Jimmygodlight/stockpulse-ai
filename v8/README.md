@@ -10,14 +10,28 @@ V8 brings the existing V6 paper strategy and V7 benchmark research into a single
 - The **illustrative range** is the estimated net return plus or minus annualized volatility from 63 sessions multiplied by the square root of 40/252. The downside stops at a 100% loss. It has no assigned coverage probability. **Risk, costs & evidence** also shows the 10th and 90th percentiles of the past year’s overlapping 40-session close changes before costs. Both calculations use only prices available in the forecast file.
 - **Market overview** opens on SPY. Select a watchlist row or the symbol above the chart to change stocks. Choose **SPY** to return to the benchmark. Open stock details from the chart, search or screener. **Show on main chart** brings that stock and range to the main chart.
 - **1D** opens a delayed TradingView chart on the Forecasts page or in stock details. Hover, or touch and hold, to inspect a bar’s time in New York (ET). The **Requested** time below the chart records the last refresh.
-- **1W through 1Y** show daily closes. Hover or tap for the weekday, full date and price. Use the arrow keys to step through sessions, Home and End to jump to either edge, and Escape to dismiss. Stocks with less than a week of history have a **Close** option. The watchlist keeps showing daily closing changes and one-month trends.
+- **1W through 1Y** show daily closes. Hover or tap for the weekday, full date and price. Use the arrow keys to step through sessions, Home and End to jump to either edge, and Escape to dismiss. Stocks with less than a week of history have a **Close** option.
+- **Studies** adds simple moving averages over 20, 50 or 200 sessions and Bollinger bands at two population standard deviations above and below the 20-session mean. Calculations use earlier closes even on a short chart. A gap restarts the lookback. The chart shows available studies for a single stock on daily ranges. Switch out of **Compare** or **1D** to use them.
+- **Heatmap** shows up to 24 of the largest eligible US listings by market cap. The number depends on available space. Choose a sector or switch between 1D, 1W and 1M. Color indicates the change over that period. The separate **up** and **down** counts above the chart always open the latest daily gainers and losers in the screener.
+- **Watchlist** changes the return period between 1D, 1W, 1M, 3M and 1Y. Mini charts use the selected period. On 1D the neutral line gives one month of context alongside the daily change. A dash indicates missing history. Click a company in search or the screener to see period returns, its one-year closing range and SEC revenue growth and return on assets where available.
 - **Compare** on the Forecasts page lets you search for a second stock or SPY on ranges from **1W** to **1Y**. Both lines start at 0% on the first shared close. Use the pointer, touch or arrow keys to inspect individual dates. The chart shows its exact dates because the two feeds can publish a session apart. Missing observations leave gaps. Switching to 1D ends the comparison.
 - **[Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday)** shows delayed prices for US leaders or your watchlist, plus separate gainers and losers. Search here to open a one-day chart. Select **View closing prices** to return to the dated snapshot.
 - **Daily signals** shows the 10 biggest gainers and 10 biggest losers by percentage change from the previous close. Choose 5, 10, 20 or 50 rows per side. Use the `$1B+` or `$10B+` market cap filter to exclude small companies whose shares may trade infrequently.
 - **40-session forecast** ranks eligible stocks from V6’s fixed 502-stock roster by estimated net return after costs. A negative forecast indicates expected downside. The paper strategy is long-only and chooses up to three stocks per session. Check the dates above each ranking because quotes and forecasts can update at different times.
 - **Screener** covers 5,210 US listings in the December 18, 2026 snapshot. Press `/` to search for a ticker or company. Try ARM, ASML, RKLB or TSM. Select a stock to see its quote and available price history. A dash means the data or estimate is unavailable. Stars and theme preferences stay in the browser. Select a sector bar on the Forecasts page to filter the screener by sector.
+- **Filters** combines minimum and maximum price, minimum market cap and share volume, minimum and maximum daily move, minimum forecast net return and minimum estimated chance of a gain. An active limit excludes listings without the required data. **Saved** offers three starters and up to 20 named screens. **Export CSV** includes every match in the selected sort order, across pages.
+- **Set alert** in stock details creates a closing-price rule. The bell opens up to 40 rules for editing, rearming or removal. An alert can first trigger at the next confirmed close, including a close exactly at the threshold. The browser checks the latest completed session when it refreshes and skips missed sessions. There is no background service, intraday monitoring, email or push delivery.
 - **Paper portfolio** starts at $10,000. Export the dated journal as CSV. A pending order has no P&L. Open positions are valued as if sold at the last close. Only completed positions count toward the observed win rate.
 - **Backtests** replays the original 502-stock study and a 547-stock study with historical membership. Each point comes from the [V7 evaluation](../evaluation/v7/README.md). The chart uses 0.05% costs per side. The cost filter applies only to the table. The chart keeps the same 0.05% assumption. Both are fixed historical results from January 2, 2025 through December 11, 2026. Expand the model changelog in the methodology dialog for earlier research.
+
+## Personal practice account
+
+Open [Practice](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#practice) or choose **Practice trade** in a stock’s details. Start with $10,000 in virtual cash. Choose a whole number of shares, review the fee and remaining balance, then confirm. The simulator requires a verified close for the most recent completed US trading session. If a quote is pending, wait for the feed to update. A changed quote or account requires a new review.
+
+- Each simulated buy or sell costs 0.05% of the trade value, rounded to cents. Purchases require available cash. Sales require shares you own.
+- Average cost includes purchase fees. Realized profit includes sale fees. Open positions use available closing prices before any exit fee. Missing valuations leave totals blank. Check the date beside each price.
+- The simulator uses the published close. It omits slippage, dividend payments and changes in share counts from splits. A known closing price may be impossible to obtain in actual trading.
+- Export the practice trade history as CSV before resetting or clearing site data. This account, saved screens, watchlist and alerts are local to this browser. Practice trades do not affect the public model journal or its performance.
 
 ## Run locally
 
@@ -86,7 +100,7 @@ The [GitHub Actions workflow](../.github/workflows/stockpulse.yml) runs from `ma
 
 ## Release checks
 
-Run `python -m unittest discover -s tests -p 'test_v8*.py'` for the Python checks. With Node.js 24, run `node --test tests/test_v8*.mjs` to exercise feed revisions, input handling and page selection offline.
+Run `python -m unittest discover -s tests -p 'test_v8*.py'` for the Python checks. With Node.js 24, run `node --test tests/test_v8*.mjs` to test feed revisions, navigation, market map sizing, study calculations, watchlist periods, screener filters, CSV exports, closing alerts and practice accounting offline.
 
 ## Model notes and safeguards
 

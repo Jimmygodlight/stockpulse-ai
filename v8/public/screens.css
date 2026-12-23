@@ -1,0 +1,210 @@
+#screen-tools {
+  margin: -6px var(--pad) 18px;
+  color: var(--sub);
+  font-size: 0.875rem;
+}
+.screen-bar,
+.screen-chips,
+.limits-foot,
+.limits-foot > div,
+.screen-item,
+#screen-panel form[data-form='save'] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.screen-bar,
+.screen-chips,
+.limits-foot,
+#screen-panel form[data-form='save'] {
+  flex-wrap: wrap;
+}
+#screen-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-weight: 520;
+  background: var(--panel);
+}
+#screen-tools button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+#screen-tools .icon {
+  width: 16px;
+  height: 16px;
+}
+.screen-bar [role='status'] {
+  margin-left: auto;
+  color: var(--muted);
+  margin-right: 4px;
+}
+#screen-tools .screen-chips {
+  margin-top: 10px;
+}
+#screen-tools .screen-chips [data-tool='drop'],
+#screen-tools button[aria-expanded='true'] {
+  color: var(--purple);
+  background: var(--soft);
+  border-color: transparent;
+}
+#screen-tools .screen-chips button {
+  font-size: 0.8125rem;
+  min-height: 30px;
+  padding: 4px 9px;
+  border-radius: 16px;
+}
+#screen-tools .screen-chips .icon {
+  width: 14px;
+  height: 14px;
+}
+#screen-panel {
+  margin-top: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.limit-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+#screen-panel input {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  margin-top: 5px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 1rem;
+}
+#screen-panel label {
+  min-width: 0;
+  font-weight: 510;
+}
+#screen-panel input:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 2px;
+}
+#screen-panel [data-form='save'] label {
+  flex: 1;
+  min-width: min(100%, 200px);
+}
+#screen-panel form[data-form='save'] {
+  align-items: end;
+}
+#screen-panel [data-form='save'] p {
+  width: 100%;
+}
+#screen-panel p,
+.screen-item span {
+  font-size: 0.8125rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+#screen-panel [role='alert'] {
+  color: var(--red);
+  margin-top: 8px;
+}
+#screen-panel [role='alert']:empty {
+  display: none;
+}
+.limits-foot {
+  margin-top: 16px;
+  justify-content: space-between;
+}
+#screen-panel [data-tool='clear'],
+#screen-tools .screen-chips [data-tool='clear'],
+#screen-panel [data-tool='remove'] {
+  background: transparent;
+  border-color: transparent;
+}
+#screen-panel button.apply-screen {
+  color: var(--panel);
+  background: var(--purple);
+  border-color: transparent;
+  min-height: 42px;
+}
+#screen-panel button.apply-screen:hover {
+  background: var(--purple);
+  color: var(--panel);
+  filter: brightness(1.08);
+}
+.screen-library h3 {
+  font-size: 0.875rem;
+  margin-bottom: 6px;
+}
+.screen-library h3:not(:first-child) {
+  margin-top: 15px;
+}
+.screen-item {
+  padding-block: 3px;
+}
+#screen-panel .screen-item button:first-child {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  justify-content: start;
+  text-align: left;
+  gap: 2px;
+}
+#screen-panel .screen-item b {
+  font-weight: 560;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+#screen-panel [data-tool='delete'] {
+  color: var(--red);
+}
+@media (max-width: 790px) {
+  .limit-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .limits-foot > div {
+    margin-left: auto;
+  }
+  .screen-bar {
+    gap: 6px;
+  }
+  #screen-tools .screen-bar button {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 650px) {
+  #screen-tools {
+    font-size: 0.8125rem;
+  }
+  #screen-tools .screen-bar {
+    display: grid;
+    grid-template-columns: auto auto auto;
+  }
+  .screen-bar [role='status'] {
+    grid-column: span 2;
+    margin-left: 0;
+  }
+  #screen-panel {
+    padding: 12px;
+  }
+  #screen-tools .screen-bar button {
+    padding-inline: 5px;
+    min-height: 39px;
+    gap: 5px;
+  }
+}
+@media (max-width: 440px) {
+  #screen-tools .screen-bar .icon {
+    display: none;
+  }
+  #screen-tools .screen-bar button {
+    padding-inline: 3px;
+  }
+}

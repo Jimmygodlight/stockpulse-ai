@@ -11,6 +11,11 @@
     <link rel="icon" href="mark.svg" />
     <link rel="preload" as="font" type="font/woff2" crossorigin href="inter.woff2" />
     <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="screens.css" />
+    <link rel="stylesheet" href="studies.css" />
+    <link rel="stylesheet" href="heatmap.css" />
+    <link rel="stylesheet" href="alerts.css" />
+    <link rel="stylesheet" href="workspace.css" />
     <script type="module" src="app.js"></script>
   </head>
   <body>
@@ -31,19 +36,23 @@
             ><kbd>/</kbd>
           </button>
           <button
+            class="iconbtn alert-center"
+            aria-label="Closing price alerts"
+            title="Closing price alerts"
+            data-action="alerts"
+          >
+            <svg class="icon" aria-hidden="true"><use href="icons.svg#bell" /></svg
+            ><span id="alert-count" hidden></span>
+          </button>
+          <button
             class="iconbtn"
             aria-label="Toggle color theme"
             id="theme"
             data-action="theme"
           ></button>
-          <a
-            class="iconbtn"
-            href="https://github.com/Jimmygodlight/stockpulse-ai"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="StockPulse on GitHub"
-            ><svg class="brand-icon"><use href="icons.svg#github" /></svg
-          ></a>
+          <a href="#practice" class="go-practice" aria-label="Practice account"
+            ><svg class="icon" aria-hidden="true"><use href="icons.svg#wallet" /></svg>Practice</a
+          >
         </div>
       </div>
     </header>
@@ -58,6 +67,14 @@
         >Historical backtests do not guarantee future performance. For education and research only.
         StockPulse does not provide financial advice.</span
       ><button data-action="method">Methodology &amp; model changelog</button>
+      <a
+        class="iconbtn"
+        href="https://github.com/Jimmygodlight/stockpulse-ai"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="StockPulse on GitHub"
+        ><svg class="brand-icon"><use href="icons.svg#github" /></svg
+      ></a>
     </footer>
     <dialog id="dialog" aria-labelledby="title"></dialog>
     <div id="toast" aria-live="polite"></div>

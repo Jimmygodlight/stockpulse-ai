@@ -1,0 +1,203 @@
+/* Closing alerts are local to this browser and use completed sessions. */
+.alerts h2 {
+  padding-right: 32px;
+}
+.alerts p,
+.alert-message,
+.alert-error {
+  font-size: 0.875rem;
+  color: var(--sub);
+}
+.alert-note {
+  margin: 12px 0 18px;
+}
+.alert-edit .alert-note {
+  margin-bottom: 0;
+}
+.alerts .input {
+  min-width: 0;
+  max-width: none;
+  min-height: 44px;
+  font-size: 1rem;
+}
+.alerts .input input {
+  font-size: 1rem;
+}
+.alert-line,
+.alert-buttons,
+.alert-results button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.alert-results {
+  max-height: 34dvh;
+  overflow-y: auto;
+}
+.alert-results button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: right;
+  border-radius: 8px;
+  padding: 10px 8px;
+  font-size: 0.92rem;
+}
+.alert-results button:hover {
+  background: var(--hover);
+}
+.alert-results button:focus-visible {
+  outline-offset: -2px;
+}
+.alert-results button > span:last-child {
+  flex-shrink: 0;
+}
+.alert-results small {
+  display: block;
+  color: var(--muted);
+}
+.alert-results p,
+.alert-error:not(:empty),
+.alert-message:not(:empty) {
+  margin-top: 12px;
+}
+.alert-error:not(:empty) {
+  color: var(--red);
+}
+.alert-message:not(:empty) {
+  color: var(--purple);
+}
+.alert-empty {
+  text-align: center;
+  padding: 28px 0 8px;
+}
+.alert-empty strong {
+  font-weight: 600;
+}
+.alert-empty p,
+.alert-item p {
+  margin-top: 5px;
+}
+.alert-list {
+  margin-top: 8px;
+}
+.alert-item {
+  padding: 16px 0;
+}
+.alert-item + .alert-item {
+  border-top: 1px solid var(--line);
+}
+.alert-item:last-child {
+  padding-bottom: 0;
+}
+.alert-line {
+  flex-wrap: wrap;
+}
+.alert-line button {
+  font-weight: 650;
+  color: var(--purple);
+}
+.alert-line b {
+  font-weight: 520;
+  font-size: 0.92rem;
+}
+.alert-badge {
+  margin-left: auto;
+  border-radius: 6px;
+  padding: 3px 7px;
+  font-size: 0.8rem;
+  font-weight: 560;
+  color: var(--sub);
+  background: var(--hover);
+}
+.alert-badge.hit {
+  color: var(--purple);
+  background: var(--soft);
+}
+.alert-buttons {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.alert-buttons button {
+  font-size: 0.875rem;
+  font-weight: 520;
+  min-height: 36px;
+  padding: 6px 13px;
+  color: var(--sub);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.alert-buttons button:not(:disabled):hover {
+  border-color: var(--purple);
+}
+.alert-buttons [data-remove]:hover {
+  color: var(--red);
+}
+.alert-buttons [data-rearm] {
+  color: var(--purple);
+}
+.alert-quote {
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 14px;
+  margin: 19px 0 16px;
+}
+.alert-quote p {
+  margin-top: 9px;
+}
+.alert-edit .switch {
+  width: 100%;
+  margin-bottom: 16px;
+}
+.alert-edit .switch button {
+  min-height: 35px;
+  flex: 1;
+}
+.alert-edit label[for] {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 550;
+  font-size: 0.925rem;
+}
+.alert-steps button {
+  flex: 1;
+  padding: 5px;
+}
+#alert-guide {
+  margin-top: 12px;
+}
+.alert-submit {
+  margin-top: 20px;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.alert-submit button {
+  min-height: 42px;
+}
+.alert-submit button[type='submit'] {
+  color: var(--panel);
+  background: var(--purple);
+  border-color: var(--purple);
+  font-weight: 620;
+}
+@media (max-width: 440px) {
+  .alert-buttons button {
+    padding: 5px 9px;
+  }
+  .alert-edit .switch button {
+    padding: 0 4px;
+  }
+  .alert-item .alert-buttons button {
+    min-height: 40px;
+  }
+  .alert-results button {
+    padding: 10px 2px;
+  }
+  .alert-results .logo {
+    display: none;
+  }
+  .alert-line b {
+    width: 100%;
+    order: 3;
+  }
+}

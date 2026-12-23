@@ -1,3 +1,8 @@
+import { createPractice } from './practice-view.js'
+import { createAlerts } from './alerts.js'
+import { mountScreens, passesLimits } from './screens.js'
+import { studyControls, studySeries, toggleStudy } from './studies.js'
+import { mountHeatmap } from './heatmap.js'
 import { forecastWindow, scenarioRange, historicalRange, signalDrivers } from './forecast.js'
 import { expectedClose, watchFeeds } from './freshness.js'
 import { dayChart, intradayPage, intradayQuote, mountIntraday } from './intraday.js'
@@ -14,6 +19,7 @@ const views = {
   intraday: 'Intraday market',
   screener: 'Stock screener',
   portfolio: 'Paper portfolio',
+  practice: 'Practice account',
   backtests: 'Backtests',
 }
 const periods = { '1W': 5, '1M': 21, '3M': 63, '6M': 126, '1Y': 252 }
@@ -56,8 +62,10 @@ const get = (key, other) => {
 const save = (key, val) => {
   try {
     localStorage.setItem('sp8.' + key, JSON.stringify(val))
+    return true
   } catch {
     notify('Storage blocked. Changes last for this session.')
+    return false
   }
 }
 
@@ -74,6 +82,10 @@ let cohort = 'expanded',
   detail = '',
   detailRange = '1Y',
   portfolioFilter = 'All'
+let studies = [],
+  detailStudies = [],
+  mapActive = false
+let watchRange = '1D'
 let screen = { term: '', sector: '', mode: 'All stocks', sort: 'cap', desc: true, page: 1 }
 function theme(value) {
   document.documentElement.dataset.theme = value
@@ -303,7 +315,7 @@ function priceView(s, period, isDetail = false, other = null, pair = null) {
     const diff = last(s) - s.prices.at(-1 - periods[period])
     body = `<div class="quote-value"><strong>${dollars(last(s))}</strong><span class="change ${tone(move)}">${move > 0 ? '+' : ''}${diff.toFixed(last(s) < 1 ? 4 : 2)} (${signedPercent(move)})</span><span class="period${!isDetail && s.asof !== marketDate() ? ' dated' : ''}">${period}${!isDetail && s.asof !== marketDate() ? ' · ' + dateLabel(s.asof, false) : ''}</span>
       ${isDetail ? '' : `<button class="reload compare" title="Compare performance" data-action="compare" aria-haspopup="dialog">${ic('layers-3')}<span>Compare</span></button>`}
-      </div>${chartBox(s.ticker + ' close in USD')}`
+      </div>${studyControls(s, isDetail ? detailStudies : studies, periods[period])}${chartBox(s.ticker + ' close in USD')}`
   }
   return {
     html: `<div class="quote${period === '1D' ? ' day-view' : ''}${period === 'Close' ? ' short-view' : ''}">${head}${body}${period === '1D' || period === 'Close' ? '' : quoteCaption(s, other, pair)}</div>`,
@@ -335,12 +347,21 @@ function priceView(s, period, isDetail = false, other = null, pair = null) {
           values: s.prices.slice(n),
           color: change(s, periods[period]) < 0 ? 'var(--red)' : 'var(--green)',
         },
+        ...studySeries(s, periods[period], isDetail ? detailStudies : studies),
       ])
     },
   }
 }
 
 function overviewChart() {
+  if (mapActive)
+    return {
+      html: '',
+      plot(root) {
+        clearCharts()
+        return mountHeatmap(root, stocks, marketDate())
+      },
+    }
   const s = byTicker[symbol] ?? byTicker.SPY
   symbol = s.ticker
   range = chartRange(s, range)
@@ -358,13 +379,24 @@ function refreshChart() {
   const root = $('.benchmark')
   const view = overviewChart()
   root.innerHTML = view.html
+  document
+    .querySelectorAll('[data-market-view]')
+    .forEach((b) =>
+      b.setAttribute(
+        'aria-pressed',
+        String(b.dataset.marketView === (mapActive ? 'map' : 'chart')),
+      ),
+    )
   stopHero = view.plot(root)
   document
     .querySelectorAll('.watch-row')
-    .forEach((row) => row.setAttribute('aria-pressed', String(row.dataset.chart === symbol)))
+    .forEach((row) =>
+      row.setAttribute('aria-pressed', String(!mapActive && row.dataset.chart === symbol)),
+    )
 }
 function selectChart(t, period = range, other = '') {
   if (dlg.open) dlg.close()
+  mapActive = false
   symbol = t
   range = period
   compareTo = other
@@ -378,13 +410,63 @@ function selectChart(t, period = range, other = '') {
     $('.benchmark').scrollIntoView({ block: 'start' })
 }
 
+function breadthBar() {
+  const date = marketDate()
+  let rising = 0,
+    falling = 0,
+    flat = 0
+  for (const stock of stocks) {
+    if (stock.asof !== date || !Number.isFinite(stock.day)) continue
+    if (stock.day > 0) rising++
+    else if (stock.day < 0) falling++
+    else flat++
+  }
+  const total = rising + falling + flat
+  if (!total) return ''
+  return `<div class="breadth-meter" role="group" aria-label="Changes at the ${dateLabel(date)} close">
+  <button data-breadth="up" class="up">${rising.toLocaleString('en-US')} up</button>
+  <span class="distribution" title="${flat} unchanged · ${dateLabel(date)}"><i style="width:${(100 * rising) / total}%"></i><i style="width:${(100 * falling) / total}%"></i></span>
+  <button data-breadth="down" class="down">${falling.toLocaleString('en-US')} down</button><span class="breadth-date">${dateLabel(date, false)} close</span></div>`
+}
+
+function insight(s) {
+  const raw = modelByTicker[s.ticker]
+  const history = s.prices.slice(-253)
+  const full = history.length === 253 && history.every((p) => Number.isFinite(p) && p > 0)
+  const low = full ? Math.min(...history) : 0,
+    high = full ? Math.max(...history) : 0
+  const point = high > low ? (100 * (last(s) - low)) / (high - low) : 50
+  const facts = raw?.filed && (Number.isFinite(raw.roa) || Number.isFinite(raw.growth))
+  const hasHistory = history.length >= 6
+  if (!hasHistory && !facts) return ''
+  return `<section class="insight">
+    ${
+      hasHistory
+        ? `<h3>Price performance <span>Through ${dateLabel(s.asof)}</span></h3>
+      <div class="horizons">${Object.entries(periods)
+        .map(([label, n]) => `<div>${label}${delta(change(s, n))}</div>`)
+        .join('')}</div>`
+        : ''
+    }
+    ${full ? `<div class="year-band"><span>1Y closing range</span><b>${dollars(low)}</b><span class="year-track"><i style="left:${point}%"></i></span><b>${dollars(high)}</b></div>` : ''}
+    ${facts ? `<div class="filing"><span>SEC filing · ${dateLabel(raw.filed)}</span><span>Revenue growth <b>${pct(raw.growth, 1, true)}</b></span><span>Return on assets <b>${pct(raw.roa, 1)}</b></span></div>` : ''}
+  </section>`
+}
+
 function watchlist() {
   const asof = marketDate()
-  return `<div class="card-head"><h2>Watchlist</h2><span class="watch-note" title="One-month trend and daily change at the close">${dateLabel(asof, false)} close · 1D %</span>${action('manage', 'Edit watchlist', 'plus')}</div><div class="watch-rows">${
+  // A daily snapshot cannot supply intraday points. Keep the one-month
+  // reference neutral on 1D, then line up both horizons on longer ranges.
+  const trend = watchRange === '1D' ? '1M' : watchRange
+  const sessions = periods[trend]
+  return `<div class="card-head"><h2>Watchlist</h2><span class="watch-note">${trend} trend · ${dateLabel(asof, false)} close</span>${action('manage', 'Edit watchlist', 'plus')}</div>
+  <div class="watch-options"><span>Change</span><div class="switch" role="group" aria-label="Watchlist price change">${['1D', '1W', '1M', '3M', '1Y'].map((k) => `<button data-watch-range="${k}" aria-pressed="${watchRange === k}">${k}</button>`).join('')}</div></div>
+  <div class="watch-rows">${
     watch
       .map((t) => {
         const s = byTicker[t]
-        return `<button class="watch-row" data-chart="${t}" aria-pressed="${t === symbol}" title="Chart ${t} · ${dateLabel(s.asof)} close">${identity(s, s.asof === asof ? s.name : dateLabel(s.asof, false) + ' close')}${s.prices.length >= 22 ? spark(s.prices) : '<span class="short-trail">—</span>'}<span class="price"><strong>${dollars(last(s))}</strong>${delta(change(s))}</span></button>`
+        const trace = spark(s.prices, sessions, watchRange === '1D')
+        return `<button class="watch-row" data-chart="${t}" aria-pressed="${!mapActive && t === symbol}" title="Chart ${t} · ${dateLabel(s.asof)} close · ${trend} trend and ${watchRange} change">${identity(s, s.asof === asof ? s.name : dateLabel(s.asof, false) + ' close')}${trace || '<span class="short-trail">—</span>'}<span class="price"><strong>${dollars(last(s))}</strong>${delta(change(s, periods[watchRange] || 1))}</span></button>`
       })
       .join('') ||
     '<button class="empty" data-action="manage">Choose stocks for your watchlist</button>'
@@ -449,7 +531,9 @@ function overview() {
   const view = overviewChart()
   main.innerHTML =
     forecastDeck() +
-    `<h2 class="section-title">Market overview</h2>
+    `<div class="market-heading"><h2 class="section-title">Market overview</h2>
+      ${breadthBar()}
+      <div class="switch" role="group" aria-label="Market view"><button data-market-view="chart" aria-pressed="${!mapActive}">${ic('chart-line')}Chart</button><button data-market-view="map" aria-pressed="${mapActive}">${ic('layout-dashboard')}Heatmap</button></div></div>
     <div class="overview">
     <section class="card benchmark">${view.html}</section>
     <section class="card watch">${watchlist()}</section>
@@ -473,6 +557,7 @@ function screener() {
     <div class="filters">${choices(['All stocks', 'Gainers', 'Losers', 'Forecasts', 'Paper picks', 'Watchlist'], screen.mode, 'mode')}
     <label class="input">${ic('search')}<input id="query" type="search" aria-label="Filter by stock" placeholder="Ticker or company"></label>
     <label class="select"><select id="sector" aria-label="Filter by sector"><option value="">All sectors</option>${sectors.map((v) => `<option ${v === screen.sector ? 'selected' : ''}>${escape(v)}</option>`).join('')}</select>${ic('chevron-down')}</label></div>
+    <div id="screen-tools"></div>
     <p class="table-key">Forecasts · ${windowLabel()} · Cutoff ${dateLabel(data.asof)}<br>Rank reflects trend, revenue growth and financial quality. Gain chance and net return are estimates after costs. Volatility measures recent daily swings scaled to a year.${['Forecasts', 'Paper picks'].includes(screen.mode) ? ' Ranges illustrate risk and have no assigned probability.' : ''}</p>
     <div id="table"></div></section><p class="caption">${marketSource()} · ${capNote()}Older prices show their own dates. Yahoo Finance + SEC forecasts update overnight. A dash means data or a forecast is unavailable.</p>`
   $('#query').value = screen.term
@@ -544,6 +629,7 @@ function table() {
   const rows = (screen.mode === 'Watchlist' ? allQuotes : stocks).filter(
     (s) =>
       matches(s, screen.term) &&
+      passesLimits(s, screen.limits, marketDate()) &&
       (!screen.sector || screen.sector === s.sector) &&
       (screen.mode === 'All stocks' ||
         (screen.mode === 'Gainers' && s.asof === marketDate() && s.day > 0) ||
@@ -568,6 +654,19 @@ function table() {
     if (x == null || y == null) return (x == null) - (y == null)
     if (x === y) return a.ticker.localeCompare(b.ticker)
     return (screen.desc ? -1 : 1) * (typeof x === 'string' ? x.localeCompare(y) : x - y)
+  })
+  mountScreens($('#screen-tools'), {
+    screen,
+    rows,
+    marketDate: marketDate(),
+    cutoff: data.asof,
+    get,
+    save,
+    notify,
+    onChange(next) {
+      screen = next
+      screener()
+    },
   })
   const limit = 25,
     pages = Math.max(1, Math.ceil(rows.length / limit))
@@ -604,7 +703,7 @@ function portfolio() {
     (s) => portfolioFilter === 'All' || s.status === portfolioFilter.toLowerCase(),
   )
   main.innerHTML =
-    title() +
+    title('<a class="reload" href="#practice">' + ic('wallet') + 'My practice account</a>') +
     `<section class="card performance">
     <div class="card-head"><h2>Forward performance</h2><span class="badge">Simulated</span></div>
     <div class="stats">${metric('Value if closed now', dollars(p.nav))}${metric('Net return', delta(p.net))}${metric('SPY return', delta(p.spy))}${metric('Completed wins', pct(p.winRate, 1))}</div>
@@ -919,10 +1018,13 @@ function stock(t) {
   detailRange = chartRange(s, detailRange)
   const view = priceView(s, detailRange, true)
   modal(
-    (modelByTicker[t]?.eligible ? modelPanel(s, pick(t)) : '') +
+    `<div class="stock-toolbar">${identity(s)}<div><button data-action="setAlert" class="reload">${ic('bell')}Set alert</button>
+    <button data-practice="${t}" class="practice-button">${ic('wallet')}Practice trade</button></div></div>` +
+      (modelByTicker[t]?.eligible ? modelPanel(s, pick(t)) : '') +
       view.html +
       `<div class="quote-cta"><span>Close · ${dateLabel(s.asof)} · ${dollars(last(s))}</span><button class="reload" data-action="onChart">${ic('chart-line')}Show on main chart</button></div>` +
       listingFacts(s) +
+      insight(s) +
       (modelByTicker[t]?.eligible ? '' : modelPanel(s, pick(t))),
     'detail',
   )
@@ -932,6 +1034,7 @@ function stock(t) {
 function search(kind = 'stock') {
   const labels = {
     stock: 'Search stocks',
+    practice: 'Choose a stock to practice',
     star: 'Edit watchlist',
     chart: 'Change chart symbol',
     pair: 'Compare ' + symbol + ' with',
@@ -952,7 +1055,7 @@ function search(kind = 'stock') {
           .sort((a, b) => relevance(a, key) - relevance(b, key) || (b.cap || 0) - (a.cap || 0))
       : [
           ...new Set([
-            ...(selecting ? ['SPY'] : []),
+            ...(selecting || kind === 'practice' ? ['SPY'] : []),
             ...watch,
             ...data.picks.map((p) => p.ticker),
             'MSFT',
@@ -1004,6 +1107,10 @@ function method() {
     <p>${windowLabel()}. We estimate the return from the next open to the close of the 40th trading session, with costs of 0.05% each way. Chance of gain is the estimated probability of finishing above zero after costs. These estimates can be poorly calibrated.</p>
     <p>The illustrative range adds and subtracts one volatility estimate from the expected return. We measure 63 daily returns, annualize their standard deviation and scale it by the square root of 40/252. This is a risk illustration without a guaranteed confidence level. Losses can be larger.</p>
     <p>${data.stocks.filter((s) => s.eligible).length} of ${data.stocks.length - 1} stocks have estimates. The paper strategy ranks candidates by price trend (60%), revenue growth (30%) and financial quality (10%). It can select up to three stocks in different sectors and adjusts exposure using SPY volatility. Its fixed stock list introduces survivorship bias.</p>
+    <h3>Research tools</h3>
+    <p>Moving averages use the last 20, 50 or 200 closing prices. The two Bollinger bands sit two standard deviations above and below the 20-session average. Lines begin only after enough consecutive closes. These overlays do not change the model.</p>
+    <p>Closing price alerts check the latest verified daily close when this page checks for updates. They can miss sessions while the page is closed. Alerts, saved screens and practice trades stay in this browser.</p>
+    <p>Practice trades simulate an immediate fill at a known closing price with 0.05% costs per side. This separate account cannot send orders or change published paper results. It does not model dividends, share-count changes from splits or slippage.</p>
     <h3>Data status</h3>
     <p>${marketFeed ? `${label(marketVerified)} · ${marketFeed.stocks.length.toLocaleString('en-US')} US listings from ${directorySource()} through ${dateLabel(marketFeed.asof)}. ${capNote()}` : 'US price directory unavailable. Showing the research list.'}
     ${label(modelVerified)} · Forecasts and SPY through ${dateLabel(data.asof)} use adjusted Yahoo Finance prices. Latest SEC filing used · ${dateLabel(data.filingsAsOf)}.</p>
@@ -1036,7 +1143,7 @@ function render() {
   updateClock()
   document.title = views[page] + ' · StockPulse'
   document
-    .querySelectorAll('nav a')
+    .querySelectorAll('nav a,.go-practice')
     .forEach((a) =>
       a.hash === '#' + page
         ? a.setAttribute('aria-current', 'page')
@@ -1048,6 +1155,9 @@ function render() {
       break
     case 'screener':
       screener()
+      break
+    case 'practice':
+      main.innerHTML = practice.dashboard()
       break
     case 'portfolio':
       portfolio()
@@ -1071,7 +1181,62 @@ function toggleStar(t) {
     .forEach((b) => b.setAttribute('aria-pressed', String(watch.includes(b.dataset.star))))
   notify(t + (watch.includes(t) ? ' added to' : ' removed from') + ' watchlist')
 }
+function verifiedQuote(s) {
+  if (s.listed && s.asof === marketFeed?.asof) return marketVerified
+  return !!s.model && modelVerified && s.asof === data.asof
+}
+const alerts = createAlerts({
+  get,
+  save,
+  notify,
+  modal,
+  dlg,
+  identity,
+  stock,
+  quoteSource,
+  quotes: () => byTicker,
+  verified: verifiedQuote,
+  onCount(n) {
+    const badge = $('#alert-count')
+    if (badge) {
+      badge.textContent = String(n)
+      badge.hidden = n === 0
+    }
+    $('[data-action="alerts"]')?.setAttribute?.(
+      'aria-label',
+      n ? 'Closing price alerts, ' + n + ' triggered' : 'Closing price alerts',
+    )
+  },
+})
+function showPractice() {
+  if (dlg.open) dlg.close()
+  if (page === 'practice') render()
+  else location.hash = 'practice'
+}
+const practice = createPractice({
+  get,
+  save,
+  notify,
+  modal,
+  dlg,
+  identity,
+  quotes: () => byTicker,
+  verified: verifiedQuote,
+  source: quoteSource,
+  icon: ic,
+  redraw: showPractice,
+})
+window.addEventListener('storage', (e) => {
+  if (e.key === 'sp8.practice-v1' && page === 'practice') render()
+})
 const actions = {
+  alerts: () => alerts.open(),
+  setAlert: () => alerts.open(detail),
+  chartAlert: () => alerts.open(symbol),
+  newTrade: () => search('practice'),
+  resetAccount: practice.reset,
+  receipts: practice.exportLog,
+  toPractice: showPractice,
   sync: () => refreshFeeds(true),
   theme() {
     const value = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'
@@ -1094,10 +1259,14 @@ const actions = {
     $('[data-action="compare"]')?.focus()
   },
   details() {
+    detailStudies = studies
     detailRange = range
     stock(symbol)
   },
-  onChart: () => selectChart(detail, detailRange),
+  onChart() {
+    studies = detailStudies
+    selectChart(detail, detailRange)
+  },
   closePrice() {
     detailRange = '1Y'
     stock(detail)
@@ -1106,7 +1275,7 @@ const actions = {
   download,
   close: () => dlg.close(),
   reset() {
-    screen = { ...screen, term: '', mode: 'All stocks', sector: '', page: 1 }
+    screen = { term: '', mode: 'All stocks', sector: '', sort: 'cap', desc: true, page: 1 }
     screener()
   },
 }
@@ -1127,7 +1296,28 @@ document.addEventListener('click', (e) => {
   const d = b.dataset
   if ((d.action === 'theme' || data) && Object.hasOwn(actions, d.action)) actions[d.action]()
   else if (!data) return
-  else if (d.star && Object.hasOwn(byTicker, d.star)) toggleStar(d.star)
+  else if (d.practice && Object.hasOwn(byTicker, d.practice))
+    practice.ticket(d.practice, d.side === 'sell' ? 'sell' : 'buy')
+  else if (d.marketView) {
+    mapActive = d.marketView === 'map'
+    refreshChart()
+  } else if (d.breadth) {
+    screen = {
+      term: '',
+      mode: d.breadth === 'up' ? 'Gainers' : 'Losers',
+      sort: 'day',
+      desc: d.breadth === 'up',
+      sector: '',
+      page: 1,
+    }
+    location.hash = 'screener'
+  } else if (d.watchRange) {
+    const scroll = $('.watch-rows')?.scrollTop
+    watchRange = d.watchRange
+    $('.watch').innerHTML = watchlist()
+    if (scroll) $('.watch-rows').scrollTop = scroll
+    if (e.detail === 0) $('.watch [aria-pressed="true"][data-watch-range]')?.focus()
+  } else if (d.star && Object.hasOwn(byTicker, d.star)) toggleStar(d.star)
   else if (d.stock && Object.hasOwn(byTicker, d.stock)) {
     detailRange = '1Y'
     if (page === 'intraday') showNow(d.stock)
@@ -1140,6 +1330,27 @@ document.addEventListener('click', (e) => {
     selectChart(d.chart)
   } else if (d.pair && comparison(byTicker[symbol], byTicker[d.pair], range)) {
     selectChart(symbol, range, d.pair)
+  } else if (d.study) {
+    const ticker = dlg.open ? detail : symbol
+    const selected = dlg.open ? detailStudies : studies
+    const next = toggleStudy(
+      byTicker[ticker],
+      selected,
+      d.study,
+      periods[dlg.open ? detailRange : range],
+    )
+    if (next === selected) return
+    const root = dlg.open ? dlg : $('.benchmark')
+    if (dlg.open) {
+      const scroll = dlg.scrollTop
+      detailStudies = next
+      stock(detail)
+      dlg.scrollTop = scroll
+    } else {
+      studies = next
+      refreshChart()
+    }
+    if (e.detail === 0) root.querySelector('[data-study="' + d.study + '"]')?.focus()
   } else if (d.period) {
     const root = dlg.open ? dlg : $('.benchmark')
     const s = byTicker[dlg.open ? detail : symbol]
@@ -1170,7 +1381,14 @@ document.addEventListener('click', (e) => {
     screen.page = 1
     screener()
   } else if (d.sector) {
-    screen = { ...screen, term: '', sector: sectors[d.sector], mode: 'All stocks', page: 1 }
+    screen = {
+      term: '',
+      sector: sectors[d.sector],
+      mode: 'All stocks',
+      sort: 'cap',
+      desc: true,
+      page: 1,
+    }
     location.hash = 'screener'
   } else if (d.sort) {
     screen.desc = screen.sort === d.sort ? !screen.desc : d.sort !== 'ticker'
@@ -1374,6 +1592,7 @@ async function refreshFeeds(manual = false) {
   } finally {
     checking = false
     updateClock()
+    alerts.check()
   }
 }
 start()

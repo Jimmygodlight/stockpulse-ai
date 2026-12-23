@@ -1,0 +1,156 @@
+.market-map {
+  --tile-gain: #017556;
+  --tile-loss: #bf3349;
+  --tile-base: #262d3b;
+  --tile-ink: white;
+  height: 100%;
+  padding: var(--pad) var(--pad) 14px;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+:root[data-theme='light'] .market-map {
+  --tile-gain: #60d4ad;
+  --tile-loss: #ff8e9e;
+  --tile-base: #eff2f7;
+  --tile-ink: #0e1925;
+}
+.map-top,
+.map-info,
+.map-scale,
+.map-scale span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.map-top h2 {
+  white-space: nowrap;
+}
+.map-top .select {
+  margin-left: auto;
+  flex: 0 1 204px;
+  min-width: 0;
+}
+.map-top select {
+  text-overflow: ellipsis;
+  padding: 0 25px 0 10px;
+}
+.map-top .select .icon {
+  right: 7px;
+  top: 10px;
+}
+.map-top .switch {
+  flex-shrink: 0;
+}
+.map-info,
+.map-scale {
+  font-size: 0.79rem;
+  color: var(--sub);
+  justify-content: space-between;
+  white-space: nowrap;
+}
+.map-info {
+  margin: 10px 0;
+}
+.map-info span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.map-info time {
+  color: var(--muted);
+}
+.map-cells {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin-inline: -1px;
+}
+.map-cells button {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  font-size: var(--label);
+  color: var(--tile-ink);
+  background: color-mix(in srgb, var(--ramp) var(--level), var(--tile-base));
+  border: 1.5px solid var(--panel);
+  border-radius: 6px;
+  line-height: 1.25;
+  overflow: hidden;
+  font-weight: 530;
+}
+.map-cells button b {
+  font-weight: 690;
+  letter-spacing: -0.025em;
+}
+.map-cells button span {
+  font-size: clamp(0.72rem, 0.89em, 0.925rem);
+}
+.map-cells button small {
+  margin-bottom: 3px;
+  font-size: 0.8rem;
+}
+.map-cells button:is(:hover, :focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: -3px;
+}
+.map-scale {
+  margin-top: 9px;
+}
+.map-scale span {
+  gap: 6px;
+}
+.map-scale i {
+  width: clamp(60px, 21cqi, 140px);
+  height: 8px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--tile-loss), var(--tile-base), var(--tile-gain));
+}
+@container (max-width:490px) {
+  .map-top h2 {
+    display: none;
+  }
+  .map-top .switch button {
+    padding: 0 8px;
+  }
+  .map-top .select {
+    flex: 1;
+    margin: 0;
+  }
+  .map-info,
+  .map-scale {
+    font-size: 0.75rem;
+  }
+  .map-scale,
+  .map-scale span {
+    gap: 4px;
+  }
+}
+@container (max-width:370px) {
+  .map-top {
+    gap: 6px;
+  }
+  .map-top .switch button {
+    font-size: 0.8rem;
+    padding: 0 6px;
+  }
+  .map-top select {
+    font-size: 0.8rem;
+  }
+  .map-info,
+  .map-scale {
+    flex-wrap: wrap;
+    gap: 1px 6px;
+  }
+  .map-info {
+    margin-block: 6px;
+  }
+  .map-info span {
+    flex: 0 0 100%;
+  }
+  .map-scale i {
+    width: 50px;
+  }
+}
