@@ -1,4 +1,4 @@
-# StockPulse V8
+# StockPulse
 
 [Open the dashboard](https://stockpulse-v8.elated-basil-3696.chatgpt.site/) · [Latest data](https://github.com/Jimmygodlight/stockpulse-ai/tree/v8-data) · [Daily job](https://github.com/Jimmygodlight/stockpulse-ai/actions/workflows/stockpulse.yml)
 
@@ -6,16 +6,18 @@ V8 brings the existing V6 paper strategy and V7 benchmark research into a single
 
 ## Use the dashboard
 
-- **Overview** opens on SPY. Select a watchlist row or the symbol above the chart to change stocks. Choose **SPY** to return to the benchmark. Open stock details from the chart, search or screener. **Show on overview** brings that stock and range to the main chart.
-- **1D** opens a delayed TradingView chart on Overview or in stock details. Hover, or touch and hold, to inspect a bar’s time in New York (ET). The **Requested** time below the chart records the last refresh.
+- **Forecasts** opens with the latest paper selections. **All forecasts** opens the eligible list sorted by ranking score. Click a stock for the cutoff date, scheduled trade window, risk, estimated chance of a gain and the two most influential ranking factors.
+- The **illustrative range** is the estimated net return plus or minus annualized volatility from 63 sessions multiplied by the square root of 40/252. The downside stops at a 100% loss. It has no assigned coverage probability. **Risk, costs & evidence** also shows the 10th and 90th percentiles of the past year’s overlapping 40-session close changes before costs. Both calculations use only prices available in the forecast file.
+- **Market overview** opens on SPY. Select a watchlist row or the symbol above the chart to change stocks. Choose **SPY** to return to the benchmark. Open stock details from the chart, search or screener. **Show on main chart** brings that stock and range to the main chart.
+- **1D** opens a delayed TradingView chart on the Forecasts page or in stock details. Hover, or touch and hold, to inspect a bar’s time in New York (ET). The **Requested** time below the chart records the last refresh.
 - **1W through 1Y** show daily closes. Hover or tap for the weekday, full date and price. Use the arrow keys to step through sessions, Home and End to jump to either edge, and Escape to dismiss. Stocks with less than a week of history have a **Close** option. The watchlist keeps showing daily closing changes and one-month trends.
-- **Compare** on Overview lets you search for a second stock or SPY on ranges from **1W** to **1Y**. Both lines start at 0% on the first shared close. Use the pointer, touch or arrow keys to inspect individual dates. The chart shows its exact dates because the two feeds can publish a session apart. Missing observations leave gaps. Switching to 1D ends the comparison.
+- **Compare** on the Forecasts page lets you search for a second stock or SPY on ranges from **1W** to **1Y**. Both lines start at 0% on the first shared close. Use the pointer, touch or arrow keys to inspect individual dates. The chart shows its exact dates because the two feeds can publish a session apart. Missing observations leave gaps. Switching to 1D ends the comparison.
 - **[Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday)** shows delayed prices for US leaders or your watchlist, plus separate gainers and losers. Search here to open a one-day chart. Select **View closing prices** to return to the dated snapshot.
 - **Daily signals** shows the 10 biggest gainers and 10 biggest losers by percentage change from the previous close. Choose 5, 10, 20 or 50 rows per side. Use the `$1B+` or `$10B+` market cap filter to exclude small companies whose shares may trade infrequently.
 - **40-session forecast** ranks eligible stocks from V6’s fixed 502-stock roster by estimated net return after costs. A negative forecast indicates expected downside. The paper strategy is long-only and chooses up to three stocks per session. Check the dates above each ranking because quotes and forecasts can update at different times.
-- **Screener** covers 5,210 US listings in the December 18, 2026 snapshot. Press `/` to search for a ticker or company. Try ARM, ASML, RKLB or TSM. Select a stock to see its quote and available price history. A dash means the data or estimate is unavailable. Stars and theme preferences stay in the browser. Select a sector bar on Overview to filter the screener by sector.
+- **Screener** covers 5,210 US listings in the December 18, 2026 snapshot. Press `/` to search for a ticker or company. Try ARM, ASML, RKLB or TSM. Select a stock to see its quote and available price history. A dash means the data or estimate is unavailable. Stars and theme preferences stay in the browser. Select a sector bar on the Forecasts page to filter the screener by sector.
 - **Paper portfolio** starts at $10,000. Export the dated journal as CSV. A pending order has no P&L. Open positions are valued as if sold at the last close. Only completed positions count toward the observed win rate.
-- **Backtests** replays the original 502-stock study and a 547-stock study with historical membership. Each point comes from the [V7 evaluation](../evaluation/v7/README.md). The chart uses 0.05% costs per side. The table also shows 0.10% and 0.20%.
+- **Backtests** replays the original 502-stock study and a 547-stock study with historical membership. Each point comes from the [V7 evaluation](../evaluation/v7/README.md). The chart uses 0.05% costs per side. The cost filter applies only to the table. The chart keeps the same 0.05% assumption. Both are fixed historical results from January 2, 2025 through December 11, 2026. Expand the model changelog in the methodology dialog for earlier research.
 
 ## Run locally
 
@@ -25,7 +27,7 @@ From the repository root, serve the bundled site with Python.
 python3 -m http.server 8000 --bind 127.0.0.1 --directory v8/public
 ```
 
-Open [localhost](http://127.0.0.1:8000/). Each load starts with the bundled snapshots and checks the published GitHub feeds for newer closes or revisions for the same date. While the tab is visible and online it checks every five minutes, on return and on reconnect. Select **Check daily updates** beside the date to check manually. The heading compares the received dates with the last completed New York trading session, including holidays and early closes. Open **Data & methodology** to check the sources and time of the last request. The site contains no broker integration or API keys.
+Open [localhost](http://127.0.0.1:8000/). Each load starts with the bundled snapshots and checks the published GitHub feeds for newer closes or revisions for the same date. While the tab is visible and online it checks every five minutes, on return and on reconnect. Select **Check daily updates** beside the date to check manually. The heading compares the received dates with the last completed New York trading session, including holidays and early closes. Open **Methodology & model changelog** to check the sources and time of the last request. The site contains no broker integration or API keys.
 
 ### Intraday quotes
 

@@ -28,11 +28,12 @@ function element(key) {
         this.onclose?.()
       },
       getBoundingClientRect: () => ({ top: 0 }),
-      classList: { toggle() {} },
+      classList: { toggle() {}, contains: (name) => element(key).className === name },
       replaceChildren(node) {
         this.child = node
       },
       querySelector: element,
+      querySelectorAll: () => [],
       clientWidth: 0,
       clientHeight: 0,
       isConnected: true,
@@ -498,4 +499,240 @@ test('An open dashboard picks up a correction without reloading and survives an 
   assert.deepEqual(leaders(), lastGood)
   assert.match(element('.daily-health').innerHTML, /Could not verify/)
   assert.match(element('.daily-health').innerHTML, /Check daily updates/)
+})
+
+const versionLabel = /\bv[678]\b/i
+const visibleText = (html) =>
+  html
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+// Two subsequent trading sessions. Quotes have advanced one session past the
+// forecast, just as they can between the two separate nightly publications.
+function nextDirectory() {
+  const seed = read('market.json')
+  const quotes = {
+    asof: '2026-12-22',
+    dates: [...seed.dates.slice(2), '2026-12-21', '2026-12-22'],
+    stocks: seed.stocks.filter(usable),
+  }
+  const apple = quotes.stocks.find((s) => s.ticker === 'AAPL')
+  Object.assign(apple, { prices: [350, 357], price: 357, day: 0.02 })
+  assert(validMarket(quotes))
+  return quotes
+}
+
+function advanceModel(feed, asof, price) {
+  feed.dates = [...feed.dates.slice(1), asof]
+  feed.asof = feed.paper.asof = asof
+  feed.stocks.find((s) => s.ticker === 'AAPL').prices[252] = price
+}
+
+test('Header separates verified prices from an older forecast and tracks independent outages and recovery', async (t) => {
+  t.mock.method(Date, 'now', () => Date.parse('2026-12-22T23:00:00Z'))
+  const directory = nextDirectory()
+  let model
+  const main = await run(
+    'separate-cutoffs',
+    (r) => {
+      model = r
+      advanceModel(r, '2026-12-21', 350)
+    },
+    { remoteMarket: directory },
+  )
+  const status = () => visibleText(element('.daily-health').innerHTML)
+  assert.match(status(), /Forecast pending/)
+  assert.match(status(), /Prices Dec 22, 2026 Nasdaq/)
+  assert.match(status(), /Forecasts Dec 21, 2026 Yahoo Finance \+ SEC/)
+  assert.match(status(), /Checks every 5 min/)
+  assert.match(visibleText(main.innerHTML), /Close · Dec 21, 2026 · Yahoo Finance · Daily/)
+  click({ action: 'method' })
+  const dialog = element('dialog')
+  const details = () => visibleText(dialog.innerHTML)
+  assert.match(details(), /Published · [\d,]+ US listings from Nasdaq through Dec 22, 2026/)
+  assert.match(details(), /Published · Forecasts and SPY through Dec 21, 2026/)
+  assert.match(details(), /22:40 UTC/)
+  assert.match(details(), /05:35 UTC/)
+
+  // Leave the methodology open. Even an unchanged close needs a new status.
+  const poll = async (market, forecast) => {
+    globalThis.fetch = async (url) => {
+      const file = url.endsWith('market.json') ? market : forecast
+      return file ? { ok: true, json: () => file } : { ok: false }
+    }
+    await window.pollFeeds()
+  }
+  await poll(directory, null)
+  assert.match(status(), /Could not verify the forecast feed/)
+  assert.match(details(), /Saved copy · Forecasts and SPY through Dec 21, 2026/)
+  const updated = structuredClone(model)
+  advanceModel(updated, '2026-12-22', 357)
+  await poll(null, updated)
+  assert.match(status(), /Could not verify the price feed/)
+  assert.match(details(), /Saved copy · [\d,]+ US listings from Nasdaq through Dec 22, 2026/)
+  assert.match(details(), /Published · Forecasts and SPY through Dec 22, 2026/)
+  await poll(directory, updated)
+  assert.match(status(), /Up to date/)
+  assert.doesNotMatch(status(), /Could not verify|pending/)
+  assert.doesNotMatch(details(), /Saved copy/)
+})
+
+test('Forecast details keep the signal close, evidence and risk separate from a newer market quote', async (t) => {
+  t.mock.method(Date, 'now', () => Date.parse('2026-12-22T23:00:00Z'))
+  const main = await run(
+    'signal-cutoff',
+    (feed) => {
+      advanceModel(feed, '2026-12-21', 350)
+      Object.assign(
+        feed.stocks.find((s) => s.ticker === 'AAPL'),
+        {
+          net: 0.035,
+          win: 0.592,
+          volatility: 0.252,
+          explanation:
+            'Price trend adds 0.37 to the V6 score. Revenue growth adds 0.11. V7 estimates a positive return.',
+          note: 'Old V6 label',
+          noteProvider: 'Research',
+        },
+      )
+    },
+    { remoteMarket: nextDirectory() },
+  )
+  assert.match(visibleText(main.innerHTML), /Dec 22, 2026 – Feb 19, 2027 · 40 trading sessions/)
+  click({ stock: 'AAPL' })
+  const text = visibleText(element('dialog').innerHTML)
+  assert.match(text, /AAPL forecast/)
+  assert.match(text, /Cutoff Dec 21, 2026/)
+  assert.match(text, /Signal close \$350\.00/)
+  assert.match(text, /Close · Dec 22, 2026 · \$357\.00/)
+  assert.match(text, /Est. net return \+3\.5%/)
+  assert.match(text, /Chance of gain 59\.2%/)
+  assert.match(text, /Annual volatility 25\.2%/)
+  assert.match(text, /Illustrative range -6\.5% to \+13\.5%/)
+  assert.match(text, /no assigned probability/)
+  assert.match(text, /Why this signal\? Price trend raised the ranking score\. Revenue growth/)
+  assert.match(text, /213 overlapping 40-session price changes/)
+  assert.doesNotMatch(text, versionLabel)
+  for (const ticker of ['SPY', 'SOFI', 'AEP']) {
+    click({ stock: ticker })
+    const other = visibleText(element('dialog').innerHTML)
+    assert.match(other, ticker === 'SPY' ? /Market benchmark/ : /Market data only/)
+    assert.doesNotMatch(other, /Why this signal|Chance of gain|Illustrative range/)
+    assert.doesNotMatch(other, versionLabel)
+  }
+})
+
+test('All forecasts opens the eligible list ordered by selection score, distinct from paper picks', async () => {
+  const main = await run('forecast-action')
+  const { stocks, picks } = read('data.json')
+  const expected = stocks
+    .filter((s) => s.eligible)
+    .sort((a, b) => b.score - a.score || a.ticker.localeCompare(b.ticker))
+  const overview = visibleText(main.innerHTML)
+  assert.match(overview, /Stock forecasts .*Why this signal\?.*Market overview/)
+  assert(overview.includes('All ' + expected.length + ' forecasts'))
+  assert.match(main.innerHTML, /data-action="forecasts"/)
+  assert.doesNotMatch(main.innerHTML, versionLabel)
+  click({ action: 'forecasts' })
+  assert.equal(location.hash.replace(/^#/, ''), 'screener')
+  screener()
+  assert.match(main.innerHTML, /aria-pressed="true" data-mode="Forecasts"/)
+  assert.deepEqual(
+    tableRows(),
+    expected.slice(0, 25).map((s) => s.ticker),
+  )
+  assert(element('#table').innerHTML.includes('of ' + expected.length + ' stocks'))
+  assert.doesNotMatch(main.innerHTML + element('#table').innerHTML, versionLabel)
+  element('#query').oninput({ target: { value: 'SOFI' } })
+  assert.deepEqual(tableRows(), [])
+  element('#query').oninput({ target: { value: '' } })
+  click({ mode: 'Paper picks' })
+  assert.deepEqual(tableRows().sort(), picks.map((p) => p.ticker).sort())
+})
+
+test('Both backtest cohorts show flagship KPIs and SPY gaps at each cost, independently of the chart', async (t) => {
+  const main = await run('cost-comparison')
+  location.hash = '#backtests'
+  window.onhashchange()
+  const history = read('history.json')
+  const percent = (n) => (n * 100).toFixed(2) + '%'
+  for (const cohort of ['expanded', 'original']) {
+    if (cohort === 'original') click({ cohort })
+    const h = history[cohort]
+    const baseline = h.costs[0]
+    const html = main.innerHTML
+    const text = visibleText(html)
+    assert.doesNotMatch(html, versionLabel)
+    assert(html.includes('data-cohort="' + cohort + '" aria-pressed="true"'))
+    assert(text.includes(h.equities + ' stocks'))
+    assert.match(text, /Jan 2, 2025 – Dec 11, 2026 · Historical simulation/)
+    assert.match(text, /Buy and hold SPY/)
+    assert.match(text, /Walk-forward replay/)
+    assert.match(text, /slippage/)
+    assert(text.includes('StockPulse return +' + percent(baseline.v6.total_return)))
+    assert(text.includes('S&amp;P 500 return +' + percent(baseline.spy)))
+    assert(text.includes('Max drawdown ' + percent(baseline.v6.drawdown)))
+    assert(
+      text.includes('Profitable trades ' + (baseline.v6.stock_win_rate * 100).toFixed(1) + '%'),
+    )
+    const rows = Array.from(
+      html.matchAll(/<tr data-fee="(\d+)"([^>]*)>(.*?)<\/tr>/gs),
+      ([, fee, attrs, cells]) => ({
+        dataset: { fee },
+        hidden: attrs.includes('hidden'),
+        cells: visibleText(cells),
+      }),
+    )
+    assert.equal(rows.length, h.costs.length)
+    for (const [i, row] of rows.entries()) {
+      const { bps, v6, spy, spy_drawdown } = h.costs[i]
+      assert.equal(row.dataset.fee, String(bps))
+      assert.equal(
+        row.cells,
+        [
+          percent(bps / 10000),
+          percent(v6.total_return),
+          percent(spy),
+          ((v6.total_return - spy) * 100).toFixed(2) + ' pp',
+          percent(v6.drawdown),
+          percent(spy_drawdown),
+        ].join(' '),
+      )
+    }
+    const query = t.mock.method(document, 'querySelectorAll', (selector) =>
+      selector === '[data-fee]' ? rows : [],
+    )
+    element('#cost-filter').onchange({ target: { value: '20' } })
+    assert.deepEqual(
+      rows.filter((r) => !r.hidden).map((r) => r.dataset.fee),
+      ['20'],
+    )
+    assert.equal(main.innerHTML, html)
+    element('#cost-filter').onchange({ target: { value: 'all' } })
+    assert(rows.every((r) => !r.hidden))
+    query.mock.restore()
+  }
+})
+
+test('Version labels are confined to a collapsed changelog and the footer explains the limits', async () => {
+  const shell = readFileSync(new URL('index.html', files), 'utf8')
+  assert.match(shell, /Historical backtests do not guarantee future performance/)
+  assert.match(shell, /financial advice/)
+  assert.doesNotMatch(shell, versionLabel)
+  const main = await run('secondary-history')
+  click({ signal: '40-session forecast' })
+  assert.doesNotMatch(element('.daily').innerHTML, versionLabel)
+  location.hash = '#portfolio'
+  window.onhashchange()
+  assert.doesNotMatch(main.innerHTML + element('.daily-health').innerHTML, versionLabel)
+  click({ action: 'method' })
+  const html = element('dialog').innerHTML
+  const match = html.match(
+    /<details([^>]*)>\s*<summary>Model changelog<\/summary>[\s\S]*?<\/details>/,
+  )
+  assert(match)
+  assert.doesNotMatch(match[1], /\bopen\b/)
+  for (const name of ['V6', 'V7', 'V8']) assert(visibleText(match[0]).includes(name))
+  assert.doesNotMatch(visibleText(html.replace(match[0], '')), versionLabel)
 })

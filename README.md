@@ -1,26 +1,30 @@
-# StockPulse AI
+# StockPulse
 
 **Explore 5,000+ US-listed stocks, track the biggest daily moves and compare a simulated portfolio with the S&P 500.**
 
-[**Open StockPulse V8**](https://stockpulse-v8.elated-basil-3696.chatgpt.site/) · [Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday) · [Stock screener](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#screener) · [Paper portfolio](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio) · [Backtests](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests)
+[**Open StockPulse**](https://stockpulse-v8.elated-basil-3696.chatgpt.site/) · [Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday) · [Stock screener](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#screener) · [Paper portfolio](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio) · [Backtests](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests)
 
-[![StockPulse V8 with the interactive SPY price chart and a five-stock watchlist](v8/overview.jpg)](https://stockpulse-v8.elated-basil-3696.chatgpt.site/)
+[![StockPulse with the interactive SPY price chart and a five-stock watchlist](v8/overview.jpg)](https://stockpulse-v8.elated-basil-3696.chatgpt.site/)
 
-## V8 · Market research dashboard
+## Stock forecasts and market research
 
-**Overview** opens on SPY. Select a watchlist stock or click the ticker above the chart to switch symbols. Hover over **1D** to see the time in New York on TradingView’s delayed chart. On **1W** through **1Y**, hover or tap to see the exact trading date and closing price. **Compare** plots two stocks or a stock and SPY as percentage changes over shared dates.
+**Forecasts** opens with the latest paper picks and the exact dates of their 40-trading-session window. Select a stock for its estimated return after costs, chance of a gain and ranking factors. The illustrative range uses recent volatility and has no assigned probability. Choose **All forecasts** to see the full eligible list.
+
+**Market overview** starts with SPY. Select a watchlist stock or click the ticker above the chart to switch symbols. Hover over **1D** to see the time in New York on TradingView’s delayed chart. On **1W** through **1Y**, hover or tap to see the exact trading date and closing price. **Compare** plots two stocks or a stock and SPY as percentage changes over shared dates.
 
 **[Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday)** shows delayed US prices, watchlist quotes and the biggest gainers and losers from TradingView. Search for a stock to see its one-day chart. StockPulse requests a refresh every 60 seconds while this view is visible during regular US trading hours. Exchange delays still apply. Forecasts and paper trades use daily closes.
 
 Press `/` to search by company or ticker. The December 18, 2026 snapshot covers **5,210 US listings**, including ARM, ASML, RKLB and TSM. Star a stock to save it on this device.
 
-The dashboard checks for new daily prices and forecasts every five minutes while open and online. Click the refresh icon beside the date for an immediate check. When Nasdaq is late, StockPulse uses dated Yahoo Finance closes and marks older quotes separately.
+The status bar shows separate dates for prices and forecasts. The dashboard checks for new files every five minutes while visible and online. Click the refresh icon beside the date for an immediate check. When Nasdaq is late, StockPulse uses dated Yahoo Finance closes and marks older quotes separately.
 
-**Daily signals** shows the 10 biggest gainers and 10 biggest losers by percentage change from the previous close. Choose up to 50 per side or filter by market cap. Switch to **40-session forecast** for V6’s highest and lowest estimated returns after costs. Only eligible stocks in the original 502-stock roster receive forecasts. Check the date on each view because the feeds update separately.
+**Daily signals** shows the 10 biggest gainers and 10 biggest losers by percentage change from the previous close. Choose up to 50 per side or filter by market cap. Switch to **40-session forecast** for the highest and lowest estimated returns after costs. Only eligible stocks in the original 502-stock roster receive forecasts. Check the date on each view because the feeds update separately.
 
-The paper portfolio follows **V6**. Its first three signals were recorded on December 16, 2026. The first full 40-session outcomes are due **February 16, 2027**. A win estimate beside a signal is a forecast. The journal measures the result after fees.
+The paper portfolio follows the same strategy as the main backtest. Its first three signals were recorded on December 16, 2026. The first full 40-session outcomes are due **February 16, 2027**. A win estimate beside a signal is a forecast. The journal measures the result after fees.
 
-[Run V8 locally](v8/README.md#run-locally) · [Daily update status](https://github.com/Jimmygodlight/stockpulse-ai/actions/workflows/stockpulse.yml) · [Published data](https://github.com/Jimmygodlight/stockpulse-ai/tree/v8-data) · [Latest VM results](#latest-vm-results) · [Original V4 study](#v4-results)
+[Run StockPulse locally](v8/README.md#run-locally) · [Daily update status](https://github.com/Jimmygodlight/stockpulse-ai/actions/workflows/stockpulse.yml) · [Published data](https://github.com/Jimmygodlight/stockpulse-ai/tree/v8-data) · [Latest VM results](#latest-vm-results) · [Original V4 study](#v4-results)
+
+**[Backtests](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests)** compares StockPulse with buy-and-hold SPY from January 2, 2025 through December 11, 2026. With historical membership and 0.05% costs per side, StockPulse gained 16.77% and SPY gained 22.28%. The dates have been studied before. These results are a fixed historical simulation.
 
 ## 🧠 What it does
 

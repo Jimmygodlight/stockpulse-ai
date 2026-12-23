@@ -7,7 +7,7 @@
       name="description"
       content="Explore StockPulse’s delayed intraday US stock prices, daily equity signals, forward paper portfolio, and cost-adjusted historical research against SPY."
     />
-    <title>StockPulse · Market overview</title>
+    <title>Stock forecasts · StockPulse</title>
     <link rel="icon" href="mark.svg" />
     <link rel="preload" as="font" type="font/woff2" crossorigin href="inter.woff2" />
     <link rel="stylesheet" href="app.css" />
@@ -21,7 +21,7 @@
           ><img src="mark.svg" width="36" height="32" alt="" />StockPulse</a
         >
         <nav aria-label="Research">
-          <a href="#overview">Overview</a><a href="#intraday" class="nav-intraday">Intraday</a
+          <a href="#overview">Forecasts</a><a href="#intraday" class="nav-intraday">Intraday</a
           ><a href="#screener">Screener</a><a href="#portfolio">Paper portfolio</a
           ><a href="#backtests">Backtests</a>
         </nav>
@@ -47,12 +47,17 @@
         </div>
       </div>
     </header>
+    <section class="data-band" aria-label="Data status">
+      <div class="wrap daily-health" role="status">Checking closing prices and forecast dates…</div>
+    </section>
     <main id="content" class="wrap" tabindex="-1">
       <div class="loading" role="status">Loading the market close…</div>
     </main>
     <footer class="wrap">
-      <span>StockPulse V8 <span class="dot">·</span> Research and paper trading only</span
-      ><button data-action="method">Data &amp; methodology</button>
+      <span
+        >Historical backtests do not guarantee future performance. For education and research only.
+        StockPulse does not provide financial advice.</span
+      ><button data-action="method">Methodology &amp; model changelog</button>
     </footer>
     <dialog id="dialog" aria-labelledby="title"></dialog>
     <div id="toast" aria-live="polite"></div>
