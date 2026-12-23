@@ -145,6 +145,36 @@ class DailyTests(unittest.TestCase):
                 {p.name: p.read_bytes() for p in self.root.iterdir()}, previous
             )
 
+    def test_missing_provider_bar_retries_and_returns_only_complete_history(self):
+        complete = self.bars("SPY", date(2026, 12, 1), date(2026, 12, 17))
+        # The provider importer omitted an incomplete historical bar.
+        job.download.side_effect = [complete.drop(index=5), complete]
+        rows = job._request("SPY", self.days[:-1])
+        self.assertEqual(rows.date.tolist(), self.days[:-1].tolist())
+        self.assertEqual(job.download.call_count, 2)
+
+    def test_persistent_missing_bar_is_not_filled_or_accepted(self):
+        complete = self.bars("SPY", date(2026, 12, 1), date(2026, 12, 17))
+        job.download.side_effect = None
+        job.download.return_value = complete.drop(index=5)
+        with self.assertRaisesRegex(ValueError, "SPY.*missing"):
+            job._request("SPY", self.days[:-1])
+        self.assertEqual(job.download.call_count, 3)
+
+    def test_duplicate_wrong_symbol_and_unexpected_date_never_retry(self):
+        complete = self.bars("SPY", date(2026, 12, 1), date(2026, 12, 17))
+        for bad in (
+            pd.concat([complete, complete.iloc[:1]], ignore_index=True),
+            complete.assign(ticker="QQQ"),
+            complete.assign(date=date(2026, 12, 25)),
+        ):
+            with self.subTest(bad=bad):
+                job.download.reset_mock(side_effect=True)
+                job.download.return_value = bad
+                with self.assertRaisesRegex(ValueError, "SPY"):
+                    job._request("SPY", self.days[:-1])
+                self.assertEqual(job.download.call_count, 1)
+
     def test_transient_errors_retry_but_never_publish_expired_snapshots(self):
         original = self.bars("SPY", date(2026, 12, 1), date(2026, 12, 17))
         stock = self.bars("A", date(2026, 12, 2), date(2026, 12, 17))
