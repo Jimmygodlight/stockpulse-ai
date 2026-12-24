@@ -1,5 +1,6 @@
 // TradingView owns the display and timing of the delayed quotes. No widget data
 // is read back, stored in a snapshot, or used to change the daily paper model.
+import { dateLabel, dollars } from './charts.js'
 import { startClock } from './refresh-clock.js'
 
 const timezone = 'America/New_York'
@@ -11,12 +12,6 @@ const time = new Intl.DateTimeFormat('en-US', {
 })
 const liquid = ['SPY', 'AAPL', 'NVDA', 'MSFT', 'AMZN', 'GOOGL', 'META', 'TSLA']
 const pageSize = 8
-const loaders = {
-  'tv-market-data': () => import('https://widgets.tradingview-widget.com/w/en/tv-market-data.js'),
-  'tv-advanced-chart': () =>
-    import('https://widgets.tradingview-widget.com/w/en/tv-advanced-chart.js'),
-  'tv-screener': () => import('https://widgets.tradingview-widget.com/w/en/tv-screener.js'),
-}
 let directory
 async function venues() {
   if (!directory)
@@ -82,14 +77,29 @@ const external =
   '<svg class="icon link-mark" aria-hidden="true"><use href="icons.svg#external-link"/></svg>'
 const note = `<p class="intraday-note">TradingView provides delayed US prices. StockPulse requests a refresh every 60 seconds during regular US market hours while this view is visible. The timestamp shows when StockPulse requested the display. Exchange delays still apply. <a href="https://www.tradingview.com/widget-docs/markets/north-america/" target="_blank" rel="noopener noreferrer">Data coverage ${external}</a></p>`
 
+export function holdingsBoard() {
+  return `<section class="card intraday holdings-board" aria-label="Intraday prices for holdings">
+    <div class="card-head"><h2>Intraday prices</h2><button class="reload" data-action="newTrade">Practice trade</button></div>
+    ${timerBar()}
+    <div data-board="prices" class="provider prices"></div>
+    <div class="quote-pages" hidden></div>
+    <p class="intraday-note">TradingView displays delayed prices for your holdings and receives only their tickers. These quotes refresh every minute during regular US hours while visible. They do not set your practice prices or P&amp;L.</p>
+    </section>`
+}
+
 export function intradayPage(useWatch) {
-  return `<div class="heading"><h1>Intraday market</h1><button class="find-now" data-action="search"><svg class="icon" aria-hidden="true"><use href="icons.svg#search"/></svg>Find a stock</button></div>
+  return `<div class="heading intraday-heading"><h1>Intraday market</h1><div class="intraday-actions">
+    <a href="#practice" class="venue-link">My practice account</a>
+    <button class="find-now" data-action="search"><svg class="icon" aria-hidden="true"><use href="icons.svg#search"/></svg>Find a stock</button>
+    <button class="practice-button" data-action="newTrade">Practice trade</button></div></div>
     <section class="card intraday" aria-label="Intraday prices">
     ${timerBar()}
-    <div class="card-head"><h2>Stock prices</h2><div class="switch">
+    <div class="card-head"><h2>Practice trading</h2><div class="switch">
       <button data-prices="leaders" aria-pressed="${!useWatch}">US leaders</button>
       <button data-prices="watch" aria-pressed="${useWatch}">My watchlist</button>
     </div></div>
+    <div class="quote-shortcuts" role="group" aria-label="Closing prices · Open intraday chart or buy virtual shares"></div>
+    <div class="board-source">Delayed prices · TradingView</div>
     <div data-board="prices" class="provider prices"></div>
     <div class="quote-pages" hidden></div>
     <p class="pan-hint">Swipe across the tables for more columns.</p>
@@ -131,10 +141,19 @@ function dayBoard(className) {
 export function dayChart() {
   return dayBoard('day-now') + timerBar()
 }
-export function intradayQuote(ticker) {
+export function intradayQuote(ticker, close) {
   if (typeof ticker !== 'string' || !/^[A-Z][A-Z0-9-]{0,10}$/.test(ticker))
     throw new TypeError('Invalid ticker')
   return `<h2 id="title">${ticker} <span class="meta">Intraday</span></h2>
+    <div class="reference-price">${close ? `<span><b>${dollars(close.price)}</b> · ${dateLabel(close.asof)} close</span>` : ''}
+      <a data-chart-external hidden target="_blank" rel="noopener noreferrer" class="venue-link">Open on TradingView ${external}</a>
+    </div>
+    <div class="intraday-actions order-links">
+      <button class="practice-button" data-practice="${ticker}" data-side="buy">Buy</button>
+      <button class="practice-button subtle" data-practice="${ticker}" data-side="sell">Sell</button>
+      <button class="reload" data-mark="${ticker}">Use my price</button>
+    </div>
+    <p class="order-note">Practice only · Review your price before confirming. The chart is for reference.</p>
     ${timerBar()}${dayBoard('quote-now')}
     <div class="clock-tools"><button class="reload" data-action="closePrice">View closing prices</button><button class="reload" data-action="search">Find a stock</button></div>
     ${note}`
@@ -147,33 +166,49 @@ function message(host, text) {
   host.replaceChildren(el)
 }
 
-// Make the supported widget itself the quote surface. Keep the existing close
-// and the fallback link reachable if the browser blocks the external service.
-async function display(host, tag, settings, active) {
-  if (!host.childElementCount) message(host, 'Loading delayed quotes…')
-  let timeout
-  try {
-    await Promise.race([
-      loaders[tag](),
-      new Promise((_, reject) => {
-        timeout = setTimeout(() => reject(Error('Timeout')), 15000)
-      }),
-    ])
-    if (!active()) return
-    if (!customElements.get(tag)) throw Error('Widget unavailable')
-    const el = document.createElement(tag)
-    el.setAttribute('theme', document.documentElement.dataset.theme === 'light' ? 'light' : 'dark')
-    for (const [key, value] of Object.entries(settings)) el.setAttribute(key, value)
-    host.replaceChildren(el)
-  } catch {
+// Run third-party code in an opaque origin. Do not grant allow-same-origin
+// or send account, storage, or personal feed credentials to the frame.
+function display(host, tag, settings, active) {
+  if (!active()) return
+  const frame = document.createElement('iframe')
+  if (!frame.setAttribute) return message(host, 'TradingView unavailable.')
+  frame.title = settings.symbol
+    ? settings.symbol + ' · delayed TradingView chart'
+    : settings.screen
+      ? settings.screen.replace('_', ' ') + ' · TradingView'
+      : 'Delayed TradingView prices'
+  frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox')
+  const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
+  const config = { tag, settings, theme, fallback: host.dataset.fallback }
+  frame.src = 'widget.html#' + encodeURIComponent(JSON.stringify(config))
+  frame.onerror = () => {
     if (active())
       message(host, 'Cannot load TradingView. Check your connection or use the daily close.')
-  } finally {
-    clearTimeout(timeout)
   }
+  host.replaceChildren(frame)
 }
 
-export function mountIntraday(root, { ticker, fallback, watch = [], useWatch = false } = {}) {
+function shortcuts(symbols, closes) {
+  return symbols
+    .map((symbol) => {
+      const ticker = symbol.split(':')[1].replaceAll('.', '-')
+      const s = closes?.[ticker]
+      const price = s ? dollars(s.price) : ''
+      const day = s ? dateLabel(s.asof, false) + ' close' : 'Chart'
+      const move = Number.isFinite(s?.day)
+        ? `<small class="${s.day < 0 ? 'down' : s.day > 0 ? 'up' : ''}">${s.day > 0 ? '+' : ''}${(s.day * 100).toFixed(2)}%</small>`
+        : ''
+      return `<span><button data-stock="${ticker}" aria-label="Chart ${ticker}"><b>${ticker}</b>${move}
+        <span>${price}</span><small class="card-date">${day}</small></button><button data-practice="${ticker}" aria-label="Practice buy ${ticker}">Buy</button></span>`
+    })
+    .join('')
+}
+
+export function mountIntraday(
+  root,
+  { ticker, fallback, watch = [], useWatch = false, holdings, closes } = {},
+) {
+  const positions = Array.isArray(holdings)
   let generation = 0,
     index = 0,
     stopped = false
@@ -188,7 +223,7 @@ export function mountIntraday(root, { ticker, fallback, watch = [], useWatch = f
   function refresh() {
     const id = ++generation
     const active = () => !stopped && id === generation && root.isConnected
-    if (!ticker) {
+    if (!ticker && !positions) {
       for (const side of ['gainers', 'losers']) {
         const host = find(`[data-board="${side}"]`)
         display(
@@ -213,11 +248,22 @@ export function mountIntraday(root, { ticker, fallback, watch = [], useWatch = f
           message(quotes, 'No verified intraday listing for this ticker. Use the daily close.')
           return
         }
+        const externalChart = find('[data-chart-external]')
+        if (externalChart) {
+          externalChart.href =
+            'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(symbol)
+          externalChart.hidden = false
+        }
         const { tag, settings } = dayWidget(symbol)
         display(quotes, tag, settings, active)
         return
       }
-      const group = watchPage(useWatch ? watch : liquid, map, index)
+      const group = watchPage(positions ? holdings : useWatch ? watch : liquid, map, index)
+      if (!positions) {
+        const links = find('.quote-shortcuts')
+        const html = shortcuts(group.symbols, closes)
+        if (links.innerHTML !== html) links.innerHTML = html
+      }
       index = group.page
       pageBar.hidden = group.count <= 1 && !group.missing
       pageBar.innerHTML = `${group.missing ? `<span>${group.missing} without verified listings</span>` : ''}
@@ -227,7 +273,9 @@ export function mountIntraday(root, { ticker, fallback, watch = [], useWatch = f
           quotes,
           useWatch && !watch.length
             ? 'Star a stock in search to add it to your watchlist.'
-            : 'Intraday listings unavailable. Use the daily close.',
+            : positions && !holdings.length
+              ? 'Open a practice position to follow its price here.'
+              : 'Intraday listings unavailable. Use the daily close.',
         )
         return
       }
@@ -237,7 +285,10 @@ export function mountIntraday(root, { ticker, fallback, watch = [], useWatch = f
         'tv-market-data',
         {
           'symbol-sectors': JSON.stringify([
-            { sectionName: useWatch ? 'Watchlist' : 'US leaders', symbols: group.symbols },
+            {
+              sectionName: positions ? 'Stocks' : useWatch ? 'Watchlist' : 'US leaders',
+              symbols: group.symbols,
+            },
           ]),
         },
         active,

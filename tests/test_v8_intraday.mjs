@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import {
+
+globalThis.ResizeObserver = class {}
+const {
   dayChart,
   dayWidget,
+  holdingsBoard,
+  mountIntraday,
   intradayPage,
   intradayQuote,
   resolveVenue,
   stageText,
   watchPage,
-} from '../v8/public/intraday.js'
+} = await import('../v8/public/intraday.js')
 
 test('Both one-day views use the interactive chart with a New York time axis and visible price legend', () => {
   for (const html of [dayChart(), intradayQuote('SPY')]) {
@@ -150,4 +154,98 @@ test('Both intraday views identify delayed quotes, include refresh controls and 
     assert.match(html, /data-action="search"/)
     assert.match(html, /TradingView/)
   }
+})
+
+test('Intraday practice controls stay outside of the third-party chart', () => {
+  const detail = intradayQuote('BRK-B')
+  for (const side of ['buy', 'sell']) {
+    assert.match(detail, new RegExp('data-practice="BRK-B" data-side="' + side + '"'))
+  }
+  assert.match(detail, /data-mark="BRK-B"/)
+  assert.match(detail, /Practice only/)
+  assert.throws(() => intradayQuote('A"'), TypeError)
+  assert.match(intradayPage(false), /data-action="newTrade"/)
+  assert.match(intradayPage(false), /href="#practice"/)
+  assert.match(holdingsBoard(), /They do not set your practice prices or P&amp;L/)
+  assert.doesNotMatch(holdingsBoard(), /gainers|losers|leaders/)
+})
+
+test('Only the holding tickers reach the sandboxed board. Trading links follow the original symbol.', async (t) => {
+  const el = () => ({
+    dataset: {},
+    classList: { toggle() {} },
+    style: { setProperty() {} },
+    setAttribute(k, v) {
+      this[k] = v
+    },
+    replaceChildren(frame) {
+      this.frame = frame
+    },
+  })
+  const elements = {}
+  const querySelector = (s) => (elements[s] ??= el())
+  const root = { querySelector, isConnected: true }
+  const listeners = { addEventListener() {}, removeEventListener() {} }
+  const previous = { document: globalThis.document, window: globalThis.window }
+  t.after(() => Object.assign(globalThis, previous))
+  globalThis.document = {
+    ...listeners,
+    createElement: el,
+    visibilityState: 'visible',
+    documentElement: el(),
+  }
+  globalThis.window = {
+    ...listeners,
+    navigator: { onLine: true },
+    setTimeout: () => 1,
+    clearTimeout() {},
+  }
+  t.mock.method(globalThis, 'fetch', async () => ({
+    ok: true,
+    json: () => ({ AAPL: 'NASDAQ:AAPL', 'BRK-B': 'NYSE:BRK.B' }),
+  }))
+  let cleanup = mountIntraday(root, {
+    holdings: ['AAPL', 'AAPL', 'BRK-B'],
+    watch: ['SPY'],
+    useWatch: true,
+  })
+  await new Promise(setImmediate)
+  const { frame } = querySelector('[data-board="prices"]')
+  assert.match(frame.sandbox, /allow-scripts/)
+  assert.doesNotMatch(frame.sandbox, /allow-same-origin|allow-top-navigation/)
+  assert.match(frame.src, /^widget\.html#/)
+  const conf = JSON.parse(decodeURIComponent(frame.src.split('#')[1]))
+  assert.equal(conf.tag, 'tv-market-data')
+  assert.deepEqual(JSON.parse(conf.settings['symbol-sectors']), [
+    { sectionName: 'Stocks', symbols: ['NASDAQ:AAPL', 'NYSE:BRK.B'] },
+  ])
+  assert(!Object.keys(elements).some((k) => k.includes('gainers') || k.includes('losers')))
+  cleanup()
+  assert.equal(querySelector('[data-reload]').onclick, null)
+  cleanup = mountIntraday(root, {
+    watch: ['BRK-B'],
+    useWatch: true,
+    closes: { 'BRK-B': { price: 525.19, day: -0.0123, asof: '2026-12-22' } },
+  })
+  await new Promise(setImmediate)
+  const html = querySelector('.quote-shortcuts').innerHTML
+  assert.match(html, /data-stock="BRK-B"/)
+  assert.match(html, /data-practice="BRK-B"/)
+  assert.doesNotMatch(html, /AAPL/)
+  assert.match(html, /Dec 22 close/)
+  assert.match(html, /\$525\.19/)
+  assert.match(html, /-1\.23%/)
+  cleanup()
+  cleanup = mountIntraday(root, { ticker: 'BRK-B' })
+  await new Promise(setImmediate)
+  assert.equal(
+    querySelector('[data-chart-external]').href,
+    'https://www.tradingview.com/chart/?symbol=NYSE%3ABRK.B',
+  )
+  assert.match(intradayQuote('BRK-B', { price: 525.19, asof: '2026-12-22' }), /Dec 22, 2026 close/)
+  cleanup()
+  cleanup = mountIntraday(root, { holdings: [] })
+  await new Promise(setImmediate)
+  assert.match(querySelector('[data-board="prices"]').frame.textContent, /Open a practice position/)
+  cleanup()
 })

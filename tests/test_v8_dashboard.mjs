@@ -18,6 +18,7 @@ function element(key) {
     nodes.set(key, {
       innerHTML: '',
       dataset: {},
+      style: { setProperty() {} },
       value: '',
       focus() {},
       showModal() {
@@ -821,4 +822,118 @@ test('Watchlist mini charts use only the selected closes and never substitute a 
   assert.equal(spark(prices, 63), '')
   assert.equal(spark([null, ...prices.slice(-5)], 5), '')
   assert.equal(spark([10, 11, 12, 13, 14, null], 5), '')
+})
+
+test('A delayed close never strands an intraday practice buy. The same holding can be repriced and sold.', async (t) => {
+  const now = Date.parse('2026-12-23T16:30:00Z')
+  t.mock.method(Date, 'now', () => now)
+  const main = await run('late-practice', () => {}, { remoteMarket: read('market.json') })
+  location.hash = '#intraday'
+  window.onhashchange()
+  const dlg = element('dialog')
+  assert.match(main.innerHTML, /data-action="newTrade"/)
+  click({ stock: 'AAPL' })
+  assert.match(dlg.innerHTML, /data-practice="AAPL" data-side="buy"/)
+  click({ practice: 'AAPL', side: 'buy' })
+  assert.match(dlg.innerHTML, /id="use-snapshot"/)
+  assert.doesNotMatch(dlg.innerHTML, /id="order"/)
+  element('#use-snapshot').onclick()
+  element('#shares').value = '2'
+  element('#order').onsubmit({ preventDefault() {} })
+  assert.match(dlg.innerHTML, /Saved close/)
+  element('#fill-practice').onclick({ currentTarget: {} })
+  assert.equal(location.hash, 'practice')
+  location.hash = '#practice'
+  window.onhashchange()
+  assert.match(main.innerHTML, /Intraday prices for holdings/)
+  assert.match(main.innerHTML, /data-intraday="AAPL"/)
+  assert.match(main.innerHTML, /data-mark="AAPL"/)
+  click({ intraday: 'AAPL' })
+  assert.match(dlg.innerHTML, /data-board="single"/)
+  click({ mark: 'AAPL' })
+  element('#mark-price').value = '-2'
+  element('#mark-form').onsubmit({ preventDefault() {} })
+  assert.match(element('#mark-error').textContent, /positive USD/)
+  element('#mark-price').value = '500'
+  element('#mark-form').onsubmit({ preventDefault() {} })
+  assert.match(main.innerHTML, /Manual · Dec 23/)
+  assert.match(main.innerHTML, /\$1,000\.00/)
+  click({ practice: 'AAPL', side: 'sell' })
+  element('#shares').value = '2'
+  element('#order').onsubmit({ preventDefault() {} })
+  assert.match(dlg.innerHTML, /Confirm practice sell/)
+  assert.match(dlg.innerHTML, /Manual · Dec 23/)
+  element('#fill-practice').onclick({ currentTarget: {} })
+  assert.match(main.innerHTML, /No open positions/)
+  assert.doesNotMatch(main.innerHTML, /Intraday prices for holdings/)
+  assert.match(main.innerHTML, /Saved close/)
+  assert.match(main.innerHTML, /Manual · Dec 23/)
+  location.hash = '#portfolio'
+  window.onhashchange()
+  assert.doesNotMatch(main.innerHTML, /Manual · Dec 23/)
+  assert.match(main.innerHTML, /Practice trade/)
+})
+
+test('A personal feed reprices holdings on the minute and blocks stale order confirmation', async (t) => {
+  let now = Date.parse('2026-12-23T16:30:00Z')
+  t.mock.method(Date, 'now', () => now)
+  const main = await run('personal-feed', () => {}, { remoteMarket: read('market.json') })
+  const prior = globalThis.fetch
+  const requests = []
+  globalThis.fetch = async (url, opts) => {
+    if (!url.includes('api.twelvedata.com/')) return prior(url, opts)
+    requests.push(url)
+    return {
+      ok: true,
+      json: async () => ({
+        symbol: 'AAPL',
+        currency: 'USD',
+        exchange: 'NASDAQ',
+        mic_code: 'XNGS',
+        datetime: '2026-12-23',
+        last_quote_at: Math.floor(now / 1000),
+        close: requests.length === 1 ? '100' : '110',
+        previous_close: '95',
+      }),
+    }
+  }
+  t.after(() => {
+    globalThis.fetch = prior
+  })
+  location.hash = '#practice'
+  window.onhashchange()
+  click({ action: 'connectQuotes' })
+  const form = element('#feed-form')
+  element('#feed-key').value = 'tab-only-fixture-quote'
+  await form.onsubmit({ preventDefault() {} })
+  assert.equal(element('#feed-key').value, '')
+  assert.equal(requests.length, 1)
+  const dlg = element('dialog')
+  click({ practice: 'AAPL' })
+  await new Promise(setImmediate)
+  assert.match(dlg.innerHTML, /Twelve Data · Dec 23/)
+  element('#shares').value = '2'
+  element('#order').onsubmit({ preventDefault() {} })
+  element('#fill-practice').onclick({ currentTarget: {} })
+  assert.match(main.innerHTML, /\$9,999.90/)
+  assert.doesNotMatch(main.innerHTML, /tab-only-fixture/)
+  click({ practice: 'AAPL', side: 'sell' })
+  await new Promise(setImmediate)
+  element('#shares').value = '1'
+  element('#order').onsubmit({ preventDefault() {} })
+  assert.match(dlg.innerHTML, /Confirm practice sell/)
+  now += 60000
+  for (const cb of [...timers]) cb()
+  await new Promise(setImmediate)
+  assert.equal(requests.length, 2)
+  assert.match(element('#practice-values').innerHTML, /\$10,019\.90/)
+  assert.match(element('#practice-values').innerHTML, /\+\$19\.90/)
+  element('#fill-practice').onclick({ currentTarget: {} })
+  assert.match(dlg.innerHTML, /Price or source changed/)
+  click({ action: 'close' })
+  click({ action: 'disconnectQuotes' })
+  assert.match(element('#practice-values').innerHTML, /Last fill/)
+  location.hash = '#overview'
+  window.onhashchange()
+  assert.equal(timers.size, 0)
 })

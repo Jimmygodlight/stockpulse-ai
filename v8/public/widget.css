@@ -1,0 +1,209 @@
+/* Third-party widgets run in their own sandboxed document. */
+.provider > iframe {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+body.tv-host {
+  margin: 0;
+  color: #b4bbcb;
+  background: #12151c;
+  font:
+    400 0.9rem/1.5 system-ui,
+    sans-serif;
+  --tv-widget-accent-color: #b4a6ff;
+  --tv-widget-text-color: #f3f5fb;
+  --tv-widget-background-color: #12151c;
+  --tv-widget-positive-color: #41dfaa;
+  --tv-widget-negative-color: #ff7789;
+  --tv-widget-font-family: system-ui, sans-serif;
+  --tv-widget-price-text-color: var(--tv-widget-text-color);
+}
+body.tv-host[data-theme='light'] {
+  color: #48546a;
+  background: #fff;
+  --tv-widget-accent-color: #6553c8;
+  --tv-widget-text-color: #171b26;
+  --tv-widget-background-color: #fff;
+  --tv-widget-positive-color: #00855e;
+  --tv-widget-negative-color: #c63752;
+}
+.tv-host > :is(tv-market-data, tv-screener, tv-advanced-chart, #loading) {
+  width: 100%;
+  height: 100vh;
+  display: block;
+}
+.tv-host > #loading {
+  box-sizing: border-box;
+  padding: 10px;
+  text-align: center;
+  white-space: pre-line;
+  align-content: center;
+}
+.tv-host #loading p {
+  margin: 0 0 6px;
+}
+.tv-host #loading a {
+  color: var(--tv-widget-accent-color);
+}
+.intraday-heading,
+.intraday-actions,
+.quote-shortcuts,
+.quick-quote > .clock-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.intraday-actions > a {
+  margin-right: 6px;
+}
+.intraday-heading h1 {
+  margin-right: auto;
+}
+.intraday-actions button,
+.intraday-actions a,
+.quote-shortcuts button {
+  font-size: 0.875rem;
+  min-height: 36px;
+  align-content: center;
+}
+.quote-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 0 var(--pad) 15px;
+  gap: 10px;
+}
+.quote-shortcuts [data-stock] {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  text-align: left;
+  gap: 4px 8px;
+  min-width: 0;
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+.quote-shortcuts [data-stock] > span {
+  grid-column: 1;
+}
+.quote-shortcuts [data-stock] small {
+  font-size: 0.78rem;
+  text-align: right;
+}
+.quote-shortcuts .card-date {
+  color: var(--muted);
+  font-weight: 450;
+}
+.reference-price,
+.board-source {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.reference-price b {
+  font-size: 1.15rem;
+  color: var(--text);
+}
+.board-source {
+  margin: 0 var(--pad) 10px;
+}
+@media (max-width: 1120px) {
+  .quote-shortcuts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.quote-shortcuts:empty {
+  display: none;
+}
+.quote-shortcuts > span {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.quote-shortcuts button {
+  padding: 6px 10px;
+  font-weight: 560;
+  border-radius: 8px 0 0 8px;
+}
+.quote-shortcuts [data-practice] {
+  color: var(--purple);
+  background: var(--soft);
+  border-radius: 0 8px 8px 0;
+}
+.quote-shortcuts button:hover {
+  background: var(--hover);
+}
+.order-links {
+  margin-top: 15px;
+}
+.order-links .practice-button {
+  flex: 1;
+  min-width: 76px;
+}
+.order-links .reload {
+  justify-content: center;
+}
+.order-note,
+.holdings-board .intraday-note {
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  margin: 9px 0 0;
+}
+.holdings-board .intraday-note {
+  padding: 0 var(--pad) 16px;
+}
+.holdings-board .card-head {
+  min-height: 58px;
+}
+.holdings-board .clock-line {
+  padding-top: 0;
+}
+.holdings-board .provider {
+  border-top: 0;
+}
+@media (max-width: 620px) {
+  .intraday-heading .intraday-actions {
+    width: 100%;
+  }
+  .intraday-heading .venue-link {
+    flex-basis: 100%;
+  }
+  .intraday-heading .intraday-actions button {
+    flex: 1;
+    justify-content: center;
+  }
+  .quote-shortcuts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .quote-shortcuts [data-stock] {
+    grid-template-columns: 1fr;
+    gap: 3px;
+    padding-inline: 8px;
+  }
+  .quote-shortcuts [data-stock] small {
+    text-align: left;
+  }
+  .quote-shortcuts [data-practice] {
+    padding-inline: 8px;
+  }
+  .order-links {
+    gap: 6px;
+  }
+  .order-links .practice-button {
+    min-width: 55px;
+    padding-inline: 10px;
+  }
+  .order-links .reload {
+    padding-inline: 7px;
+  }
+}

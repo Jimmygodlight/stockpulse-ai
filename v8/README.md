@@ -26,12 +26,23 @@ V8 brings the existing V6 paper strategy and V7 benchmark research into a single
 
 ## Personal practice account
 
-Open [Practice](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#practice) or choose **Practice trade** in a stock’s details. Start with $10,000 in virtual cash. Choose a whole number of shares, review the fee and remaining balance, then confirm. The simulator requires a verified close for the most recent completed US trading session. If a quote is pending, wait for the feed to update. A changed quote or account requires a new review.
+You start with **$10,000 in virtual USD**. You can trade without a key, including outside market hours. The [paper portfolio](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio) follows the model separately.
 
-- Each simulated buy or sell costs 0.05% of the trade value, rounded to cents. Purchases require available cash. Sales require shares you own.
-- Average cost includes purchase fees. Realized profit includes sale fees. Open positions use available closing prices before any exit fee. Missing valuations leave totals blank. Check the date beside each price.
-- The simulator uses the published close. It omits slippage, dividend payments and changes in share counts from splits. A known closing price may be impossible to obtain in actual trading.
-- Export the practice trade history as CSV before resetting or clearing site data. This account, saved screens, watchlist and alerts are local to this browser. Practice trades do not affect the public model journal or its performance.
+1. Open [Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday) and choose **Buy** next to a ticker. For other stocks, use **Find a stock** and choose **Buy** or **Sell** above the 1D chart. You can also start with **New practice trade** in [Practice](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#practice).
+2. Check the price and its date. If the latest daily file is late, explicitly accept the saved close or choose **Use my price**. Enter whole shares, review the fee and remaining cash, then confirm. A changed quote or balance requires another review.
+3. In **Practice → Holdings**, open a ticker’s chart, buy more, sell or choose **Set price** to recalculate your position and P&L. Manual prices override automatic prices in this tab until cleared, superseded by a newer close or the New York day ends. Use **Set price → Clear manual price** to resume updates.
+
+### Automatic practice prices
+
+Choose **Connect quotes** in Holdings and enter a personal [Twelve Data](https://twelvedata.com/pricing) market data key in the site. Never enter brokerage credentials. The key stays in tab memory until disconnect or reload. The browser sends it directly to Twelve Data in the authorization header along with a request for each symbol. AAPL can be used to check coverage. Quote requests omit account balances, share counts and trade history.
+
+Keep Practice open, online and visible. During regular US hours, the app requests up to six quotes per minute in rotation and recalculates account value and open P&L. Opening a ticket can also request a quote. The feed may be delayed or unavailable depending on your plan and quota. **Refresh prices** shares the same request limit.
+
+- Check the source beside each holding. **Twelve Data** shows the provider’s quote time in New York. During a session the app rejects quotes over 20 minutes old. Outside regular hours it checks against the last closing bell. **Saved close**, **Manual** and **Last fill** identify other valuations. Missing prices leave totals blank.
+- TradingView displays delayed quotes independently. Its widgets cannot supply the simulator’s prices. If a chart fails to load, the dated close, direct chart link for verified listings and practice controls remain available.
+- Each buy or sell costs 0.05% of trade value, rounded to cents. Purchases require available cash. Sales require shares you own. Average cost includes purchase fees. Realized profit includes sale fees. Open P&L excludes future exit fees.
+- These are simulated fills. Prices may be unavailable in actual trading. The account omits slippage, dividends and share adjustments for splits. No order goes to a broker.
+- Trade history is local to this browser. Export it as CSV before resetting or clearing site data. Practice trades never change the public model journal or performance results.
 
 ## Run locally
 
@@ -49,7 +60,7 @@ The site loads [TradingView widgets](https://www.tradingview.com/widget-docs/mar
 
 StockPulse requests an update every 60 seconds during the regular session on visible, online intraday views. It requests one on opening the view, returning to a tab, reconnecting, the opening and closing bells, and 20 minutes after the close. **Refresh** requests an update manually. The [US session calendar](public/session.js) accounts for holidays, early closes and daylight saving through 2028. Update it for extraordinary closures and before 2029.
 
-Viewing a stock or a watchlist page sends those ticker symbols to TradingView. The free widgets require network access. If a browser blocks them, the daily snapshot remains available. Listing verification does not guarantee a price for every ticker. The initial directory maps 5,207 of 5,210 stocks and SPY. Rebuild it when listings change with `python -m v8.venues`. This matches the bundled market file to [Nasdaq Trader](https://www.nasdaqtrader.com/trader.aspx?id=symboldirdefs) and [SEC ticker data](https://www.sec.gov/files/company_tickers_exchange.json), skipping unresolved listings.
+Viewing a stock, a watchlist page or the delayed holdings monitor sends those ticker symbols to TradingView. The widgets run in sandboxed frames without access to the practice account or personal key. The free widgets require network access. If a browser blocks them, the daily snapshot remains available. Listing verification does not guarantee a price for every ticker. The initial directory maps 5,207 of 5,210 stocks and SPY. Rebuild it when listings change with `python -m v8.venues`. This matches the bundled market file to [Nasdaq Trader](https://www.nasdaqtrader.com/trader.aspx?id=symboldirdefs) and [SEC ticker data](https://www.sec.gov/files/company_tickers_exchange.json), skipping unresolved listings.
 
 ### Refresh daily closing quotes only
 
