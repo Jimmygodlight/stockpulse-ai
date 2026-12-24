@@ -1,0 +1,32 @@
+{
+  "version": "8",
+  "policy": "V6 volatility",
+  "asof": "2026-12-16",
+  "seed": "ae868ca6be98d39d3f6eb98499fdc7dc669d3d6f68b0072bfac2ad9558ae200e",
+  "horizon": 40,
+  "bps": 5,
+  "date": "2026-12-23",
+  "previous": "5fb501f1cd72218b8c6bebf1a297627e696b86e2891cc06ff5d5e0d3dbce7955",
+  "captured_at": "2026-12-24T12:48:35.699143+00:00",
+  "v6": [
+    {
+      "ticker": "CBOE",
+      "weight": 0.22569029816118105,
+      "score": 0.6430297063274814,
+      "probability": 0.5531124534360274
+    },
+    {
+      "ticker": "MSI",
+      "weight": 0.2734183031737912,
+      "score": 0.6357994326685064,
+      "probability": 0.5557327057027993
+    },
+    {
+      "ticker": "EOG",
+      "weight": 0.2707962699502985,
+      "score": 0.6209917140141477,
+      "probability": 0.5450869203016753
+    }
+  ],
+  "sha256": "b2d518f1bf665fcdb9fb041314ce91adbcacb2c55ce1f8d7d1ffbf267a982674"
+}
