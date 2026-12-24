@@ -881,7 +881,8 @@ test('A personal feed reprices holdings on the minute and blocks stale order con
   const prior = globalThis.fetch
   const requests = []
   globalThis.fetch = async (url, opts) => {
-    if (!url.includes('api.twelvedata.com/')) return prior(url, opts)
+    if (new URL(url, 'https://stockpulse.invalid').origin !== 'https://api.twelvedata.com')
+      return prior(url, opts)
     requests.push(url)
     return {
       ok: true,
