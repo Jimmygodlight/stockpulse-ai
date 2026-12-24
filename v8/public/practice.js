@@ -1,4 +1,6 @@
-// A local, long-only closing-price simulator. Cash, principal and fees use
+import { session } from './session.js'
+
+// A local, long-only simulator. Cash, principal and fees use
 // integer cents. An order price can retain the feed's sub-cent precision.
 export const startingCash = 1_000_000
 const ticker = /^[A-Z][A-Z0-9-]{0,10}$/
@@ -7,6 +9,40 @@ const goodDay = (day) =>
   /^\d{4}-\d\d-\d\d$/.test(day) &&
   Number.isFinite(Date.parse(day)) &&
   new Date(day).toISOString().startsWith(day)
+
+const ny = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+function onDay(ms, day) {
+  if (!Number.isSafeInteger(ms) || ms <= 0 || ms > 8.64e15) return false
+  const parts = Object.fromEntries(ny.formatToParts(ms).map(({ type, value }) => [type, value]))
+  return day === parts.year + '-' + parts.month + '-' + parts.day
+}
+const intraday = (q) => q.kind === 'manual' || q.kind === 'personal'
+function validQuote(q) {
+  if (!q || !goodDay(q.asof) || !Number.isFinite(q.price) || q.price <= 0) return false
+  if (intraday(q)) return onDay(q.at, q.asof)
+  return (
+    (q.kind === undefined || q.kind === 'close' || q.kind === 'snapshot') &&
+    (q.at == null || onDay(q.at, q.asof))
+  )
+}
+function validTimes(order, previous) {
+  // Old receipts recorded a close date only. New orders have two clocks:
+  // the time the user traded, and the date/time of the underlying price.
+  if (order.kind === undefined)
+    return order.placed === undefined && order.asof === undefined && order.at === undefined
+  return (
+    validQuote(order) &&
+    onDay(order.placed, order.date) &&
+    order.placed >= (previous?.placed ?? 0) &&
+    order.asof <= order.date &&
+    (order.at == null || order.at <= order.placed)
+  )
+}
 // Calculate from the decimal quote so a half cent such as 1.005 rounds up.
 // Rounding takes place once per amount, after multiplying by share count.
 function cents(price, shares) {
@@ -48,9 +84,10 @@ export function previewTrade(account, order) {
     !Number.isFinite(price) ||
     price <= 0 ||
     !goodDay(date) ||
-    date < account.date
+    date < account.date ||
+    !validTimes(order, account.trades.at(-1))
   )
-    return { error: 'A valid, current close is required.' }
+    return { error: 'Check the price and trade time, then reopen the practice ticket.' }
   if (!Number.isSafeInteger(shares) || shares <= 0 || shares > 1_000_000_000)
     return { error: 'Enter a positive whole number of shares, up to one billion.' }
   const amounts = cost(price, shares)
@@ -101,24 +138,55 @@ export function ledger(receipts) {
     account.fees += fill.fee
     account.realized += fill.pnl || 0
     account.cash = fill.balance
-    account.trades.push({ ticker: name, side, shares, price, date, ...fill })
+    const { kind, asof, at, placed } = receipt
+    const details = kind ? { kind, asof, at: at ?? null, placed } : {}
+    account.trades.push({ ticker: name, side, shares, price, date, ...details, ...fill })
   }
   return account
 }
+
+function coversFill(last, quote) {
+  const day = last.asof ?? last.date
+  if (quote.asof !== day) return quote.asof > day
+  if (intraday(last) && intraday(quote)) return quote.at >= last.at
+  if (!intraday(last) && !intraday(quote)) return true
+  // An official close supersedes earlier intraday prices, but not a manual
+  // price recorded after the bell. The bell can be 1pm on early closes.
+  const timed = intraday(quote) ? quote : last
+  const market = session(timed.at)
+  const afterClose = market?.tradingDay && timed.at > market.closes
+  return intraday(quote) ? afterClose : !afterClose
+}
+
+function positionQuote(last, quote) {
+  // A fill in another stock must not move this holding's valuation cutoff.
+  if (validQuote(quote) && quote.ticker === last.ticker && coversFill(last, quote)) return quote
+  if (!last.kind) return null
+  return { ticker: last.ticker, price: last.price, kind: 'fill', asof: last.asof, at: last.at }
+}
+
 export function valueAccount(account, quotes, target) {
   let invested = 0,
     basis = 0
   const positions = []
+  const latest = new Map()
+  for (const trade of account.trades) latest.set(trade.ticker, trade)
   for (const [name, holding] of account.holdings) {
-    const s = quotes[name]
-    const available = s && s.asof >= account.date && Number.isFinite(s.price) && s.price > 0
-    const mark = available ? cents(s.price, holding.shares) : null
+    const quote = positionQuote(latest.get(name), quotes[name])
+    const mark = quote ? cents(quote.price, holding.shares) : null
     positions.push({
       ticker: name,
       ...holding,
+      quote,
       mark,
       pnl: mark === null ? null : mark - holding.basis,
-      stale: !available || s.asof !== target,
+      stale:
+        mark === null ||
+        !target ||
+        quote.kind === 'fill' ||
+        quote.kind === 'snapshot' ||
+        quote.stale === true ||
+        (intraday(quote) ? quote.asof < target : quote.asof !== target),
     })
     if (mark === null) invested = null
     else if (invested !== null) invested += mark
@@ -136,6 +204,8 @@ export function valueAccount(account, quotes, target) {
 export function executable(s, target, verified) {
   return (
     !!s &&
+    (s.kind === undefined || s.kind === 'close') &&
+    !s.stale &&
     verified === true &&
     goodDay(target) &&
     s.asof === target &&
@@ -144,8 +214,11 @@ export function executable(s, target, verified) {
   )
 }
 export function receiptCSV(account) {
+  const extended = account.trades.some((t) => t.kind)
   const header =
-    'date,ticker,side,shares,price_usd,fee_usd,cash_change_usd,realized_pnl_usd,balance_usd'
+    'date,ticker,side,shares,price_usd,fee_usd,cash_change_usd,realized_pnl_usd,balance_usd' +
+    (extended ? ',kind,asof,quote_time_utc,placed_utc' : '')
+  const iso = (ms) => (ms == null ? '' : new Date(ms).toISOString())
   return [
     header,
     ...account.trades.map((t) =>
@@ -159,6 +232,7 @@ export function receiptCSV(account) {
         (t.net / 100).toFixed(2),
         t.pnl === null ? '' : (t.pnl / 100).toFixed(2),
         (t.balance / 100).toFixed(2),
+        ...(extended ? [t.kind ?? 'close', t.asof ?? t.date, iso(t.at), iso(t.placed)] : []),
       ].join(','),
     ),
   ].join('\r\n')

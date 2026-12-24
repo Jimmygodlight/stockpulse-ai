@@ -130,6 +130,9 @@ test('Only positive verified prices for the current close are executable', () =>
   for (const args of [
     [close, day, false],
     [close, day, 1],
+    [{ ...close, kind: 'snapshot' }, day, true],
+    [{ ...close, kind: 'manual' }, day, true],
+    [{ ...close, kind: 'personal' }, day, true],
     [close, later, true],
     [null, day, true],
     [close, null, true],
@@ -138,6 +141,150 @@ test('Only positive verified prices for the current close are executable', () =>
     [{ ...close, asof: '2026-04-31' }, '2026-04-31', true],
   ])
     assert.equal(executable(...args), false)
+})
+
+const trade = {
+  ...buy,
+  kind: 'personal',
+  asof: day,
+  at: Date.parse(day + 'T15:00:00Z'),
+  placed: Date.parse(day + 'T15:16:00Z'),
+}
+const snapshot = {
+  ...buy,
+  ticker: 'MSFT',
+  date: later,
+  kind: 'snapshot',
+  asof: '2026-12-18',
+  at: null,
+  placed: Date.parse(later + 'T18:22:00Z'),
+}
+
+test('Legacy positions retain their own quote cutoff after a later trade in another stock', () => {
+  const account = ledger([buy, { ...buy, ticker: 'MSFT', date: later }])
+  const values = valueAccount(
+    account,
+    { AAPL: close, MSFT: { ...close, ticker: 'MSFT', asof: later } },
+    later,
+  )
+  assert.equal(values.equity, startingCash - 20)
+  assert.equal(values.positions[0].stale, true)
+  assert.equal(values.positions[1].stale, false)
+  const missing = valueAccount(account, { AAPL: { ...close, ticker: 'MSFT' } }, later)
+  assert.equal(missing.positions[0].quote, null)
+  assert.equal(missing.equity, null)
+})
+
+test('An intraday fill and an older snapshot for another stock keep separate quote and execution dates', () => {
+  const account = ledger([trade, snapshot])
+  assert.equal(account.date, later)
+  const quotes = {
+    AAPL: { ...close, kind: 'personal', at: trade.at + 60000, price: 105 },
+    MSFT: { ...snapshot, price: 120, asof: day },
+  }
+  const values = valueAccount(account, quotes, day)
+  assert.equal(values.open, 4980)
+  assert.equal(values.equity, startingCash + 4980)
+  assert.equal(values.positions[0].stale, false)
+  assert.equal(values.positions[1].stale, true)
+  assert.equal(values.positions[1].quote.asof, day)
+  assert.equal(account.trades[1].asof, '2026-12-18')
+})
+
+test('A partial sale updates the mark floor without changing the remaining cost basis', () => {
+  const partial = {
+    ...trade,
+    side: 'sell',
+    kind: 'manual',
+    shares: 1,
+    price: 105,
+    at: trade.placed + 1000,
+    placed: trade.placed + 1000,
+  }
+  const account = ledger([trade, partial])
+  for (const quote of [
+    undefined,
+    { ...close, asof: '2026-12-18' },
+    { ...close, kind: 'personal', at: trade.at },
+    { ...close, kind: 'manual', at: Infinity },
+    { ...close, kind: 'unexpected' },
+    { ...close, price: -1 },
+  ]) {
+    const value = valueAccount(account, { AAPL: quote }, day)
+    const p = value.positions[0]
+    assert.equal(p.mark, 10500)
+    assert.equal(p.pnl, 495)
+    assert.equal(p.stale, true)
+    assert.equal(p.quote.kind, 'fill')
+    assert.equal(p.quote.at, partial.at)
+    assert.equal(p.quote.asof, day)
+    assert.equal(value.pnl, value.open + account.realized)
+  }
+  const current = { ...close, price: 110, at: partial.at + 1000, kind: 'personal' }
+  const marked = valueAccount(account, { AAPL: current }, '2026-12-18')
+  assert.equal(marked.open, 995)
+  assert.equal(marked.positions[0].stale, false)
+  assert.equal(marked.positions[0].quote.kind, 'personal')
+  assert.equal(
+    valueAccount(account, { AAPL: { ...current, stale: true } }, day).positions[0].stale,
+    true,
+  )
+  const end = valueAccount(account, { AAPL: { ...close, price: 115 } }, day)
+  assert.equal(end.open, 1495)
+})
+
+test('A delayed intraday quote cannot roll back the same session’s closing mark', () => {
+  const eod = { ...trade, kind: 'close', at: null, placed: Date.parse(day + 'T22:30:00Z') }
+  const quote = { ...close, kind: 'personal', price: 110, at: trade.at }
+  const fallback = valueAccount(ledger([eod]), { AAPL: quote }, day)
+  assert.equal(fallback.positions[0].quote.kind, 'fill')
+  assert.equal(fallback.positions[0].mark, 20000)
+  assert.equal(valueAccount(ledger([buy]), { AAPL: quote }, day).equity, null)
+  const next = { ...quote, asof: later, at: Date.parse(later + 'T15:30:00Z') }
+  assert.equal(valueAccount(ledger([eod]), { AAPL: next }, day).open, 1990)
+})
+
+test('A manual price after an early closing bell keeps its own timestamp', () => {
+  const asof = '2026-12-24'
+  const at = Date.parse(asof + 'T18:05:00Z')
+  const manual = { ...trade, date: asof, asof, kind: 'manual', at, placed: at }
+  const quote = { ...close, asof, price: 101 }
+  const after = valueAccount(ledger([manual]), { AAPL: quote }, asof)
+  assert.equal(after.positions[0].quote.kind, 'fill')
+  const before = valueAccount(ledger([{ ...manual, at: at - 600000 }]), { AAPL: quote }, asof)
+  assert.equal(before.positions[0].mark, 20200)
+})
+
+test('Receipt times follow New York days, reject malformed metadata and keep execution order', () => {
+  const evening = Date.parse(later + 'T02:00:00Z')
+  assert.ok(ledger([{ ...trade, kind: 'manual', at: evening, placed: evening }]))
+  for (const fields of [
+    { kind: '=BAD' },
+    { asof: later },
+    { at: null },
+    { at: trade.placed + 1 },
+    { placed: 1e22 },
+    { placed: undefined },
+    { at: NaN },
+    { date: later },
+    { asof: '2026-12-18' },
+    { kind: undefined },
+  ])
+    assert.equal(ledger([{ ...trade, ...fields }]), null)
+  assert.equal(ledger([trade, { ...trade, placed: trade.placed - 1 }]), null)
+  assert.equal(ledger([{ ...snapshot, asof: '2026-12-32' }]), null)
+  assert.ok(ledger([buy, snapshot]))
+})
+
+test('Mixed CSV exports include fill provenance, two separate dates and UTC timestamps', () => {
+  const csv = receiptCSV(ledger([buy, trade, snapshot])).split('\r\n')
+  assert.match(csv[0], /,kind,asof,quote_time_utc,placed_utc$/)
+  assert.match(csv[1], /,close,2026-12-21,,$/)
+  assert.ok(
+    csv[2].endsWith(',personal,2026-12-21,2026-12-21T15:00:00.000Z,2026-12-21T15:16:00.000Z'),
+  )
+  assert.ok(csv[3].endsWith(',snapshot,2026-12-18,,2026-12-22T18:22:00.000Z'))
+  assert.ok(csv.every((row) => row.split(',').length === 13))
 })
 
 test('Receipt CSV uses chronological USD values including fees and net realized P&L', () => {

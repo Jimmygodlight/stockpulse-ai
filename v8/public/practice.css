@@ -1,0 +1,218 @@
+/* Order controls and practice-account quote sources */
+.model-practice,
+.price-tools,
+.price-tools > div,
+.position-tools {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.price-tools,
+.model-practice {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 0.91rem;
+  color: var(--sub);
+}
+.model-practice {
+  margin: 0 0 var(--gap);
+  padding: 14px var(--pad);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.price-tools {
+  margin: 0 var(--pad) 19px;
+  padding: 14px 16px;
+  border-radius: 11px;
+  background: var(--bg);
+}
+.price-tools > span {
+  flex: 1 1 320px;
+  line-height: 1.55;
+}
+.price-tools > div {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.price-tools button,
+.position-tools button {
+  font-size: 0.875rem;
+  min-height: 36px;
+  justify-content: center;
+}
+.price-tools button {
+  background: var(--panel);
+  color: var(--purple);
+}
+.price-tools button:hover {
+  background: var(--soft);
+}
+.position-tools {
+  gap: 6px;
+  justify-content: flex-end;
+}
+.position-tools button {
+  padding: 7px 11px;
+}
+.hold-warning {
+  margin: 0 var(--pad) 16px;
+}
+.holdings-board {
+  margin-top: var(--gap);
+}
+.positions .prior-date,
+.trade-log .prior-date {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.ticket .saved-quote {
+  width: 100%;
+  min-height: 44px;
+}
+.mark-tools {
+  margin-top: 15px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#feed-result:empty,
+#mark-error:empty {
+  display: none;
+}
+#feed-result {
+  color: var(--purple);
+}
+.ticket a {
+  color: var(--purple);
+  text-decoration: underline;
+}
+.ticket .ticket-controls {
+  flex-wrap: wrap;
+}
+.ticket #feed-key {
+  font-size: 1rem;
+}
+.ticket .mark-tools .reload {
+  flex: auto;
+  justify-content: center;
+  font-size: 0.875rem;
+}
+.holdings .positions :is(th, td):not(:first-child, :last-child) {
+  padding-inline: 10px;
+}
+.holdings .positions .identity {
+  max-width: 178px;
+}
+@media (max-width: 1160px) {
+  .holdings .positions .identity {
+    max-width: 128px;
+  }
+  .position-tools button {
+    padding-inline: 9px;
+  }
+}
+@media (max-width: 1050px) {
+  .holdings .positions,
+  .positions tbody {
+    display: block;
+    white-space: normal;
+  }
+  .positions thead {
+    position: absolute;
+    clip-path: inset(100%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .positions tr {
+    display: grid;
+    align-items: start;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    border-top: 1px solid var(--line);
+    padding: 18px var(--pad);
+  }
+  .holdings .positions tr td,
+  .holdings .positions tr td:not(:first-child, :last-child) {
+    padding: 0;
+    font-size: 1rem;
+    text-align: left;
+    border: none;
+    position: static;
+    overflow-wrap: anywhere;
+  }
+  .positions td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-weight: 450;
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin-bottom: 4px;
+  }
+  .positions td:first-child,
+  .positions td:last-child {
+    grid-column: 1/-1;
+  }
+  .holdings .positions td:first-child .identity small,
+  .holdings .positions td:first-child .logo {
+    display: block;
+  }
+  .holdings .positions td:first-child button {
+    max-width: 100%;
+  }
+  .holdings .positions td:first-child .identity {
+    max-width: 100%;
+  }
+  .positions td:nth-child(4) {
+    grid-row: 4;
+    grid-column: 1/-1;
+  }
+  .positions .position-tools {
+    justify-content: flex-start;
+  }
+  .positions .position-tools button {
+    min-height: 40px;
+    flex: 1;
+  }
+  .positions td .prior-date {
+    text-align: left;
+    white-space: normal;
+  }
+}
+@media (max-width: 560px) {
+  .price-tools {
+    padding: 13px;
+  }
+  .price-tools > div,
+  .price-tools button,
+  .model-practice button {
+    flex: auto;
+  }
+  .model-practice button,
+  .price-tools button {
+    min-height: 40px;
+  }
+  .price-tools,
+  .model-practice {
+    font-size: 0.875rem;
+  }
+  .positions .position-tools button {
+    flex: auto;
+  }
+  .holdings-board .card-head {
+    gap: 6px;
+  }
+  .holdings-board h2 {
+    font-size: 1rem;
+  }
+  .holdings-board .reload {
+    font-size: 0.82rem;
+    padding-inline: 9px;
+  }
+  .ticket .mark-tools .reload {
+    padding-inline: 8px;
+  }
+}

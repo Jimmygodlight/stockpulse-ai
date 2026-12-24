@@ -1,13 +1,9 @@
+import { createFeed } from './practice-feed.js'
+import { holdingsBoard, mountIntraday } from './intraday.js'
+import { session } from './session.js'
+import { startClock } from './refresh-clock.js'
 import { dateLabel, dollars } from './charts.js'
-import {
-  executable,
-  ledger,
-  maxBuy,
-  previewTrade,
-  receiptCSV,
-  startingCash,
-  valueAccount,
-} from './practice.js'
+import { ledger, maxBuy, previewTrade, receiptCSV, startingCash, valueAccount } from './practice.js'
 import { expectedClose } from './freshness.js'
 
 const money = (cents) =>
@@ -20,6 +16,10 @@ const pnl = (cents) =>
     : `<span class="${cents > 0 ? 'up' : cents < 0 ? 'down' : ''}">${cents > 0 ? '+' : ''}${money(cents)}</span>`
 const quotePrice = (p) =>
   p.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 8 })
+function percent(amount, base) {
+  const fraction = (100 * amount) / base
+  return fraction.toFixed(fraction && Math.abs(fraction) < 0.005 ? 4 : 2) + '%'
+}
 const key = 'practice-v1'
 const hints = 'Whole shares · 0.05% fee each way · USD'
 const colors = ['var(--purple)', 'var(--blue)', '#25ac92', '#e89c39', '#d06ba2', '#6d93e1']
@@ -56,6 +56,7 @@ export function createPractice({
   source,
   icon,
   redraw,
+  feedOptions,
 }) {
   let memory = get(key, [])
   let volatile = false
@@ -72,59 +73,257 @@ export function createPractice({
     return true
   }
 
-  const controls = (name, sell = false) =>
-    `<button type="button" class="practice-button${sell ? ' subtle' : ''}" data-practice="${name}" data-side="${sell ? 'sell' : 'buy'}">${sell ? 'Sell' : 'Buy'}</button>`
-  function dashboard() {
-    const account = ledger(latest())
-    const head = `<div class="heading practice-heading"><div><h1>Practice account</h1>
-      <p class="window">Virtual USD · Saved in this browser</p></div>
-      <button class="practice-button" data-action="newTrade">${icon('plus')}New practice trade</button></div>`
-    if (!account)
-      return `<h1>Practice account</h1><p class="empty">Saved practice trades could not be read. <button data-action="resetAccount">Reset practice account</button></p>`
+  const feed = createFeed(feedOptions)
+  let panel, clock
+  const account = () => ledger(latest())
+  const symbols = () => [...(account()?.holdings.keys() || [])]
+  const selected = (name) => {
+    const s = quotes()[name]
+    return s && feed.choose(s, verified(s))
+  }
+  const et = (at) =>
+    new Date(at).toLocaleTimeString('en-US', {
+      timeZone: 'America/New_York',
+      hour: 'numeric',
+      minute: '2-digit',
+    }) + ' ET'
+  const stamp = (q) => dateLabel(q.asof || q.date, false) + (q.at ? ' · ' + et(q.at) : '')
+  const tag = (q) =>
+    ({
+      fill: 'Last fill',
+      close: 'Close',
+      snapshot: 'Saved close',
+      personal: 'Twelve Data',
+      manual: 'Manual',
+    })[q.kind] || 'Close'
+  function feedNote() {
+    const code = feed.status()
+    if (code === 'auth') return 'Key rejected. Reconnect to use automatic prices.'
+    if (code === 'limit') return 'Quote limit reached. Check the source on each position.'
+    if (!feed.connected())
+      return 'Use a dated close or enter a price from the delayed chart. Connect your data feed for automatic P&L.'
+    if (code === 'unavailable')
+      return 'Some quotes are unavailable. Check each price source before trading.'
+    if (!symbols().length)
+      return 'Twelve Data connected for this tab. Open a ticket to check its latest quote.'
+    return session()?.open
+      ? 'Twelve Data · Updates up to six holdings a minute while visible. Quotes may be delayed.'
+      : 'Market closed · Automatic updates resume at the next regular US session.'
+  }
+  function values(book) {
     const byTicker = quotes()
-    const target = expectedClose()
-    const value = valueAccount(account, byTicker, target)
+    const marks = Object.fromEntries([...book.holdings.keys()].map((t) => [t, selected(t)]))
+    const value = valueAccount(book, marks, expectedClose())
     const { equity, positions } = value
     const rows = positions
       .map((p) => {
-        const s = byTicker[p.ticker]
-        return `<tr><td>${s ? `<button data-stock="${p.ticker}">${identity(s)}</button>` : p.ticker}</td>
-      <td>${p.shares.toLocaleString('en-US')}</td><td>${dollars(p.basis / (p.shares * 100))}</td>
-      <td>${p.mark === null ? '—' : quotePrice(s.price)}${s ? `<small class="prior-date">${dateLabel(s.asof, false)}</small>` : ''}</td>
-      <td>${money(p.mark)}</td><td>${pnl(p.pnl)}</td>
-      <td>${s ? controls(p.ticker, true) : 'Unavailable'}</td></tr>`
+        const s = byTicker[p.ticker],
+          q = p.quote
+        const change = p.basis && p.pnl !== null ? percent(p.pnl, p.basis) : ''
+        return `<tr><td>${s ? `<button data-intraday="${p.ticker}" title="View ${p.ticker} intraday chart">${identity(s)}</button>` : p.ticker}</td>
+        <td data-label="Shares">${p.shares.toLocaleString('en-US')}</td><td data-label="Avg cost">${dollars(p.basis / (p.shares * 100))}</td>
+        <td data-label="Price">${p.mark === null ? '—' : quotePrice(q.price)}${q ? `<small class="prior-date">${tag(q)} · ${stamp(q)}</small>` : ''}</td>
+        <td data-label="Value">${money(p.mark)}</td>
+        <td data-label="Open P&amp;L">${pnl(p.pnl)}<small class="prior-date">${change}</small></td>
+        <td>${
+          s
+            ? `<div class="position-tools"><button data-practice="${p.ticker}" class="practice-button">Buy</button><button data-practice="${p.ticker}" data-side="sell" class="practice-button subtle">Sell</button>
+        <button class="reload" data-mark="${p.ticker}">Set price</button></div>`
+            : 'Unavailable'
+        }</td></tr>`
       })
       .join('')
     const portfolio = rows
-      ? `<div class="scroll"><table class="positions"><thead><tr><th>Stock</th><th>Shares</th><th>Avg cost</th><th>Close</th><th>Value</th><th>Open P&amp;L</th><th>Trade</th></tr></thead><tbody>${rows}</tbody></table></div>`
-      : `<div class="no-positions"><div>${icon('briefcase-business')}</div><h3>${account.trades.length ? 'No open positions' : 'Try a virtual trade'}</h3>
-      <p>Search for a stock, choose your share count and review the cost. Practice fills use the last verified closing price.</p>
-      <button class="practice-button subtle" data-action="newTrade">${icon('search')}Find a stock</button></div>`
-    const log = account.trades.length
+      ? `<div class="scroll"><table class="positions"><thead><tr><th>Stock · 1D chart</th><th>Shares</th><th>Avg cost</th><th>Price · Source</th><th>Value</th><th>Open P&amp;L</th><th>Practice</th></tr></thead><tbody>${rows}</tbody></table></div>`
+      : `<div class="no-positions"><div>${icon('briefcase-business')}</div><h3>${book.trades.length ? 'No open positions' : 'Try a virtual trade'}</h3>
+      <p>Find a stock, pick your share count and review the cost. You can trade with virtual cash even when the market is closed.</p>
+      <button class="practice-button" data-action="newTrade">${icon('search')}Find a stock</button></div>`
+    return `<div class="practice-layout"><section class="card account-overview">
+    <div class="capital"><span>Account value</span><strong>${money(equity)}</strong>
+    <div>${pnl(value.pnl)} ${equity === null ? '' : `(${percent(value.pnl, startingCash)})`} <span>since start</span></div></div>
+    <div class="balances"><div>Cash available<strong>${money(book.cash)}</strong></div>
+    <div>Open P&amp;L<strong>${pnl(value.open)}</strong></div><div>Realized P&amp;L<strong>${pnl(book.realized)}</strong></div>
+    <div>Fees paid<strong>${money(book.fees)}</strong></div></div></section>
+    ${allocation(book.cash, value)}</div>
+    <section class="card holdings"><div class="card-head"><h2>Holdings</h2><span class="badge">Simulated</span></div>
+    <div class="price-tools"><span role="status">${feedNote()}</span><div>
+    ${
+      feed.connected()
+        ? '<button class="reload" data-action="refreshPractice">Refresh prices</button><button class="reload" data-action="disconnectQuotes">Disconnect</button>'
+        : '<button class="reload" data-action="connectQuotes">Connect quotes</button>'
+    }
+    </div></div>
+    ${feed.connected() && positions.some((p) => p.quote?.kind === 'manual') ? '<p class="practice-warning hold-warning">Manual prices override automatic updates. Choose Set price → Clear manual price to resume them.</p>' : ''}
+    ${positions.some((p) => p.stale) ? '<p class="practice-warning hold-warning">Some prices are saved closes or last fills. Missing prices leave totals blank.</p>' : ''}
+    ${portfolio}</section>`
+  }
+  function dashboard() {
+    const book = account()
+    if (!book)
+      return `<h1>Practice account</h1><p class="empty">Saved practice trades could not be read. <button data-action="resetAccount">Reset practice account</button></p>`
+    const head = `<div class="heading practice-heading"><div><h1>Practice account</h1>
+      <p class="window">Virtual USD · ${volatile ? 'Session only' : 'Saved in this browser'}</p></div>
+      <button class="practice-button" data-action="newTrade">${icon('plus')}New practice trade</button></div>`
+    const log = book.trades.length
       ? `<section class="card trade-log"><div class="card-head"><h2>Trade history</h2>
       <button data-action="receipts" class="reload">${icon('download')}Export CSV</button></div>
-      <div class="scroll"><table><thead><tr><th>Stock</th><th>Close date</th><th>Side</th><th>Shares</th><th>Price</th><th>Fee</th><th>Cash change</th><th>Realized P&amp;L</th></tr></thead>
-      <tbody>${account.trades
+      <div class="scroll"><table><thead><tr><th>Stock</th><th>Trade date</th><th>Side</th><th>Shares</th><th>Price · Source</th><th>Fee</th><th>Cash change</th><th>Realized P&amp;L</th></tr></thead>
+      <tbody>${book.trades
+        .slice()
         .reverse()
         .map(
           (t) =>
-            `<tr><td>${t.ticker}</td><td>${dateLabel(t.date)}</td><td>${t.side === 'buy' ? 'Buy' : 'Sell'}</td><td>${t.shares}</td><td>${quotePrice(t.price)}</td><td>${money(t.fee)}</td><td>${money(t.net)}</td><td>${pnl(t.pnl)}</td></tr>`,
+            `<tr><td>${t.ticker}</td><td>${dateLabel(t.date)}${t.placed ? `<small class="prior-date">${et(t.placed)}</small>` : ''}</td><td>${t.side === 'buy' ? 'Buy' : 'Sell'}</td><td>${t.shares}</td><td>${quotePrice(t.price)}<small class="prior-date">${tag(t)} · ${stamp(t)}</small></td><td>${money(t.fee)}</td><td>${money(t.net)}</td><td>${pnl(t.pnl)}</td></tr>`,
         )
         .join('')}</tbody></table></div></section>`
       : ''
-    return `${head}<div class="practice-layout"><section class="card account-overview">
-    <div class="capital"><span>Account value</span><strong>${money(equity)}</strong>
-    <div>${pnl(value.pnl)} ${equity === null ? '' : `(${((value.pnl / startingCash) * 100).toFixed(2)}%)`} <span>since start</span></div></div>
-    <div class="balances"><div>Cash available<strong>${money(account.cash)}</strong></div>
-    <div>Open P&amp;L<strong>${pnl(value.open)}</strong></div><div>Realized P&amp;L<strong>${pnl(account.realized)}</strong></div>
-    <div>Fees paid<strong>${money(account.fees)}</strong></div></div></section>
-    ${allocation(account.cash, value)}</div>
-    ${volatile ? '<p class="practice-warning">Storage unavailable. These changes last until reload.</p>' : ''}
-    ${positions.some((p) => p.stale) ? '<p class="practice-warning">Check the close dates below. Older prices may affect account value. Missing prices leave totals blank.</p>' : ''}
-    <section class="card holdings"><div class="card-head"><h2>Holdings</h2><span class="badge">Simulated</span></div>${portfolio}</section>
-    ${log}
-    <div class="practice-foot"><span>Started with ${money(startingCash)}. ${hints}. Average cost includes purchase fees. Open values use available closes before exit fees. No dividends, split adjustments to share counts or real orders. <a href="#portfolio">View the separate model portfolio</a></span>
-    ${log ? '<button data-action="resetAccount">Reset account</button>' : ''}</div>`
+    return (
+      head +
+      `${volatile ? '<p class="practice-warning">Storage unavailable. These changes last until reload.</p>' : ''}
+      <div id="practice-values">${values(book)}</div>
+      ${book.holdings.size ? holdingsBoard() : ''}
+      ${log}
+      <div class="practice-foot"><span>Started with ${money(startingCash)}. ${hints}. Average cost includes purchase fees. Open values use the prices above before exit fees. No dividends, split adjustments to share counts or real orders. <a href="#portfolio">View the separate model portfolio</a></span>
+      ${log ? '<button data-action="resetAccount">Reset account</button>' : ''}</div>`
+    )
+  }
+
+  function repaint() {
+    const book = account()
+    if (!panel || !book) return
+    const scroll = panel.querySelector('.scroll')?.scrollLeft
+    const active = panel.contains?.(document.activeElement) ? document.activeElement : null
+    const index = active ? [...panel.querySelectorAll('button')].indexOf(active) : -1
+    panel.innerHTML = values(book)
+    if (index >= 0) panel.querySelectorAll('button')[index]?.focus({ preventScroll: true })
+    if (scroll) panel.querySelector('.scroll').scrollLeft = scroll
+  }
+  async function refresh(force = false) {
+    if (!panel) return
+    if (feed.connected()) await feed.cycle(symbols(), force)
+    repaint()
+  }
+  function start(root) {
+    panel = root.querySelector('#practice-values')
+    if (!panel) return
+    const holdings = symbols()
+    const stop = holdings.length
+      ? mountIntraday(root.querySelector('.holdings-board'), { holdings })
+      : null
+    clock = startClock({
+      refresh: () => {
+        if (feed.connected()) refresh()
+      },
+      status: () => {},
+    })
+    return () => {
+      stop?.()
+      clock.stop()
+      clock = null
+      panel = null
+    }
+  }
+  function disconnect() {
+    feed.disconnect()
+    repaint()
+    notify('Personal quotes disconnected')
+  }
+  function connect() {
+    modal(
+      `<h2 id="title">Automatic practice prices</h2>
+    <p>Use a personal <a href="https://twelvedata.com/pricing" target="_blank" rel="noopener noreferrer">Twelve Data</a> market data key to update holdings and P&amp;L. Free plan limits and exchange delays apply.</p>
+    <form id="feed-form" autocomplete="off">
+    <label for="feed-key">Twelve Data API key</label>
+    <input type="password" id="feed-key" autocomplete="off" spellcheck="false" maxlength="128" required>
+    <p>For this tab only. Your browser sends the key and requested symbols directly to Twelve Data, starting with your first holding. AAPL checks coverage if needed. Never enter brokerage credentials.</p>
+    <p id="feed-result" role="status"></p>
+    <button class="practice-button" type="submit">Connect quotes</button></form>`,
+      'ticket',
+    )
+    const input = dlg.querySelector('#feed-key')
+    const form = dlg.querySelector('#feed-form')
+    const message = dlg.querySelector('#feed-result')
+    input.focus()
+    form.onsubmit = async (e) => {
+      e.preventDefault()
+      if (!feed.connect(input.value.trim())) {
+        message.textContent = 'Enter a valid personal market data key.'
+        return
+      }
+      input.value = ''
+      message.textContent = 'Checking price coverage…'
+      const button = form.querySelector('button')
+      button.disabled = true
+      const first = symbols()[0] || 'AAPL'
+      let q = await feed.load(first)
+      if (!q && form.isConnected && first !== 'AAPL' && feed.status() === 'unavailable')
+        q = await feed.load('AAPL')
+      if (!form.isConnected || !dlg.open) {
+        feed.disconnect()
+        repaint()
+        return
+      }
+      if (!q) {
+        const error = feed.status()
+        feed.disconnect()
+        message.textContent =
+          error === 'auth'
+            ? 'Key rejected. Check your Twelve Data key.'
+            : error === 'limit'
+              ? 'Request limit reached. Try again later.'
+              : 'No current quote for ' +
+                first +
+                '. Check your plan and connection or use a practice price.'
+        button.disabled = false
+        return
+      }
+      dlg.close()
+      repaint()
+      notify('Twelve Data connected for this tab')
+      refresh()
+    }
+  }
+  function mark(name, side, shares = 1) {
+    const s = quotes()[name]
+    if (!s) return
+    const held = account()?.holdings.has(name)
+    const current = selected(name)
+    const use = side || (held ? '' : 'buy')
+    modal(
+      `<h2 id="title">Set practice price</h2>
+      <div class="ticket-symbol">${identity(s)}<div><b>${quotePrice(s.price)}</b><small>${dateLabel(s.asof)} close</small></div></div>
+      <form id="mark-form" autocomplete="off"><label for="mark-price">Price per share in USD</label>
+      <input type="text" inputmode="decimal" maxlength="17" id="mark-price" required placeholder="Enter a price">
+      <p>Enter the price you see on the delayed chart or test your own scenario. This manual price applies to ${name} in this tab until you clear it, a new close arrives or the New York day ends.</p>
+      <p id="mark-error" class="ticket-error" role="status"></p>
+      <button type="submit" class="practice-button">${use ? 'Use for practice ' + use : 'Update holding and P&L'}</button></form>
+      <div class="ticket-controls mark-tools">${current?.kind === 'manual' ? '<button id="clear-mark" class="reload">Clear manual price</button>' : ''}<button class="reload" data-intraday="${name}">View 1D chart</button></div>`,
+      'ticket',
+    )
+    const input = dlg.querySelector('#mark-price')
+    input.focus()
+    const done = () => {
+      repaint()
+      if (use) ticket(name, use, shares)
+      else {
+        dlg.close()
+        redraw()
+      }
+    }
+    if (current?.kind === 'manual')
+      dlg.querySelector('#clear-mark').onclick = () => {
+        feed.clear(name)
+        done()
+      }
+    dlg.querySelector('#mark-form').onsubmit = (e) => {
+      e.preventDefault()
+      if (!feed.manual(name, input.value.trim())) {
+        dlg.querySelector('#mark-error').textContent =
+          'Enter a positive USD amount with up to eight decimal places.'
+        return
+      }
+      done()
+    }
   }
 
   function reset() {
@@ -135,6 +334,7 @@ export function createPractice({
     )
     dlg.querySelector('#erase-practice').onclick = () => {
       if (commit(before, [])) {
+        feed.clear()
         dlg.close()
         redraw()
       }
@@ -150,55 +350,114 @@ export function createPractice({
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   }
 
-  function ticket(name, side = 'buy', amount = 1) {
+  function ticket(name, side = 'buy', amount = 1, mode = 'auto') {
     const original = quotes()[name]
     if (!original) return
-    const s = { ...original }
     const receipts = latest()
     const before = JSON.stringify(receipts)
     const account = ledger(receipts)
     const owned = account?.holdings.get(name)?.shares || 0
     const buying = side === 'buy'
-    const title = `<h2 id="title">Practice trade</h2>
-      <div class="ticket-symbol">${identity(s)}<div><b>${quotePrice(s.price)}</b><small>${source(s)} · ${dateLabel(s.asof)}</small></div></div>`
+    const pick = selected(name)
+    if (mode === 'auto' && feed.connected() && pick?.kind !== 'manual') {
+      modal(
+        `<h2 id="title">Practice trade</h2><p role="status" id="fetching-quote">Checking ${name} with Twelve Data…</p>`,
+        'ticket',
+      )
+      const anchor = dlg.querySelector('#fetching-quote')
+      feed.load(name).then(() => {
+        repaint()
+        if (anchor.isConnected && dlg.open) ticket(name, side, amount, 'loaded')
+      })
+      return
+    }
+    const s = pick && { ...pick }
+    const label = s
+      ? tag(s) + ' · ' + dateLabel(s.asof) + (s.at ? ' · ' + et(s.at) : '')
+      : 'Price unavailable'
+    const heading = `<h2 id="title">Practice trade</h2>`
+    const title =
+      heading +
+      `<div class="ticket-symbol">${identity(original)}<div><b>${s ? quotePrice(s.price) : '—'}</b><small>${label}</small></div></div>`
     const available = () => {
-      const now = quotes()[name]
+      const now = selected(name)
       return (
         now &&
-        executable(now, expectedClose(), verified(now)) &&
+        s &&
         now.price === s.price &&
-        now.asof === s.asof
+        now.asof === s.asof &&
+        now.kind === s.kind &&
+        now.at === s.at
       )
     }
+    const editMark = () => mark(name, side, Number(dlg.querySelector('#shares')?.value) || amount)
+    const alternatives = `<div class="ticket-controls mark-tools"><button class="reload" id="custom-mark">${s?.kind === 'manual' ? 'Edit price' : 'Use my price'}</button><button class="reload" data-intraday="${name}">View 1D chart</button></div>`
     function blocked(message) {
       modal(
-        `${title}<p role="status">${message}</p><div class="ticket-controls"><button class="reload" data-action="close">Close</button><button type="button" class="practice-button" data-action="toPractice">Practice account</button></div>`,
+        `${heading}<p role="status">${message}</p><div class="ticket-controls"><button class="reload" data-action="toPractice">Practice account</button><button class="practice-button" data-practice="${name}" data-side="${side}">Reopen ticket</button></div>`,
         'ticket',
       )
     }
     if (!account)
       return blocked('Your saved practice account could not be read. Open the account to reset it.')
-    if (!available())
-      return blocked(
-        'This trade needs the latest verified closing price. Check the feed status and try again after the next update.',
+    const snapshot = s?.kind === 'snapshot'
+    const reason =
+      feed.connected() && s?.kind !== 'personal' && s?.kind !== 'manual'
+        ? '<p>No current Twelve Data price for this ticket.</p>'
+        : ''
+    if (!s || (snapshot && mode !== 'snapshot')) {
+      modal(
+        `${title}${reason}<p role="status">The latest close is unconfirmed. Enter your own practice price${s ? ' or use the saved price for this simulation' : ''}.</p>
+        ${s ? `<button class="practice-button saved-quote" id="use-snapshot">Use ${dateLabel(s.asof, false)} close · ${quotePrice(s.price)}</button>` : ''}
+        ${alternatives}`,
+        'ticket',
       )
+      if (s)
+        dlg.querySelector('#use-snapshot').onclick = () => {
+          if (!available())
+            return blocked('The price changed. Reopen the ticket to review the new price.')
+          ticket(name, side, amount, 'snapshot')
+        }
+      dlg.querySelector('#custom-mark').onclick = editMark
+      return
+    }
+    const explanation =
+      s.kind === 'manual'
+        ? 'This practice price was entered by you.'
+        : s.kind === 'personal'
+          ? 'Twelve Data prices can be delayed.'
+          : snapshot
+            ? 'This simulation uses the saved close shown above.'
+            : source(original) + ' closing price.'
     const limit = buying ? maxBuy(s.price, account.cash) : owned
     modal(
-      `${title}<div class="switch ticket-side"><button data-practice="${name}" data-side="buy" aria-pressed="${buying}">Buy</button><button data-practice="${name}" data-side="sell" aria-pressed="${!buying}">Sell</button></div>
+      `${title}${reason}<div class="switch ticket-side"><button data-practice="${name}" data-side="buy" aria-pressed="${buying}">Buy</button><button data-practice="${name}" data-side="sell" aria-pressed="${!buying}">Sell</button></div>
       <form id="order" novalidate><div class="ticket-line"><label for="shares">Shares</label>
       <small>${buying ? money(account.cash) + ' cash' : owned.toLocaleString('en-US') + ' held'}</small></div>
       <input id="shares" type="number" inputmode="numeric" min="1" step="1" max="${limit}" value="${amount}" autocomplete="off" required>
       <div class="fractions">${[25, 50, 75, 100].map((n) => `<button type="button" data-portion="${n}" ${limit ? '' : 'disabled'}>${n === 100 ? 'Max' : n + '%'}</button>`).join('')}</div>
       <div id="ticket-total" aria-live="polite"></div>
-      <p>${hints}. Simulate an immediate fill at the displayed daily close. No real order will be sent.</p>
-      <button type="submit" class="practice-button">Review practice ${side}</button></form>`,
+      <p>${hints}. ${explanation} No real order will be sent.</p>
+      <button type="submit" class="practice-button">Review practice ${side}</button></form>${alternatives}`,
       'ticket',
     )
+    dlg.querySelector('#custom-mark').onclick = editMark
     const form = dlg.querySelector('#order')
     const input = dlg.querySelector('#shares')
     function update() {
       const shares = /^\d+$/.test(input.value) ? Number(input.value) : 0
-      const order = { ticker: name, side, shares, price: s.price, date: s.asof }
+      const placed = Date.now()
+      const order = {
+        ticker: name,
+        side,
+        shares,
+        price: s.price,
+        date: session(placed)?.day,
+        kind: s.kind,
+        asof: s.asof,
+        at: s.at,
+        placed,
+      }
       const fill = previewTrade(account, order)
       const totals = fill.error
         ? `<p class="ticket-error">${fill.error}</p>`
@@ -225,10 +484,11 @@ export function createPractice({
       e.preventDefault()
       const { order, totals, fill } = update()
       if (fill.error) return
+      if (!available()) return blocked('Price or source changed. Please review the updated price.')
       modal(
         `<h2 id="title">Review practice ${side}</h2>
-        <div class="ticket-symbol">${identity(s)}<b>${order.shares.toLocaleString('en-US')} × ${quotePrice(s.price)}</b></div>
-        ${totals}<p>This simulation uses the ${dateLabel(s.asof)} close. You will ${side} ${order.shares.toLocaleString('en-US')} virtual shares of ${name}. No order goes to a broker.</p>
+        <div class="ticket-symbol">${identity(original)}<b>${order.shares.toLocaleString('en-US')} × ${quotePrice(s.price)}</b></div>
+        ${totals}<p><strong>${label}.</strong> ${explanation} You will ${side} ${order.shares.toLocaleString('en-US')} virtual share${order.shares === 1 ? '' : 's'} of ${name}. No order goes to a broker.</p>
         <div class="ticket-controls"><button class="reload" id="edit-practice">Edit</button><button class="practice-button" id="fill-practice">Confirm practice ${side}</button></div>`,
         'ticket',
       )
@@ -237,9 +497,10 @@ export function createPractice({
       dlg.querySelector('#fill-practice').onclick = (e) => {
         e.currentTarget.disabled = true
         if (!available())
-          return blocked(
-            'Price or feed status changed. Reopen the trade to review a verified close.',
-          )
+          return blocked('Price or source changed. Reopen the ticket to review the new quote.')
+        order.placed = Date.now()
+        if (session(order.placed)?.day !== order.date || previewTrade(account, order).error)
+          return blocked('Trade time changed. Review a new ticket.')
         if (!commit(before, [...receipts, order])) return
         dlg.close()
         redraw()
@@ -254,5 +515,5 @@ export function createPractice({
       }
     }
   }
-  return { dashboard, ticket, reset, exportLog }
+  return { dashboard, ticket, reset, exportLog, mark, start, connect, disconnect, refresh, repaint }
 }

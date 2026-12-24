@@ -25,11 +25,12 @@
 | [Interactive charts](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Add moving averages and Bollinger bands. Hover or tap to read the price and indicators for a date. Use **Compare** to check performance against SPY or another stock. |
 | [Stock screener](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#screener) | Search 5,000+ US listings. Open **Saved** for three starter screens, combine eight filters and export all matches as CSV. |
 | [Watchlist and alerts](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Press `/` to find a stock and star it. Switch return periods or choose **Set alert** for a future close above or below a threshold. |
-| [Practice account](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#practice) | Try a virtual buy or sell. Review the fee and cash balance before confirming, then track holdings, profit and loss, allocation and trade history. |
+| [Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday) | Choose **Buy** beside a ticker or open its 1D chart. Use a dated close or your own practice price. Review the fee and cash balance before confirming. |
+| [Practice account](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#practice) | Track positions, price sources, profit and loss, allocation and trade history. Use **Set price** to try a scenario or **Connect quotes** for automatic intraday updates with your own Twelve Data key. |
 | [Daily picks](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Open **Why this signal?** to see the ranking factors, estimated return after costs and chance of a gain over 40 trading sessions. **Risk, costs & evidence** explains the illustrative range. |
 | [Paper portfolio](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio) · [Backtests](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests) | Follow the model’s simulated trades separately from your own. Compare its historical returns and drawdowns with SPY over the same dates. |
 
-**Your practice trades, saved screens, alerts and watchlist stay in this browser.** Practice trades use verified closing prices and a simulated 0.05% fee per side. Alerts check the latest confirmed close when the site refreshes. They can miss sessions while you’re away. StockPulse sends no real orders or push notifications.
+**Your practice trades, saved screens, alerts and watchlist stay in this browser.** Practice trading requires no key and simulates a 0.05% fee per side. TradingView’s delayed charts are for reference. Only the optional personal feed updates practice values automatically during the session. Alerts check the latest confirmed close when the site refreshes. They can miss sessions while you’re away. StockPulse sends no real orders or push notifications.
 
 [Dashboard guide](v8/README.md#use-the-dashboard) · [Practice rules](v8/README.md#personal-practice-account) · [Release checks](v8/README.md#release-checks)
 
@@ -50,6 +51,7 @@ The status bar shows **separate dates for prices and forecasts**. A newer close 
 | US closing prices and movers | Nasdaq, with Yahoo Finance as a fallback | Mon–Fri at 22:40 UTC, with a second check Tue–Sat at 05:35 UTC |
 | Forecasts and paper trades | Yahoo Finance adjusted prices and SEC filings | Tue–Sat at 05:35 UTC |
 | Intraday quotes | TradingView | Delayed quotes with refresh requests every 60 seconds during regular US market hours while visible |
+| Automatic practice prices (optional) | Your personal Twelve Data feed | Up to six quotes a minute while Practice is visible during regular US hours. Coverage and delay depend on your plan. |
 
 While open, visible and online, the dashboard checks for new daily files every five minutes. Jobs can run late. If a check fails, the last available data stays on screen.
 

@@ -704,6 +704,7 @@ function portfolio() {
   )
   main.innerHTML =
     title('<a class="reload" href="#practice">' + ic('wallet') + 'My practice account</a>') +
+    `<div class="model-practice"><span>This portfolio follows the model automatically. Trade in your own practice account.</span><button class="practice-button" data-action="newTrade">${ic('plus')}Practice trade</button></div>` +
     `<section class="card performance">
     <div class="card-head"><h2>Forward performance</h2><span class="badge">Simulated</span></div>
     <div class="stats">${metric('Value if closed now', dollars(p.nav))}${metric('Net return', delta(p.net))}${metric('SPY return', delta(p.spy))}${metric('Completed wins', pct(p.winRate, 1))}</div>
@@ -998,14 +999,17 @@ function modelPanel(s, p) {
 function board() {
   stopBoard?.()
   main.innerHTML = intradayPage(useWatch)
-  stopBoard = mountIntraday(main, { useWatch, watch })
+  stopBoard = mountIntraday(main, { useWatch, watch, closes: byTicker })
 }
 
 function showNow(t) {
   if (!Object.hasOwn(byTicker, t)) return
   detail = t
-  modal(intradayQuote(t), 'quick-quote')
-  stopQuote = mountIntraday(dlg, { ticker: t })
+  modal(intradayQuote(t, byTicker[t]), 'quick-quote')
+  stopQuote = mountIntraday(dlg, {
+    ticker: t,
+    fallback: t + ' · ' + dateLabel(byTicker[t].asof) + ' close · ' + dollars(byTicker[t].price),
+  })
 }
 
 function stock(t) {
@@ -1158,6 +1162,7 @@ function render() {
       break
     case 'practice':
       main.innerHTML = practice.dashboard()
+      stopBoard = practice.start(main)
       break
     case 'portfolio':
       portfolio()
@@ -1234,6 +1239,9 @@ const actions = {
   setAlert: () => alerts.open(detail),
   chartAlert: () => alerts.open(symbol),
   newTrade: () => search('practice'),
+  connectQuotes: practice.connect,
+  disconnectQuotes: practice.disconnect,
+  refreshPractice: () => practice.refresh(true),
   resetAccount: practice.reset,
   receipts: practice.exportLog,
   toPractice: showPractice,
@@ -1243,6 +1251,7 @@ const actions = {
     theme(value)
     save('theme', value)
     if (page === 'intraday') board()
+    if (page === 'practice') render()
     if (page === 'overview' && range === '1D') refreshChart()
   },
   forecasts() {
@@ -1296,6 +1305,8 @@ document.addEventListener('click', (e) => {
   const d = b.dataset
   if ((d.action === 'theme' || data) && Object.hasOwn(actions, d.action)) actions[d.action]()
   else if (!data) return
+  else if (d.mark && Object.hasOwn(byTicker, d.mark)) practice.mark(d.mark)
+  else if (d.intraday && Object.hasOwn(byTicker, d.intraday)) showNow(d.intraday)
   else if (d.practice && Object.hasOwn(byTicker, d.practice))
     practice.ticket(d.practice, d.side === 'sell' ? 'sell' : 'buy')
   else if (d.marketView) {
@@ -1592,6 +1603,7 @@ async function refreshFeeds(manual = false) {
   } finally {
     checking = false
     updateClock()
+    if (page === 'practice') practice.repaint()
     alerts.check()
   }
 }
