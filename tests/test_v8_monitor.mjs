@@ -119,3 +119,35 @@ test('The same tick reaches all pages, survives route changes and never alters a
   assert.match(nodes[0].innerHTML, /Dec 22 close/)
   assert.equal(nodes[3].innerHTML, '')
 })
+
+test('The quote strip only lists symbols being checked when a personal feed is connected', () => {
+  const strip = { dataset: {}, querySelector: () => null }
+  const doc = {
+    querySelector: (s) => (s === '#quote-strip' ? strip : null),
+    querySelectorAll: () => [],
+  }
+  const feed = createFeed()
+  let current = []
+  const monitor = createMonitor({
+    feed,
+    doc,
+    win: { navigator: {} },
+    getStock: (t) => (['AAPL', 'NVDA', 'MSFT', 'SPY'].includes(t) ? { ...stock, ticker: t } : null),
+    positions: () => current,
+    selection: () => ({}),
+    redraw() {},
+    dialog: { open: false },
+  })
+  monitor.paint()
+  assert.match(strip.innerHTML, /data-intraday="MSFT"/)
+  feed.connect('tab-only-fixture-quote')
+  monitor.paint()
+  assert.deepEqual(monitor.scope(), ['AAPL'])
+  assert.match(strip.innerHTML, /data-intraday="AAPL"/)
+  assert.doesNotMatch(strip.innerHTML, /MSFT/)
+  current = ['NVDA']
+  monitor.paint()
+  assert.deepEqual(monitor.scope(), current)
+  assert.match(strip.innerHTML, /data-intraday="NVDA"/)
+  assert.doesNotMatch(strip.innerHTML, /AAPL|SPY|MSFT/)
+})

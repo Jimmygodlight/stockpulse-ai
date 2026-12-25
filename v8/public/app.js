@@ -1024,6 +1024,7 @@ function board() {
   const delayed = tables ? tables === 'provider' : open
   main.innerHTML = intradayPage(useWatch, delayed, byTicker, watch)
   const onSession = (active) => {
+    if (!!active !== open) monitor.paint()
     if (tables || !!active === open) return
     queueMicrotask(() => {
       if (page === 'intraday' && !tables && !!session()?.open !== open) board()

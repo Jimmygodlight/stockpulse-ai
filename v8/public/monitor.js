@@ -115,7 +115,18 @@ export function createMonitor({
   function scope() {
     const { focus, extras = [] } = selection()
     const owned = positions()
-    return [...new Set([focus, ...owned, ...extras])].filter((t) => t && getStock(t))
+    const symbols = [...new Set([focus, ...owned, ...extras])].filter((t) => t && getStock(t))
+    // On an empty practice account keep the same sample symbol used to
+    // validate coverage. Avoid spending the budget on unrelated stocks.
+    if (!symbols.length && getStock('AAPL')) symbols.push('AAPL')
+    return symbols
+  }
+  function displayed() {
+    const tracked = scope()
+    // Each quote on a connected strip must be in the actual refresh rotation.
+    return (
+      feed.connected() ? tracked : [...new Set([...tracked, ...leaders])].filter((t) => getStock(t))
+    ).slice(0, 10)
   }
   function state() {
     const info = feed.info()
@@ -174,7 +185,7 @@ export function createMonitor({
     if (!strip) return
     const { label, when } = schedule()
     const onlineFeed = feed.connected()
-    const symbols = [...new Set([...scope(), ...leaders])].filter((t) => getStock(t)).slice(0, 10)
+    const symbols = displayed()
     const id = symbols.join(',') + onlineFeed
     if (strip.dataset.items !== id) {
       strip.dataset.items = id
@@ -192,7 +203,7 @@ export function createMonitor({
   function diagnostics() {
     const info = feed.info()
     const { label, when } = schedule()
-    const symbols = scope()
+    const symbols = info.connected ? scope() : displayed()
     const summary = info.connected
       ? `Last provider check · ${info.checked ? time(info.checked) : 'Pending'}. ${info.available} requests available this minute.`
       : 'Prices use dated closes. TradingView charts show delayed quotes separately.'

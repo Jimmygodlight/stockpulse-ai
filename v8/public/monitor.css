@@ -234,8 +234,8 @@
   .ticker-list {
     grid-row: 2;
     grid-column: 1/-1;
-    margin-inline: -4vw;
-    padding-inline: 4vw;
+    min-width: 0;
+    padding-inline: 0 22px;
     scrollbar-width: none;
   }
   .ticker-list button:first-child {
