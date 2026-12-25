@@ -15,7 +15,11 @@ const pageSize = 8
 let directory
 async function venues() {
   if (!directory)
-    directory = fetch('venues.json')
+    directory = fetch('venues.json', {
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+    })
       .then((r) => {
         if (!r.ok) throw Error('Venue directory unavailable')
         return r.json()

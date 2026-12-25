@@ -1,9 +1,10 @@
+import { validHistory, validModel } from './feed-validation.js'
 import { session } from './session.js'
 import { startClock } from './refresh-clock.js'
 import { minuteChart } from './minutes.js'
 import { createFeed } from './practice-feed.js'
 import { createMonitor, leaders } from './monitor.js'
-import { createPractice } from './practice-view.js'
+import { createPractice, practiceStorageKey } from './practice-view.js'
 import { createAlerts } from './alerts.js'
 import { mountScreens, passesLimits } from './screens.js'
 import { studyControls, studySeries, toggleStudy } from './studies.js'
@@ -104,7 +105,7 @@ function theme(value) {
   document.documentElement.dataset.theme = value
   $('#theme').innerHTML = ic(value === 'light' ? 'moon' : 'sun')
 }
-theme(get('theme', 'dark'))
+theme(get('theme', 'dark') === 'light' ? 'light' : 'dark')
 function notify(message) {
   clearTimeout(toastTimeout)
   $('#toast').textContent = message
@@ -771,6 +772,12 @@ let feeView = 'all'
 const points = (n) => (n > 0 ? '+' : '') + (n * 100).toFixed(2) + ' pp'
 const money = (n) => dollars(n).replace(/\.00$/, '')
 function backtests() {
+  if (!historyData) {
+    main.innerHTML =
+      title() +
+      '<p class="empty" role="alert">Historical results unavailable. The backtest file could not be verified.</p>'
+    return
+  }
   const h = historyData[cohort]
   const c = h.costs[0],
     strategy = c.v6
@@ -1175,8 +1182,8 @@ function search(kind = 'stock') {
   results()
 }
 function method() {
-  const h = historyData.expanded,
-    c = h.costs[0]
+  const h = historyData?.expanded,
+    c = h?.costs[0]
   const stamp = checked?.toLocaleString('en-US', {
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -1205,7 +1212,7 @@ function method() {
     <p>Watchlists stay in your browser. Opening a 1D chart or Intraday sends the selected tickers to TradingView. StockPulse sends no orders.</p></details>
     <details class="changes"><summary>Model changelog</summary>
       <p><b>V6 · Current strategy.</b> The strategy reduces new exposure when market volatility rises. It remains the rule used for paper picks and the headline backtest.</p>
-      <p><b>V7 · Benchmark research.</b> We added estimates of beating SPY and tested investing some idle cash in SPY. In the ${h.equities}-stock test from ${dateLabel(h.dates[0])} to ${dateLabel(h.dates.at(-1))}, return rose from ${pct(c.v6.total_return)} to ${pct(c.v7.total_return)} but the largest drop worsened from ${pct(c.v6.drawdown)} to ${pct(c.v7.drawdown)}. Both trailed SPY. We kept the original cash rules.</p>
+      <p><b>V7 · Benchmark research.</b> We added estimates of beating SPY and tested investing some idle cash in SPY. ${h ? `In the ${h.equities}-stock test from ${dateLabel(h.dates[0])} to ${dateLabel(h.dates.at(-1))}, return rose from ${pct(c.v6.total_return)} to ${pct(c.v7.total_return)} but the largest drop worsened from ${pct(c.v6.drawdown)} to ${pct(c.v7.drawdown)}. Both trailed SPY. We kept the original cash rules.` : 'The comparison data is unavailable.'}</p>
       <p><b>V8 · Data and tracking.</b> Dated daily forecasts, market prices and a paper journal let you track decisions after publication. The selection rule is unchanged.</p>
       <p><a href="${repo}/tree/main/evaluation/v7" target="_blank" rel="noopener">Read the comparison study</a></p>
     </details>
@@ -1344,8 +1351,14 @@ const practice = createPractice({
   icon: ic,
   redraw: showPractice,
 })
+// Navigation can put a page in the back/forward cache without destroying its
+// JS heap. Release provider credentials even when the tab can be restored.
+window.addEventListener('pagehide', () => {
+  practice.leave()
+  if (dlg.open) dlg.close()
+})
 window.addEventListener('storage', (e) => {
-  if (e.key === 'sp8.practice-v1' && page === 'practice') render()
+  if (e.key === 'sp8.' + practiceStorageKey && page === 'practice') render()
 })
 const actions = {
   alerts: () => alerts.open(),
@@ -1580,61 +1593,14 @@ window.onhashchange = () => {
   window.scrollTo(0, 0)
 }
 async function json(url, options) {
-  const res = await fetch(url, options)
+  const res = await fetch(url, {
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    redirect: 'error',
+    ...options,
+  })
   if (!res.ok) throw Error('Unavailable data')
   return res.json()
-}
-function valid(d) {
-  if (
-    !d ||
-    !d.paper ||
-    d.paper.asof !== d.asof ||
-    !d.market ||
-    !Array.isArray(d.stocks) ||
-    !Array.isArray(d.dates) ||
-    d.stocks.some((s) => !s) ||
-    d.stocks.length !== 503 ||
-    d.dates?.length !== 253 ||
-    d.dates.at(-1) !== d.asof
-  )
-    return false
-  const tickers = new Set(d.stocks.map((s) => s.ticker))
-  const date = (v) => /^\d{4}-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v))
-  return (
-    ['loggedDays', 'missingSessions', 'closed', 'open', 'pending', 'unfilled'].every(
-      (key) => Number.isSafeInteger(d.paper[key]) && d.paper[key] >= 0,
-    ) &&
-    date(d.paper.start) &&
-    (!d.paper.halted || date(d.paper.haltDate)) &&
-    tickers.size === 503 &&
-    tickers.has('SPY') &&
-    d.dates.every((day, i, dates) => date(day) && (!i || day > dates[i - 1])) &&
-    date(d.filingsAsOf) &&
-    d.stocks.every(
-      (s) =>
-        typeof s.ticker === 'string' &&
-        /^[A-Z][A-Z0-9-]{0,10}$/.test(s.ticker) &&
-        (s.score == null || Number.isFinite(s.score)) &&
-        (s.filed == null || date(s.filed)) &&
-        (!s.cik || /^\d+$/.test(s.cik)) &&
-        typeof s.name === 'string' &&
-        typeof s.sector === 'string' &&
-        Array.isArray(s.prices) &&
-        s.prices.length === 253 &&
-        s.prices.every((v) => v === null || (Number.isFinite(v) && v > 0)) &&
-        last(s) > 0,
-    ) &&
-    Array.isArray(d.paper.curve) &&
-    d.paper.curve.length &&
-    d.paper.curve.every((c) => c && date(c.date) && Number.isFinite(c.value)) &&
-    Array.isArray(d.picks) &&
-    d.picks.every((s) => s && tickers.has(s.ticker) && Number.isFinite(s.probability)) &&
-    Array.isArray(d.paper.signals) &&
-    d.paper.signals.length > 0 &&
-    d.paper.signals.every(
-      (s) => s && tickers.has(s.ticker) && date(s.date) && date(s.entryDate) && date(s.exitDate),
-    )
-  )
 }
 function mount(feed) {
   data = feed
@@ -1644,7 +1610,7 @@ function mount(feed) {
   byTicker = Object.fromEntries(allQuotes.map((s) => [s.ticker, s]))
   stocks = allQuotes.filter((s) => s.ticker !== 'SPY')
   watch = Array.isArray(watch)
-    ? watch.filter((t) => typeof t === 'string' && Object.hasOwn(byTicker, t))
+    ? [...new Set(watch.filter((t) => typeof t === 'string' && Object.hasOwn(byTicker, t)))]
     : []
   sectors = [...new Set(stocks.map((s) => s.sector))].sort()
   render()
@@ -1653,11 +1619,11 @@ async function start() {
   try {
     const [initial, h, market] = await Promise.all([
       json('data.json'),
-      json('history.json'),
+      json('history.json').catch(() => null),
       json('market.json').catch(() => null),
     ])
-    if (!valid(initial)) throw Error('Invalid snapshot')
-    historyData = h
+    if (!validModel(initial)) throw Error('Invalid snapshot')
+    historyData = validHistory(h) ? h : null
     if (validMarket(market)) marketFeed = market
     mount(initial)
   } catch {
@@ -1688,7 +1654,7 @@ async function refreshFeeds(manual = false) {
     const market = carryBenchmark(candidate, marketFeed)
     const target = expectedClose()
     const accept =
-      valid(remote) &&
+      validModel(remote) &&
       remote.asof >= data.asof &&
       remote.paper.recorded &&
       (!target || remote.asof <= target)

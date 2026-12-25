@@ -1,5 +1,6 @@
-// The provider's browser socket requires query auth. Only instantiate it after
-// separate consent. Never display, store or relay a URL, payload or error.
+// A separate opt-in sends a single, bounded symbol list via the same-origin
+// relay. The browser never constructs a URL containing the provider key.
+import { QuoteChannel, canRelay } from './quote-channel.js'
 import { session } from './session.js'
 import { validKey } from './personal-quotes.js'
 
@@ -7,7 +8,7 @@ export function makeStream({
   feed,
   changed,
   now = Date.now,
-  Socket = globalThis.WebSocket,
+  Channel = canRelay() ? QuoteChannel : null,
   win = window,
 }) {
   let secret = '',
@@ -39,19 +40,6 @@ export function makeStream({
       } catch {}
     }
   }
-  function send(action) {
-    try {
-      channel.send(
-        JSON.stringify(
-          action === 'heartbeat'
-            ? { action }
-            : { action, params: { symbols: desired.map(wire).join(',') } },
-        ),
-      )
-    } catch {
-      failed()
-    }
-  }
   function failed() {
     close()
     if (!open()) return status(secret ? 'paused' : 'off')
@@ -61,13 +49,12 @@ export function makeStream({
   function beat() {
     if (!open()) return update([])
     if (now() - lastEvent > 35000) return failed()
-    if (channel?.readyState === 1) send('heartbeat')
     if (channel) pulse = win.setTimeout(beat, 10000)
   }
   function start() {
     retry = null
     if (!open() || channel) return
-    if (!Socket) return status('fallback')
+    if (!Channel) return status('fallback')
     status('connecting')
     try {
       const accepted = new Map()
@@ -80,16 +67,18 @@ export function makeStream({
           (meta.currency == null || meta.currency === 'USD')
         )
       }
-      const ws = new Socket(
-        'wss://ws.twelvedata.com/v1/quotes/price?apikey=' + encodeURIComponent(secret),
-      )
+      const ws = new Channel()
       channel = ws
       lastEvent = now()
       pulse = win.setTimeout(beat, 10000)
       ws.onopen = () => {
         if (ws !== channel) return
         if (!open()) return update([])
-        send('subscribe')
+        try {
+          ws.subscribe(secret, desired.map(wire))
+        } catch {
+          failed()
+        }
       }
       ws.onclose = ws.onerror = () => {
         if (ws === channel) failed()

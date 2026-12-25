@@ -1,3 +1,4 @@
+import { canRelay } from './quote-channel.js'
 import { createFeed } from './practice-feed.js'
 import { holdingsBoard, mountIntraday } from './intraday.js'
 import { session } from './session.js'
@@ -19,7 +20,7 @@ function percent(amount, base) {
   const fraction = (100 * amount) / base
   return fraction.toFixed(fraction && Math.abs(fraction) < 0.005 ? 4 : 2) + '%'
 }
-const key = 'practice-v1'
+export const practiceStorageKey = 'practice-v1'
 const hints = 'Whole shares · 0.05% fee each way · USD'
 const colors = ['var(--purple)', 'var(--blue)', '#25ac92', '#e89c39', '#d06ba2', '#6d93e1']
 function allocation(cash, values) {
@@ -58,9 +59,9 @@ export function createPractice({
   feed = createFeed(),
   monitor,
 }) {
-  let memory = get(key, [])
+  let memory = get(practiceStorageKey, [])
   let volatile = false
-  const latest = () => (volatile ? memory : get(key, memory))
+  const latest = () => (volatile ? memory : get(practiceStorageKey, memory))
   function commit(expected, receipts) {
     if (JSON.stringify(latest()) !== expected) {
       notify('Your account changed in another tab. Open the ticket again.')
@@ -69,7 +70,7 @@ export function createPractice({
       return false
     }
     memory = receipts
-    volatile = !save(key, receipts)
+    volatile = !save(practiceStorageKey, receipts)
     return true
   }
 
@@ -219,16 +220,33 @@ export function createPractice({
       panel = null
     }
   }
+  function leave() {
+    attempt++
+    const input = dlg.querySelector('#feed-key')
+    if (input) input.value = ''
+    if (feed.connected()) monitor.disconnect()
+  }
   function connect() {
+    if (globalThis.isSecureContext === false || window.top !== window.self) {
+      modal(
+        '<h2 id="title">Open StockPulse directly</h2><p>To enter a personal data key, open the secure StockPulse page in its own browser tab.</p>',
+        'ticket',
+      )
+      return
+    }
     modal(
       `<h2 id="title">Connect market data</h2>
     <p>Use a personal <a href="https://twelvedata.com/pricing" target="_blank" rel="noopener noreferrer">Twelve Data</a> key for your watchlist, open charts, US leaders, holdings and open model positions. Your practice P&amp;L updates across this tab. Up to five automatic quotes per minute, plus one request for a 1D chart. Free plan limits and exchange delays apply.</p>
     <form id="feed-form" autocomplete="off">
     <label for="feed-key">Twelve Data API key</label>
     <input type="password" id="feed-key" autocomplete="off" spellcheck="false" maxlength="128" required>
-    <label class="socket-opt"><input id="with-stream" type="checkbox"> Enable streaming where supported</label>
-    <p>Streaming sends your key in Twelve Data’s secure WebSocket URL. It may appear in diagnostic logs. Unsupported stocks use minute updates.</p>
-    <p>The key stays in memory until reload or disconnect. This tab sends it and the requested symbols directly to Twelve Data, including AAPL to check coverage if needed. Never enter brokerage credentials.</p>
+    <p>Minute updates go directly to Twelve Data. This tab keeps your key in memory until disconnect or reload. The app may check AAPL for coverage. Never enter brokerage credentials.</p>
+    ${
+      canRelay()
+        ? `<label class="socket-opt"><input id="with-stream" type="checkbox" autocomplete="off"> Enable streaming where supported</label>
+    <p>Streaming also sends your key and up to six symbols through StockPulse’s server to Twelve Data. StockPulse uses the key in request headers and does not save it. Leave this off for a direct connection only.</p>`
+        : ''
+    }
     <p id="feed-result" role="status"></p>
     <button class="practice-button" type="submit">Connect quotes</button></form>`,
       'ticket',
@@ -240,13 +258,13 @@ export function createPractice({
     form.onsubmit = async (e) => {
       e.preventDefault()
       const value = input.value.trim()
-      const socket = dlg.querySelector('#with-stream').checked
+      const socket = canRelay() && dlg.querySelector('#with-stream')?.checked
+      input.value = ''
       if (!feed.connect(value)) {
         message.textContent = 'Enter a valid personal market data key.'
         return
       }
       const id = ++attempt
-      input.value = ''
       message.textContent = 'Checking price coverage…'
       const button = form.querySelector('button')
       button.disabled = true
@@ -552,5 +570,5 @@ export function createPractice({
       }
     }
   }
-  return { dashboard, ticket, reset, exportLog, mark, start, connect, symbols, repaint }
+  return { dashboard, ticket, reset, exportLog, mark, start, connect, leave, symbols, repaint }
 }
