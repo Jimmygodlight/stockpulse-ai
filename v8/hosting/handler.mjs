@@ -16,45 +16,27 @@ const policy = [
   "style-src-attr 'unsafe-inline'",
   "font-src 'self'",
   "img-src 'self' data:",
-  "frame-src 'self'",
+  // Provider frames retain their own origin. Never allow a scriptable
+  // same-origin frame or a provider script in the dashboard document.
+  'frame-src https://www.tradingview-widget.com/embed-widget/advanced-chart/ https://www.tradingview-widget.com/embed-widget/screener/ https://www.tradingview-widget.com/embed-widget/market-quotes/',
   "connect-src 'self' https://api.twelvedata.com/quote https://api.twelvedata.com/time_series https://raw.githubusercontent.com/Jimmygodlight/stockpulse-ai/v8-data/",
-].join('; ')
-// Only the isolated, opaque widget document can load third-party code.
-// Neither this document nor a provider frame receives personal quote keys.
-const widgetPolicy = [
-  ...locked,
-  "frame-ancestors 'self'",
-  'sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox',
-  "script-src 'self' https://widgets.tradingview-widget.com",
-  "script-src-attr 'none'",
-  "style-src 'self' 'unsafe-inline' https://*.tradingview-widget.com https://*.tradingview.com",
-  "img-src 'self' data: https://*.tradingview.com https://*.tradingview-widget.com",
-  'font-src https://*.tradingview.com https://*.tradingview-widget.com',
-  'connect-src https://*.tradingview.com https://*.tradingview-widget.com wss://*.tradingview.com',
-  'frame-src https://*.tradingview-widget.com https://*.tradingview.com',
 ].join('; ')
 const restrictive = [...locked, "frame-ancestors 'none'"].join('; ')
 
 function protect(response, path) {
   const headers = response.headers
-  const widget = path === '/widget.html'
   const main = path === '/index.html'
-  headers.set('Content-Security-Policy', widget ? widgetPolicy : main ? policy : restrictive)
+  headers.set('Content-Security-Policy', main ? policy : restrictive)
   headers.set('Referrer-Policy', 'no-referrer')
   headers.set('X-Content-Type-Options', 'nosniff')
-  headers.set('X-Frame-Options', widget ? 'SAMEORIGIN' : 'DENY')
+  headers.set('X-Frame-Options', 'DENY')
   headers.set('Strict-Transport-Security', 'max-age=31536000')
   headers.set(
     'Permissions-Policy',
     'camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=(), browsing-topics=()',
   )
   headers.set('Cross-Origin-Opener-Policy', 'same-origin')
-  // A sandboxed frame has an opaque origin. It requires these two public
-  // subresources, while all other assets are restricted to this origin.
-  headers.set(
-    'Cross-Origin-Resource-Policy',
-    ['/widget.js', '/widget.css'].includes(path) ? 'cross-origin' : 'same-origin',
-  )
+  headers.set('Cross-Origin-Resource-Policy', 'same-origin')
   if (!headers.has('Cache-Control')) headers.set('Cache-Control', 'no-store')
   return response
 }

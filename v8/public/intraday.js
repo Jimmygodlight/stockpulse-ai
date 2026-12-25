@@ -1,7 +1,8 @@
 // TradingView owns the display and timing of the delayed quotes. No widget data
 // is read back, stored in a snapshot, or used to change the daily paper model.
 import { readJson } from './feed-validation.js'
-import { dateLabel, dollars } from './charts.js'
+import { dayWidget, mountWidget, pricesWidget, screenerWidget } from './widget.js'
+import { chart, clearCharts, dateLabel, dollars } from './charts.js'
 import { startClock } from './refresh-clock.js'
 
 const timezone = 'America/New_York'
@@ -17,6 +18,7 @@ let directory
 async function venues() {
   if (!directory)
     directory = fetch('venues.json', {
+      signal: AbortSignal.timeout(8000),
       credentials: 'omit',
       redirect: 'error',
       referrerPolicy: 'no-referrer',
@@ -80,7 +82,7 @@ function timerBar() {
 }
 const external =
   '<svg class="icon link-mark" aria-hidden="true"><use href="icons.svg#external-link"/></svg>'
-const note = `<p class="intraday-note">TradingView provides delayed US prices. TradingView updates the chart on its own connection. Refresh reloads it. The request time shows when the chart was opened. Exchange delays still apply. <a href="https://www.tradingview.com/widget-docs/markets/north-america/" target="_blank" rel="noopener noreferrer">Data coverage ${external}</a></p>`
+const note = `<p class="intraday-note">TradingView updates delayed US prices independently. Refresh reconnects. The request time shows when you opened the display. <a href="https://www.tradingview.com/widget-docs/markets/north-america/" target="_blank" rel="noopener noreferrer">Data coverage ${external}</a></p>`
 
 export function holdingsBoard() {
   return `<section class="card intraday holdings-board" aria-label="Intraday prices for holdings">
@@ -141,26 +143,14 @@ export function intradayPage(useWatch, delayed = true, closes, watch = []) {
     ${note}<p class="intraday-note">TradingView ranks its own US universe and provides the technical ratings in these tables. The <a href="#overview">daily rankings</a>, 40-session forecasts and paper portfolio use completed sessions. Viewing a symbol or watchlist here sends its tickers to TradingView.</p>`
   )
 }
-// Let TradingView locate each bar on its own time axis. Interpolating the
-// regular session in pixels would invent times across halts and early closes.
-export function dayWidget(symbol) {
-  return {
-    tag: 'tv-advanced-chart',
-    settings: {
-      symbol,
-      'time-frame': '1D',
-      interval: '1',
-      timezone,
-      'chart-type': 'area',
-      'hide-top-toolbar': '',
-      'hide-volume': '',
-      'hide-snapshot-button': '',
-    },
-  }
-}
+const chartLink = `<a data-chart-external hidden target="_blank" rel="noopener noreferrer" class="venue-link">Open on TradingView ${external}</a>`
 function dayBoard(className) {
-  return `<div class="provider ${className}" data-board="single" role="group" aria-label="Delayed one-day chart from TradingView. Times in US Eastern time."></div>
-    <p class="chart-hint"><span>Hover</span><span>Touch and hold</span> for price and time (ET)</p>`
+  return `<div class="provider ${className}" data-board="single" role="group" aria-label="Stock chart"></div>
+    <div class="chart-hint">
+      <span class="bar-hint"><span>Hover</span><span>Touch and hold</span> for price and time (ET)</span>
+      <span class="close-hint">Select a point for its closing price and date</span>
+      ${className === 'day-now' ? chartLink : ''}
+    </div>`
 }
 export function dayChart() {
   return dayBoard('day-now') + timerBar()
@@ -170,7 +160,7 @@ export function intradayQuote(ticker, close, connected = false) {
     throw new TypeError('Invalid ticker')
   return `<h2 id="title">${ticker} <span class="meta">Intraday</span></h2>
     <div class="reference-price"><div data-spot="${ticker}" data-format="detail">${close ? `<span><b>${dollars(close.price)}</b> · ${dateLabel(close.asof)} close</span>` : ''}
-      </div><a data-chart-external hidden target="_blank" rel="noopener noreferrer" class="venue-link">Open on TradingView ${external}</a>
+      </div>${chartLink}
     </div>
     <div data-spot="${ticker}" data-format="observed"></div>
     <div class="intraday-actions order-links">
@@ -192,26 +182,53 @@ function message(host, text) {
   host.replaceChildren(el)
 }
 
-// Run third-party code in an opaque origin. Do not grant allow-same-origin
-// or send account, storage, or personal feed credentials to the frame.
-function display(host, tag, settings, active) {
-  if (!active()) return
-  const frame = document.createElement('iframe')
-  if (!frame.setAttribute) return message(host, 'TradingView unavailable.')
-  frame.title = settings.symbol
-    ? settings.symbol + ' · delayed TradingView chart'
-    : settings.screen
-      ? settings.screen.replace('_', ' ') + ' · TradingView'
-      : 'Delayed TradingView prices'
-  frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox')
-  const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
-  const config = { tag, settings, theme, fallback: host.dataset.fallback }
-  frame.src = 'widget.html#' + encodeURIComponent(JSON.stringify(config))
-  frame.onerror = () => {
-    if (active())
-      message(host, 'Cannot load TradingView. Check your connection or use the daily close.')
+// Until the provider reports a usable chart, keep a separate, clearly dated
+// plot. Never project closing prices onto an intraday time axis.
+function localChart(host, history, reason) {
+  const currentStatus = host.querySelector('.close-caption span')
+  if (currentStatus) {
+    currentStatus.textContent = reason
+    return
   }
-  host.replaceChildren(frame)
+  const prices = history?.prices?.slice(-6)
+  const dates = history?.dates?.slice(-6)
+  host.dataset.local = 'true'
+  host.setAttribute('aria-label', 'Recent daily closes')
+  if (!prices || prices.length !== dates?.length || !Number.isFinite(prices.at(-1))) {
+    message(host, reason)
+    return
+  }
+  // Keep gaps inside the range. Only plot if two actual closes are available.
+  const start = prices.findIndex(Number.isFinite)
+  if (start < 0 || start === prices.length - 1) {
+    message(host, reason)
+    return
+  }
+  const caption = document.createElement('div')
+  caption.className = 'close-caption'
+  caption.setAttribute('role', 'status')
+  const title = document.createElement('strong')
+  title.textContent = 'Recent daily closes'
+  const status = document.createElement('span')
+  status.textContent = reason
+  caption.append(title, status)
+  const plot = document.createElement('div')
+  plot.className = 'chart'
+  plot.tabIndex = 0
+  plot.setAttribute('role', 'group')
+  plot.setAttribute(
+    'aria-label',
+    history.ticker + ' daily closes in USD. Use arrow keys to inspect prices and dates.',
+  )
+  host.replaceChildren(caption, plot)
+  const values = prices.slice(start)
+  chart(plot, dates.slice(start), [
+    {
+      name: history.ticker,
+      values,
+      color: values.at(-1) < values[0] ? 'var(--red)' : 'var(--green)',
+    },
+  ])
 }
 
 function shortcuts(symbols, closes) {
@@ -233,7 +250,17 @@ function shortcuts(symbols, closes) {
 
 export function mountIntraday(
   root,
-  { ticker, fallback, watch = [], useWatch = false, holdings, closes, onReady, onSession } = {},
+  {
+    ticker,
+    history,
+    fallback,
+    watch = [],
+    useWatch = false,
+    holdings,
+    closes,
+    onReady,
+    onSession,
+  } = {},
 ) {
   const positions = Array.isArray(holdings)
   let generation = 0,
@@ -247,7 +274,17 @@ export function mountIntraday(
   const badge = find('.delayed')
   const quotes = find(ticker ? '[data-board="single"]' : '[data-board="prices"]')
   if (fallback) quotes.dataset.fallback = fallback
+  const widgets = []
   let mounted = false
+  function disconnect() {
+    generation++
+    mounted = false
+    for (const stop of widgets.splice(0)) stop()
+  }
+  function showCloses(reason) {
+    badge.textContent = 'Daily close'
+    localChart(quotes, history?.ticker === ticker ? history : null, reason)
+  }
   function refresh() {
     // A connected TradingView widget owns its updates. Replacing the iframe
     // on every clock tick drops the connection and resets chart interaction.
@@ -255,32 +292,48 @@ export function mountIntraday(
     mounted = true
     const id = ++generation
     const active = () => !stopped && id === generation && root.isConnected
-    if (!ticker && !positions) {
-      for (const side of ['gainers', 'losers']) {
-        const host = find(`[data-board="${side}"]`)
-        display(
-          host,
-          'tv-screener',
-          {
-            'screener-type': 'stock',
-            market: 'america',
-            screen: 'top_' + side,
-            columns: 'overview',
-            'hide-toolbar': '',
-          },
-          active,
+    function display(host, config) {
+      if (!ticker) message(host, 'Loading delayed prices…')
+      function onError() {
+        if (!active()) return
+        if (ticker) showCloses('1D unavailable · Refresh to retry')
+        else message(host, 'Delayed prices unavailable. Try Refresh or use the daily close.')
+      }
+      try {
+        widgets.push(
+          mountWidget(host, config, {
+            onReady(frame) {
+              if (!active()) return
+              // Keep the connected iframe in place. Reparenting would reload it.
+              for (const child of [...host.children]) if (child !== frame) child.remove()
+              if (ticker) {
+                delete host.dataset.local
+                host.setAttribute(
+                  'aria-label',
+                  'Delayed one-day chart from TradingView. Times in US Eastern time.',
+                )
+                badge.textContent = 'Delayed quotes'
+                clearCharts()
+              }
+            },
+            onError,
+          }),
         )
+      } catch {
+        onError()
       }
     }
+    if (ticker) showCloses('Connecting to 1D…')
+    else if (!positions) {
+      for (const side of ['gainers', 'losers'])
+        display(find(`[data-board="${side}"]`), screenerWidget(side))
+    }
     venues().then((map) => {
-      if (!active()) {
-        mounted = false
-        return
-      }
+      if (!active()) return
       if (ticker) {
         const symbol = resolveVenue(ticker, map)
         if (!symbol) {
-          message(quotes, 'No verified intraday listing for this ticker. Use the daily close.')
+          showCloses('No verified intraday listing.')
           return
         }
         const externalChart = find('[data-chart-external]')
@@ -289,8 +342,7 @@ export function mountIntraday(
             'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(symbol)
           externalChart.hidden = false
         }
-        const { tag, settings } = dayWidget(symbol)
-        display(quotes, tag, settings, active)
+        display(quotes, dayWidget(symbol))
         return
       }
       const group = watchPage(positions ? holdings : useWatch ? watch : liquid, map, index)
@@ -318,16 +370,7 @@ export function mountIntraday(
       quotes.style.setProperty('--symbols', String(group.symbols.length))
       display(
         quotes,
-        'tv-market-data',
-        {
-          'symbol-sectors': JSON.stringify([
-            {
-              sectionName: positions ? 'Stocks' : useWatch ? 'Watchlist' : 'US leaders',
-              symbols: group.symbols,
-            },
-          ]),
-        },
-        active,
+        pricesWidget(positions ? 'Stocks' : useWatch ? 'Watchlist' : 'US leaders', group.symbols),
       )
     })
   }
@@ -340,19 +383,25 @@ export function mountIntraday(
       state.textContent = label
       state.classList.toggle('open', active)
       if (!mounted && s.visible && s.online) loaded = s.last
-      badge.textContent = 'Delayed quotes'
       stamp.textContent =
         loaded == null
           ? when
           : (ticker ? 'Chart requested ' : 'Tables requested ') + time.format(loaded) + ' ET'
-      if (!s.online) mounted = false
       button.disabled = !s.online
-      if (!s.online || !s.visible) generation++
-      if (fallback && !s.online) message(quotes, 'Intraday chart offline.')
+      if (!s.online) {
+        disconnect()
+        if (ticker) showCloses('Intraday chart offline.')
+        else {
+          message(quotes, 'Offline. Reconnect to reload prices.')
+          if (!positions)
+            for (const side of ['gainers', 'losers'])
+              message(find(`[data-board="${side}"]`), 'Offline.')
+        }
+      }
     },
   })
   function reload() {
-    mounted = false
+    disconnect()
     clock.request()
   }
   button.onclick = reload
@@ -366,6 +415,7 @@ export function mountIntraday(
     }
   return () => {
     stopped = true
+    disconnect()
     clock.stop()
     button.onclick = null
     if (pageBar) pageBar.onclick = null

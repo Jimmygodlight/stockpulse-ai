@@ -2,10 +2,13 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
-globalThis.ResizeObserver = class {}
+import { dayWidget } from '../v8/public/widget.js'
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+}
 const {
   dayChart,
-  dayWidget,
   holdingsBoard,
   mountIntraday,
   intradayPage,
@@ -22,14 +25,14 @@ test('Both one-day views use the interactive chart with a New York time axis and
     assert.match(html, /Touch and hold/)
   }
   for (const symbol of ['AMEX:SPY', 'NYSE:BRK.B', 'NASDAQ:AAPL']) {
-    const { tag, settings } = dayWidget(symbol)
-    assert.equal(tag, 'tv-advanced-chart')
+    const { kind, settings } = dayWidget(symbol)
+    assert.equal(kind, 'advanced-chart')
     assert.equal(settings.symbol, symbol)
-    assert.equal(settings['time-frame'], '1D')
+    assert.equal(settings.range, '1D')
     assert.equal(settings.timezone, 'America/New_York')
     assert.equal(settings.interval, '1')
-    assert.equal(settings['hide-legend'], undefined)
-    assert.equal(settings['allow-symbol-change'], undefined)
+    assert.equal(settings.hide_legend, undefined)
+    assert.equal(settings.allow_symbol_change, false)
   }
 })
 
@@ -178,6 +181,15 @@ test('Only the holding tickers reach the sandboxed board. Trading links follow t
     setAttribute(k, v) {
       this[k] = v
     },
+    append(frame) {
+      this.frame = frame
+    },
+    querySelector() {
+      return null
+    },
+    remove() {
+      this.removed = true
+    },
     replaceChildren(frame) {
       this.frame = frame
     },
@@ -200,8 +212,9 @@ test('Only the holding tickers reach the sandboxed board. Trading links follow t
   globalThis.window = {
     ...listeners,
     navigator: { onLine: true },
-    setTimeout(fn) {
-      clockTick = fn
+    location: new URL('https://stockpulse.test/'),
+    setTimeout(fn, delay) {
+      if (delay !== 12000) clockTick = fn
       return 1
     },
     clearTimeout() {},
@@ -224,12 +237,14 @@ test('Only the holding tickers reach the sandboxed board. Trading links follow t
   await new Promise(setImmediate)
   assert.notEqual(querySelector('[data-board="prices"]').frame, frame)
   assert.match(frame.sandbox, /allow-scripts/)
-  assert.doesNotMatch(frame.sandbox, /allow-same-origin|allow-top-navigation/)
-  assert.match(frame.src, /^widget\.html#/)
-  const conf = JSON.parse(decodeURIComponent(frame.src.split('#')[1]))
-  assert.equal(conf.tag, 'tv-market-data')
-  assert.deepEqual(JSON.parse(conf.settings['symbol-sectors']), [
-    { sectionName: 'Stocks', symbols: ['NASDAQ:AAPL', 'NYSE:BRK.B'] },
+  assert.doesNotMatch(frame.sandbox, /allow-top-navigation/)
+  assert(frame.removed)
+  const url = new URL(frame.src)
+  assert.equal(url.origin, 'https://www.tradingview-widget.com')
+  assert.equal(url.pathname, '/embed-widget/market-quotes/')
+  const conf = JSON.parse(decodeURIComponent(url.hash.slice(1)))
+  assert.deepEqual(conf.symbolsGroups, [
+    { name: 'Stocks', symbols: [{ name: 'NASDAQ:AAPL' }, { name: 'NYSE:BRK.B' }] },
   ])
   assert(!Object.keys(elements).some((k) => k.includes('gainers') || k.includes('losers')))
   cleanup()

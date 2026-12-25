@@ -9,7 +9,7 @@ import { validModel as validFeed } from '../public/feed-validation.js'
 const here = fileURLToPath(new URL('.', import.meta.url))
 const publicDir = resolve(here, '../public')
 const files = {
-  'text/html; charset=utf-8': 'index.html widget.html',
+  'text/html; charset=utf-8': 'index.html',
   'text/css; charset=utf-8':
     'alerts.css app.css heatmap.css monitor.css practice.css screens.css studies.css widget.css workspace.css',
   'text/javascript; charset=utf-8':

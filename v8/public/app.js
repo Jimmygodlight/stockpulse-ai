@@ -354,6 +354,7 @@ function priceView(s, period, isDetail = false, other = null, pair = null, stand
       if (period === '1D')
         return mountIntraday(root, {
           ticker: s.ticker,
+          history: s,
           fallback: `${s.ticker} · ${dateLabel(s.asof)} close · ${dollars(last(s))}`,
         })
       if (period === 'Close') return
@@ -1080,6 +1081,7 @@ function showNow(t) {
   modal(intradayQuote(t, byTicker[t], feed.connected()), 'quick-quote')
   stopQuote = mountIntraday(dlg, {
     ticker: t,
+    history: byTicker[t],
     fallback: t + ' · ' + dateLabel(byTicker[t].asof) + ' close · ' + dollars(byTicker[t].price),
     onReady: monitor.paint,
   })
