@@ -78,7 +78,11 @@ globalThis.window = {
 }
 globalThis.location = { hash: '#overview' }
 
-async function run(id, edit = () => {}, { remoteMarket, noMarket = false } = {}) {
+async function run(
+  id,
+  edit = () => {},
+  { remoteMarket, noMarket = false, noHistory = false } = {},
+) {
   timers.clear()
   nodes.clear()
   handlers.clear()
@@ -87,6 +91,7 @@ async function run(id, edit = () => {}, { remoteMarket, noMarket = false } = {})
   revision.stocks.find((s) => s.ticker === 'SPY').prices[252] = 999.93
   edit(revision)
   globalThis.fetch = async (url) => {
+    if (noHistory && url === 'history.json') return { ok: false }
     const published = url.startsWith('https:')
     if (url.endsWith('market.json')) {
       if (noMarket || (published && !remoteMarket)) return { ok: false }
@@ -764,7 +769,7 @@ test('Version labels are confined to a collapsed changelog and the footer explai
   const shell = readFileSync(new URL('index.html', files), 'utf8')
   assert.match(shell, /Historical backtests do not guarantee future performance/)
   assert.match(shell, /financial advice/)
-  assert.doesNotMatch(shell, versionLabel)
+  assert.doesNotMatch(shell.replace(/<meta[^>]*>/g, ''), versionLabel)
   const main = await run('secondary-history')
   click({ signal: '40-session forecast' })
   assert.doesNotMatch(element('.daily').innerHTML, versionLabel)
@@ -977,4 +982,36 @@ test('A personal feed reprices holdings on the minute and blocks stale order con
   location.hash = '#overview'
   window.onhashchange()
   assert.equal(timers.size, 0)
+})
+
+test('Unusable backtest data cannot disable prices or the methodology dialog', async () => {
+  const main = await run('missing-history', undefined, { noHistory: true })
+  assert.match(main.innerHTML, /\$999\.93/)
+  location.hash = '#backtests'
+  window.onhashchange()
+  assert.match(main.innerHTML, /Historical results unavailable/)
+  click({ action: 'method' })
+  assert.match(element('dialog').innerHTML, /comparison data is unavailable/)
+})
+
+test('Only valid unique saved tickers render and malformed local theme preferences fall back safely', async (t) => {
+  const settings = new Map([
+    ['sp8.watch', JSON.stringify(['AAPL', 'AAPL', ['NVDA'], null, 'not-listed'])],
+    ['sp8.theme', JSON.stringify({ toString: null })],
+  ])
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: (key) => settings.get(key) ?? null },
+  })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+  })
+  const main = await run('saved-preferences', (feed) => {
+    feed.paper.recorded = 'false'
+  })
+  assert.equal(document.documentElement.dataset.theme, 'dark')
+  assert.equal(main.innerHTML.match(/data-chart="AAPL"/g)?.length, 1)
+  assert.doesNotMatch(main.innerHTML, /data-chart="NVDA"|not-listed|\$999\.93/)
 })

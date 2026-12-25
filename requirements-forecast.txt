@@ -1,3 +1,5 @@
+# Portable constraints for local research. The Python 3.13 daily job uses
+# requirements-forecast.lock. Regenerate that file after changing dependencies.
 numpy>=1.26,<3
 pandas>=2.2,<3
 scikit-learn>=1.5,<1.9

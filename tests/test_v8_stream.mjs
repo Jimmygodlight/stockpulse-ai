@@ -24,9 +24,9 @@ const price = (at, edits = {}) => ({
   ...edits,
 })
 
-// No global clock or network. Each socket can deliver late callbacks captured
+// No global clock or network. Each channel can deliver late callbacks captured
 // before the user hid the page, changed symbols or disconnected.
-function harness({ start = '2026-12-23T17:00Z', Socket, actualFeed = false } = {}) {
+function harness({ start = '2026-12-23T17:00Z', Channel, actualFeed = false } = {}) {
   let time = Date.parse(start)
   const now = () => time
   const timers = new Map()
@@ -52,21 +52,21 @@ function harness({ start = '2026-12-23T17:00Z', Socket, actualFeed = false } = {
     }
     time = target
   }
-  const sockets = [],
+  const channels = [],
     changes = []
-  class FakeSocket {
-    constructor(url) {
-      this.url = url
+  class FakeChannel {
+    constructor() {
       this.readyState = 0
       this.sent = []
-      sockets.push(this)
+      channels.push(this)
     }
     open() {
       this.readyState = 1
       this.onopen?.()
     }
-    send(data) {
-      this.sent.push(JSON.parse(data))
+    subscribe(credential, symbols) {
+      assert.equal(credential, key)
+      this.sent.push(symbols)
     }
     deliver(msg) {
       this.onmessage?.({ data: JSON.stringify(msg) })
@@ -96,20 +96,20 @@ function harness({ start = '2026-12-23T17:00Z', Socket, actualFeed = false } = {
   const stream = makeStream({
     now,
     win,
-    Socket: Socket === undefined ? FakeSocket : Socket,
+    Channel: Channel === undefined ? FakeChannel : Channel,
     feed: source,
     changed: (symbol) => changes.push(symbol),
   })
   function startStream(tickers = ['AAPL']) {
     stream.enable(key)
     stream.update(tickers)
-    return sockets.at(-1)
+    return channels.at(-1)
   }
-  return { stream, feed, sockets, timers, changes, startStream, advance, now }
+  return { stream, feed, channels, timers, changes, startStream, advance, now }
 }
 
 test('Streaming requires independent opt-in, a connected feed and an active session', () => {
-  const { stream, sockets, timers, feed } = harness()
+  const { stream, channels, timers, feed } = harness()
   for (const invalid of [null, 'demo', key + '?', '']) {
     stream.update(['AAPL'])
     stream.enable(invalid)
@@ -119,7 +119,7 @@ test('Streaming requires independent opt-in, a connected feed and an active sess
   feed.disconnect()
   stream.enable(key)
   stream.update(['AAPL'])
-  assert.equal(sockets.length, 0)
+  assert.equal(channels.length, 0)
   assert.equal(timers.size, 0)
   for (const start of [
     '2026-12-25T16:31Z',
@@ -129,7 +129,7 @@ test('Streaming requires independent opt-in, a connected feed and an active sess
   ]) {
     const h = harness({ start })
     h.startStream()
-    assert.equal(h.sockets.length, 0)
+    assert.equal(h.channels.length, 0)
     assert.equal(h.timers.size, 0)
   }
 })
@@ -137,18 +137,17 @@ test('Streaming requires independent opt-in, a connected feed and an active sess
 test('At the open only deduplicated verified symbols go to the fixed provider, without account data', () => {
   const h = harness({ start: '2026-12-23T14:29:59Z' })
   h.startStream()
-  assert.equal(h.sockets.length, 0)
+  assert.equal(h.channels.length, 0)
   h.advance(1000)
   const symbols = ['AAPL', 'BRK-B', 'AAPL', 'MISS', 'bad', 'bad?', 'A,B', ...'DEFGHIJ']
   h.stream.update(symbols)
   assert.equal(h.stream.status(), 'connecting')
-  const [ws] = h.sockets
-  assert.equal(ws.url, 'wss://ws.twelvedata.com/v1/quotes/price?apikey=' + key)
+  const [ws] = h.channels
   assert.deepEqual(ws.sent, [])
   ws.open()
-  assert.deepEqual(ws.sent, [{ action: 'subscribe', params: { symbols: 'AAPL,BRK.B,D,E,F,G' } }])
+  assert.deepEqual(ws.sent, [['AAPL', 'BRK.B', 'D', 'E', 'F', 'G']])
   h.stream.update(symbols)
-  assert.equal(h.sockets.length, 1)
+  assert.equal(h.channels.length, 1)
   assert.equal(ws.sent.length, 1)
   assert(!JSON.stringify(h.changes).includes(key))
 })
@@ -166,21 +165,21 @@ test('Pausing on hide and changing the visible symbols invalidate previous callb
   h.advance(50000)
   h.stream.update(['AAPL'])
   h.stream.update(['BRK-B'])
-  const last = h.sockets.at(-1)
-  assert.equal(h.sockets.length, 3)
-  assert.equal(h.sockets[1].readyState, 3)
+  const last = h.channels.at(-1)
+  assert.equal(h.channels.length, 3)
+  assert.equal(h.channels[1].readyState, 3)
   last.open()
   lateClose()
   delayed({ data: JSON.stringify(price(h.now())) })
   assert.equal(last.readyState, 1)
-  assert.deepEqual(last.sent, [{ action: 'subscribe', params: { symbols: 'BRK.B' } }])
+  assert.deepEqual(last.sent, [['BRK.B']])
   h.feed.disconnect()
   h.advance(10000)
   assert.equal(last.readyState, 3)
   assert.equal(h.timers.size, 0)
 })
 
-test('A session ending between two heartbeats rejects after-hours ticks and releases the socket', () => {
+test('A session ending between two heartbeats rejects after-hours ticks and releases the channel', () => {
   for (const start of ['2026-12-23T20:59:59Z', '2026-12-24T17:59:59Z']) {
     const h = harness({ start })
     const ws = h.startStream()
@@ -294,7 +293,7 @@ test('Subscriptions rejected by the provider or referring to another listing do 
     assert.equal(h.feed.quote('AAPL').price, 120)
     assert.equal(h.stream.status(), 'fallback')
     h.advance(180000)
-    assert.equal(h.sockets.length, 1)
+    assert.equal(h.channels.length, 1)
     assert.equal(h.timers.size, 0)
   }
 })
@@ -307,7 +306,7 @@ test('Heartbeats keep the channel open without implying a new price, silence tri
   h.advance(9999)
   assert.equal(ws.sent.length, 1)
   h.advance(1)
-  assert.deepEqual(ws.sent.at(-1), { action: 'heartbeat' })
+  assert.equal(ws.sent.length, 1, 'the relay handles heartbeats')
   for (let i = 0; i < 4; i++) {
     ws.deliver({ event: 'heartbeat', status: 'ok' })
     h.advance(10000)
@@ -317,10 +316,10 @@ test('Heartbeats keep the channel open without implying a new price, silence tri
   h.advance(30000)
   assert.equal(ws.readyState, 3)
   assert.equal(h.stream.status(), 'fallback')
-  assert.equal(h.sockets.length, 1)
+  assert.equal(h.channels.length, 1)
   h.stream.stop()
   h.advance(120000)
-  assert.equal(h.sockets.length, 1)
+  assert.equal(h.channels.length, 1)
   assert.equal(h.timers.size, 0)
 })
 
@@ -328,8 +327,8 @@ test('Reconnect delays are bounded and duplicate error and close events cannot s
   const h = harness()
   h.startStream()
   for (const delay of [3000, 12000, 45000, 120000]) {
-    const count = h.sockets.length
-    const ws = h.sockets.at(-1)
+    const count = h.channels.length
+    const ws = h.channels.at(-1)
     const lateClose = ws.onclose
     ws.onerror({ message: key })
     lateClose()
@@ -337,20 +336,20 @@ test('Reconnect delays are bounded and duplicate error and close events cannot s
     assert.equal(h.stream.status(), 'fallback')
     assert.equal(h.timers.size, 1)
     h.advance(delay - 1)
-    assert.equal(h.sockets.length, count)
+    assert.equal(h.channels.length, count)
     h.advance(1)
-    assert.equal(h.sockets.length, count + 1)
+    assert.equal(h.channels.length, count + 1)
   }
-  h.sockets.at(-1).onclose()
+  h.channels.at(-1).onclose()
   h.advance(300000)
-  assert.equal(h.sockets.length, 5)
+  assert.equal(h.channels.length, 5)
   assert.equal(h.timers.size, 0)
   assert.equal(h.stream.status(), 'fallback')
   assert(!JSON.stringify(h.changes).includes(key))
 })
 
-test('Unsupported sockets and throwing constructors, sends and closes allow safe disconnection', () => {
-  for (const Socket of [
+test('Unsupported channels and throwing constructors, sends and closes allow safe disconnection', () => {
+  for (const Channel of [
     null,
     class {
       constructor() {
@@ -358,7 +357,7 @@ test('Unsupported sockets and throwing constructors, sends and closes allow safe
       }
     },
   ]) {
-    const h = harness({ Socket })
+    const h = harness({ Channel })
     h.startStream()
     assert.equal(h.stream.status(), 'fallback')
     h.stream.stop()
@@ -366,7 +365,7 @@ test('Unsupported sockets and throwing constructors, sends and closes allow safe
   }
   const h = harness()
   const ws = h.startStream()
-  ws.send = ws.close = () => {
+  ws.subscribe = ws.close = () => {
     throw Error(key)
   }
   ws.open()
@@ -375,7 +374,7 @@ test('Unsupported sockets and throwing constructors, sends and closes allow safe
   h.stream.stop()
   h.stream.update(['AAPL'])
   h.advance(300000)
-  assert.equal(h.sockets.length, 1)
+  assert.equal(h.channels.length, 1)
   assert.equal(h.stream.status(), 'off')
   assert.equal(h.timers.size, 0)
   assert(!JSON.stringify(h.changes).includes(key))
@@ -386,15 +385,15 @@ test('A successful tick resets retry delays, and reconnects require a new subscr
   await h.feed.load('AAPL')
   h.startStream().onerror()
   h.advance(3000)
-  const second = h.sockets.at(-1)
+  const second = h.channels.at(-1)
   second.open()
   second.deliver(ack(['AAPL']))
   second.deliver(price(h.now()))
   assert.equal(h.stream.status(), 'receiving')
   second.onclose()
   h.advance(3000)
-  assert.equal(h.sockets.length, 3)
-  const replacement = h.sockets.at(-1)
+  assert.equal(h.channels.length, 3)
+  const replacement = h.channels.at(-1)
   replacement.open()
   replacement.deliver(price(h.now(), { price: 140 }))
   assert.equal(h.feed.quote('AAPL').price, 125.25)

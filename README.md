@@ -19,6 +19,8 @@
 
 ## What’s new in StockPulse
 
+**[Security and privacy](SECURITY.md)** · See where your quote key goes, how to use direct updates and when to rotate an older key.
+
 | Explore | Try it |
 | :--- | :--- |
 | [Market heatmap](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Under **Market overview**, choose **Heatmap**. Filter by sector, switch between a day, week or month and open a company from its tile. Tile size reflects market cap. |
@@ -51,7 +53,7 @@ The quote strip shows market hours and a time or closing date for each price. Se
 | US closing prices and movers | Nasdaq, with Yahoo Finance as a fallback | Mon–Fri at 22:40 UTC, with a second check Tue–Sat at 05:35 UTC |
 | Forecasts and paper trades | Yahoo Finance adjusted prices and SEC filings | Tue–Sat at 05:35 UTC |
 | Delayed charts and tables | TradingView | The widgets maintain their own connection. **Refresh** reloads them. |
-| [Personal quotes](v8/README.md#automatic-practice-prices) (optional) | Your Twelve Data key | Automatic minute checks across the site during regular US hours while the tab is visible. Opt in to streaming for up to six supported symbols. Coverage, quotas and delays depend on your plan. |
+| [Personal quotes](v8/README.md#automatic-practice-prices) (optional) | Your Twelve Data key | Automatic minute checks across the site during regular US hours while the tab is visible. On the hosted site, optional streaming sends the key through the StockPulse server for up to six supported symbols. Coverage, quotas and delays depend on your plan. |
 
 While open, visible and online, the dashboard checks for new daily files every five minutes. Jobs can run late. If a check fails, the last available data stays on screen.
 

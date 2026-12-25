@@ -1,0 +1,21 @@
+title = "StockPulse public identifiers"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Public cache restore prefix"
+condition = "AND"
+paths = ['''^\.github/workflows/stockpulse\.yml$''']
+regexTarget = "line"
+regexes = ['''^\s*restore-keys: daily-prices-v1-\s*$''']
+
+[[rules.allowlists]]
+description = "Browser storage event name"
+condition = "AND"
+paths = ['''^(v8/public/)?app\.js$''']
+regexTarget = "line"
+regexes = ['''^\s*if \(e\.key === 'sp8\.practice-v1' && page === 'practice'\) render\(\)\s*$''']

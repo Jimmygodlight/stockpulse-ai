@@ -1,3 +1,8 @@
+# Optional legacy V5 research only. Keep these extras out of the web app
+# and daily forecast job. Use an isolated environment without production keys.
+# LightGBM and transitive Pillow have unpatched advisories as of 2026-12-25
+# (CVE-2026-92786 and CVE-2026-137940). Use only trusted, locally produced
+# artifacts and recheck the advisories before installing or upgrading.
 -r requirements-forecast.txt
 xgboost-cpu>=3.1,<4; sys_platform == "linux" and platform_machine == "x86_64"
 xgboost>=3.1,<4; sys_platform != "linux" or platform_machine != "x86_64"
