@@ -15,6 +15,8 @@ test('Worker serves only the published assets with correct types and no secret t
     const response = await call('/' + name)
     assert.equal(response.status, 200, name)
     assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff')
+    assert.equal(response.headers.get('Cross-Origin-Resource-Policy'), 'same-origin', name)
+    assert.equal(response.headers.get('X-Frame-Options'), 'DENY', name)
     const expected = await readFile(new URL(name, root))
     if (name === 'index.html') {
       assert.match(await response.text(), /name="stockpulse-stream" content="v1"/)
@@ -34,36 +36,50 @@ test('Worker serves only the published assets with correct types and no secret t
   assert.equal((await call('/index.html', { method: 'POST' })).status, 405)
 })
 
-test('Document policies stay aligned across static and hosted pages, with third parties isolated', async () => {
-  for (const path of ['/', '/widget.html']) {
-    const response = await call(path)
-    const policy = response.headers.get('Content-Security-Policy')
-    const page = await response.text()
-    const meta = page.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1]
-    const shared = policy
-      .split('; ')
-      .filter((s) => !s.startsWith('frame-ancestors') && !s.startsWith('sandbox'))
-    assert.deepEqual(meta.split('; ').sort(), shared.sort())
-    assert.ok(page.indexOf(meta) < page.indexOf('<script'))
-    for (const rule of [
-      "base-uri 'none'",
-      "object-src 'none'",
-      "form-action 'none'",
-      "script-src-attr 'none'",
-    ])
-      assert.ok(shared.includes(rule))
-    if (path === '/') {
-      assert.equal(response.headers.get('X-Frame-Options'), 'DENY')
-      assert.match(policy, /frame-ancestors 'none'/)
-      assert.ok(shared.includes("script-src 'self'"))
-      assert.doesNotMatch(policy, /tradingview|unsafe-eval|wss:/)
-    } else {
-      assert.equal(response.headers.get('X-Frame-Options'), 'SAMEORIGIN')
-      assert.match(policy, /sandbox allow-scripts/)
-      assert.doesNotMatch(policy, /allow-same-origin|twelvedata|githubusercontent/)
-    }
+test('Static and hosted pages restrict TradingView to the three cross-origin frame paths', async () => {
+  const response = await call('/')
+  const policy = response.headers.get('Content-Security-Policy')
+  const page = await response.text()
+  const meta = page.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1]
+  const shared = policy.split('; ').filter((s) => !s.startsWith('frame-ancestors'))
+  assert.deepEqual(meta.split('; ').sort(), shared.sort())
+  assert.ok(page.indexOf(meta) < page.indexOf('<script'))
+  assert.match(policy, /frame-ancestors 'none'/)
+  for (const rule of [
+    "base-uri 'none'",
+    "object-src 'none'",
+    "form-action 'none'",
+    "script-src 'self'",
+    "script-src-attr 'none'",
+    "worker-src 'none'",
+  ])
+    assert.ok(shared.includes(rule))
+  const embeds = ['advanced-chart', 'screener', 'market-quotes'].map(
+    (name) => `https://www.tradingview-widget.com/embed-widget/${name}/`,
+  )
+  assert.deepEqual(
+    shared.filter((s) => s.startsWith('frame-src ')),
+    ['frame-src ' + embeds.join(' ')],
+  )
+  for (const directive of shared) {
+    if (!directive.startsWith('frame-src '))
+      assert.doesNotMatch(directive, /tradingview|unsafe-eval|wss:/)
   }
 })
+
+test('The retired wrapper and all unpublished paths deny scripts and framing', async () => {
+  for (const path of ['/widget.html', '/unpublished']) {
+    const response = await call(path)
+    assert.equal(response.status, 404)
+    assert.equal(response.headers.get('X-Frame-Options'), 'DENY')
+    assert.equal(response.headers.get('Cross-Origin-Resource-Policy'), 'same-origin')
+    const policy = response.headers.get('Content-Security-Policy')
+    assert.match(policy, /default-src 'none'/)
+    assert.match(policy, /frame-ancestors 'none'/)
+    assert.doesNotMatch(policy, /script-src|frame-src|tradingview/)
+  }
+})
+
 test('Unauthenticated local fixture does not reach the provider or get cached', async () => {
   const response = await call('/api/quotes', {
     method: 'POST',

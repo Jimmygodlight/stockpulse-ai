@@ -30,10 +30,17 @@ function element(key) {
       },
       getBoundingClientRect: () => ({ top: 0 }),
       classList: { toggle() {}, contains: (name) => element(key).className === name },
-      replaceChildren(node) {
-        this.child = node
+      setAttribute(name, value) {
+        this[name] = value
       },
-      querySelector: element,
+      append(node) {
+        this.frame = node
+      },
+      replaceChildren(node, chart) {
+        this.child = node
+        this.plot = chart
+      },
+      querySelector: (s) => (s === '.close-caption span' ? null : element(s)),
       querySelectorAll: () => [],
       clientWidth: 0,
       clientHeight: 0,
@@ -49,7 +56,15 @@ globalThis.document = {
   querySelector: element,
   querySelectorAll: () => [],
   documentElement: element('html'),
-  createElement: () => ({}),
+  createElement: () => ({
+    setAttribute(k, v) {
+      this[k] = v
+    },
+    remove() {},
+    append(...nodes) {
+      this.children = nodes
+    },
+  }),
   visibilityState: 'visible',
   removeEventListener(type, fn) {
     if (handlers.get(type) === fn) handlers.delete(type)
@@ -59,7 +74,9 @@ globalThis.document = {
   },
 }
 const timers = new Set()
+const widgetTimers = new Set()
 globalThis.window = {
+  location: new URL('https://stockpulse.test/'),
   scrollTo() {},
   addEventListener() {},
   removeEventListener() {},
@@ -69,10 +86,12 @@ globalThis.window = {
       this.pollFeeds = fn
       return fn
     }
-    timers.add(fn)
+    if (delay === 12000) widgetTimers.add(fn)
+    else timers.add(fn)
     return fn
   },
   clearTimeout(fn) {
+    widgetTimers.delete(fn)
     timers.delete(fn)
   },
 }
@@ -83,6 +102,7 @@ async function run(
   edit = () => {},
   { remoteMarket, noMarket = false, noHistory = false } = {},
 ) {
+  widgetTimers.clear()
   timers.clear()
   nodes.clear()
   handlers.clear()
@@ -404,6 +424,34 @@ test('1D on the overview follows watchlist changes, stops on navigation and leav
   assert(!handlers.has('visibilitychange'))
 })
 
+test('The MSI quick quote retains a correctly labeled daily chart on timeout, retries and cleans up', async (t) => {
+  t.mock.method(Date, 'now', () => Date.parse('2026-12-25T10:44:42Z'))
+  await run('msi')
+  location.hash = '#intraday'
+  window.onhashchange()
+  click({ stock: 'MSI' })
+  const host = element('[data-board="single"]')
+  assert.match(host.plot['aria-label'], /MSI daily closes/)
+  assert.equal(element('.delayed').textContent, 'Daily close')
+  await new Promise(setImmediate)
+  const initial = host.frame
+  assert.match(decodeURIComponent(initial.src), /NYSE:MSI/)
+  assert.doesNotMatch(decodeURIComponent(initial.src), /prices|fallback|close ·/)
+  assert.equal(widgetTimers.size, 1)
+  const [expire] = widgetTimers
+  expire()
+  assert.match(host.child.children[1].textContent, /1D unavailable/)
+  assert.match(host.plot['aria-label'], /MSI daily closes/)
+  assert.match(element('[data-chart-external]').href, /NYSE%3AMSI/)
+  assert.match(element('dialog').innerHTML, /data-practice="MSI"/)
+  element('[data-reload]').onclick()
+  await new Promise(setImmediate)
+  assert.notEqual(host.frame, initial)
+  assert.equal(widgetTimers.size, 1)
+  click({ action: 'close' })
+  assert.equal(widgetTimers.size, 0)
+})
+
 test('An unverified short-history listing retains its close and a 1D fallback in details', async () => {
   await run('unverified')
   const dlg = element('dialog')
@@ -433,7 +481,11 @@ test('Offline day charts show a dated fallback and closing a detail stops its re
   try {
     click({ stock: 'NVDA' })
     click({ period: '1D' })
-    assert.match(element('[data-board="single"]').child.textContent, /offline.*NVDA .* close/s)
+    const host = element('[data-board="single"]')
+    assert.equal(host.child.children[0].textContent, 'Recent daily closes')
+    assert.match(host.child.children[1].textContent, /offline/)
+    assert.match(host.plot['aria-label'], /NVDA daily closes/)
+    assert.match(host.dataset.fallback, /NVDA .* close/)
     assert(element('[data-reload]').disabled)
     click({ action: 'close' })
     assert(!handlers.has('visibilitychange'))
