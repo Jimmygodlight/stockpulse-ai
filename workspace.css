@@ -1,0 +1,925 @@
+/* Research workspace */
+:root {
+  --height: 466px;
+  --button: #6652ca;
+  --button-hover: #5540bc;
+}
+.bar {
+  gap: clamp(20px, 3vw, 54px);
+}
+nav {
+  gap: clamp(15px, 2.15vw, 34px);
+}
+.tools {
+  gap: 5px;
+}
+.tools .search {
+  width: clamp(183px, 15vw, 225px);
+  white-space: nowrap;
+}
+.go-practice,
+.practice-button,
+.stock-toolbar,
+.stock-toolbar > div,
+.market-heading,
+.market-heading .switch button,
+.breadth-meter,
+.watch-options,
+.filing,
+.year-band,
+.ticket-line,
+.ticket-controls,
+.ticket-symbol,
+.weights,
+.practice-foot {
+  display: flex;
+  align-items: center;
+}
+.go-practice,
+.practice-button {
+  display: inline-flex;
+  gap: 7px;
+  justify-content: center;
+  padding: 8px 14px;
+  font-size: 0.875rem;
+  line-height: 1.46;
+  font-weight: 580;
+  border-radius: 9px;
+  background: var(--button);
+  color: #fff;
+  white-space: nowrap;
+}
+.go-practice {
+  margin-left: 6px;
+}
+.practice-button.subtle {
+  color: var(--purple);
+  background: var(--soft);
+}
+.practice-button:hover,
+.go-practice:hover {
+  background: var(--button-hover);
+  color: #fff;
+}
+.practice-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.go-practice .icon,
+.practice-button .icon,
+.market-heading .icon {
+  width: 17px;
+  height: 17px;
+}
+.go-practice[aria-current] {
+  box-shadow: 0 0 0 3px var(--soft);
+}
+.alert-center {
+  position: relative;
+}
+#alert-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  padding: 0 5px;
+  border-radius: 12px;
+  background: var(--button);
+  color: white;
+  font-weight: 650;
+  font-size: 0.75rem;
+  line-height: 18px;
+}
+footer .iconbtn {
+  margin-left: 2px;
+}
+footer > span {
+  flex: 1 1 420px;
+}
+.market-heading {
+  margin: 24px 0 14px;
+  flex-wrap: wrap;
+  gap: 10px 23px;
+}
+.market-heading .section-title {
+  margin: 0;
+}
+.market-heading .switch {
+  margin-left: auto;
+  background: var(--panel);
+}
+.market-heading .switch button {
+  gap: 7px;
+  font-size: 0.86rem;
+  padding-inline: 13px;
+  min-height: 31px;
+}
+.breadth-meter {
+  gap: 10px;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  font-weight: 550;
+}
+.breadth-meter button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.distribution {
+  display: flex;
+  justify-content: space-between;
+  gap: 2px;
+  width: clamp(80px, 12vw, 190px);
+  background: var(--line);
+  height: 7px;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.distribution i:first-child {
+  background: var(--green);
+}
+.distribution i:last-child {
+  background: var(--red);
+}
+.breadth-date {
+  font-size: 0.8rem;
+  font-weight: 450;
+  color: var(--muted);
+  margin-left: 2px;
+}
+.watch .card-head {
+  min-height: 57px;
+  gap: 6px;
+}
+.watch-note {
+  text-align: right;
+  text-wrap: balance;
+}
+.spark.reference {
+  color: var(--muted);
+}
+.watch-options {
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 var(--pad) 9px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.watch-options .switch {
+  flex: 1;
+  max-width: 270px;
+}
+.watch-options button {
+  line-height: 23px;
+  flex: 1;
+  padding: 0 4px;
+  font-size: 0.8rem;
+}
+.watch-options + .watch-rows {
+  border-top: 1px solid var(--line);
+}
+.detail .quote:not(.day-view, .short-view) {
+  height: 446px;
+}
+.stock-toolbar {
+  padding: 15px calc(var(--pad) + 42px) 15px var(--pad);
+  border-bottom: 1px solid var(--line);
+  gap: 12px;
+  justify-content: space-between;
+}
+.stock-toolbar .identity,
+.ticket-symbol .identity {
+  min-width: 0;
+}
+.stock-toolbar > div {
+  gap: 9px;
+}
+.stock-toolbar button {
+  min-height: 36px;
+  padding-block: 6px;
+  white-space: nowrap;
+}
+.stock-toolbar ~ .quote .quote-head,
+.stock-toolbar + .forecast-panel .forecast-kicker {
+  padding-right: 0;
+}
+.insight {
+  padding: var(--pad);
+  border-top: 1px solid var(--line);
+}
+.insight h3,
+.horizons,
+.year-band,
+.filing {
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.horizons,
+.year-band,
+.insight h3 span,
+.filing {
+  font-size: 0.84rem;
+  color: var(--muted);
+  font-weight: 450;
+  letter-spacing: -0.012em;
+}
+.horizons {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  margin-top: 15px;
+}
+.horizons div span {
+  display: block;
+  font-size: 0.96rem;
+  font-weight: 590;
+  margin-top: 3px;
+}
+.year-band,
+.horizons + .filing,
+.year-band + .filing {
+  margin-top: 17px;
+}
+.filing b,
+.year-band b {
+  color: var(--text);
+  font-weight: 540;
+}
+.year-track {
+  position: relative;
+  height: 5px;
+  min-width: 56px;
+  flex: 1;
+  margin-inline: 6px;
+  border-radius: 5px;
+  background: var(--line);
+}
+.year-track i {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--panel);
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--purple);
+}
+/* Personal simulation */
+.practice-layout,
+.balances {
+  display: grid;
+  gap: var(--gap);
+}
+.practice-layout {
+  grid-template-columns: minmax(0, 1.65fr) minmax(350px, 1fr);
+  margin-bottom: var(--gap);
+}
+.account-overview,
+.allocations {
+  padding: var(--pad);
+}
+.account-overview {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 22px;
+  background: linear-gradient(
+    120deg,
+    var(--panel) 43%,
+    color-mix(in srgb, var(--soft) 50%, var(--panel))
+  );
+}
+.capital > span,
+.capital > div > span:last-child,
+.balances div,
+.wheel small,
+.ticket-line small,
+.ticket-symbol small,
+.ticket p,
+.practice-foot,
+.no-positions p,
+.practice-warning {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.capital > strong {
+  display: block;
+  font-size: clamp(2rem, 3.3vw, 3rem);
+  letter-spacing: -0.05em;
+  font-weight: 610;
+  line-height: 1.28;
+}
+.capital > div {
+  font-size: 0.95rem;
+  margin-top: 4px;
+  font-weight: 560;
+}
+.capital > div > span:last-child {
+  font-weight: 450;
+  margin-left: 5px;
+}
+.balances {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.balances strong {
+  display: block;
+  color: var(--text);
+  font-size: 1.02rem;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+.allocations .weights {
+  margin-top: 20px;
+  gap: clamp(18px, 2vw, 30px);
+}
+.wheel {
+  width: 40%;
+  max-width: 156px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  padding: 4%;
+  flex-shrink: 0;
+}
+.wheel > div {
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  height: 100%;
+}
+.wheel b {
+  font-size: 1.4rem;
+  line-height: 1.15;
+}
+.weight-labels {
+  flex: 1;
+  display: grid;
+  gap: 6px;
+  font-size: 0.825rem;
+}
+.weight-labels div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.weight-labels i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.weight-labels b {
+  margin-left: auto;
+  font-weight: 550;
+}
+.practice-warning {
+  margin: 0 0 16px;
+}
+.no-positions {
+  display: grid;
+  justify-items: center;
+  gap: 11px;
+  margin: 0 auto;
+  text-align: center;
+  max-width: 450px;
+  padding: 8px 20px 38px;
+}
+.no-positions > div {
+  background: var(--soft);
+  border-radius: 14px;
+  padding: 12px;
+  color: var(--purple);
+}
+.no-positions .icon {
+  width: 27px;
+  height: 27px;
+}
+.no-positions button {
+  margin-top: 6px;
+}
+.no-positions button .icon {
+  width: 17px;
+  height: 17px;
+}
+.positions .identity {
+  max-width: 218px;
+}
+.positions td:first-child button:hover,
+.practice-foot a,
+.practice-foot button:hover {
+  color: var(--purple);
+}
+.practice-foot a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.practice-foot {
+  margin: 19px 2px;
+  gap: 22px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.practice-foot span {
+  flex: 1 1 520px;
+}
+.practice-foot button {
+  font-weight: 550;
+}
+.ticket {
+  max-width: min(92vw, 474px);
+}
+.ticket > h2 {
+  padding-right: 35px;
+}
+.ticket p {
+  margin-block: 17px;
+  line-height: 1.55;
+}
+.ticket-symbol,
+.ticket-line,
+.ticket-controls {
+  gap: 14px;
+  justify-content: space-between;
+}
+.ticket-symbol {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  margin-block: 20px;
+}
+.ticket-symbol > div {
+  text-align: right;
+  min-width: 40%;
+  font-size: 1rem;
+}
+.ticket-symbol small {
+  display: block;
+  font-size: 0.78rem;
+}
+.ticket-symbol b,
+.ticket-line b {
+  font-weight: 600;
+}
+.ticket-side {
+  width: 100%;
+  margin-bottom: 18px;
+}
+.ticket-side button {
+  flex: 1;
+  min-height: 34px;
+}
+.ticket-line {
+  font-size: 0.9rem;
+  color: var(--sub);
+  margin-top: 10px;
+}
+.ticket-line b,
+.ticket-line label {
+  color: var(--text);
+}
+.ticket input {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 7px auto;
+  background: var(--bg);
+}
+.fractions {
+  display: flex;
+  gap: 9px;
+  margin: 3px auto 19px;
+}
+.fractions button {
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font-size: 0.85rem;
+  line-height: 28px;
+}
+.fractions button:hover {
+  background: var(--soft);
+}
+.ticket-controls {
+  justify-content: flex-end;
+}
+.ticket button[type='submit'] {
+  width: 100%;
+  padding-block: 11px;
+}
+.ticket p.ticket-error {
+  color: var(--red);
+}
+
+@media (max-width: 1180px) {
+  .bar {
+    gap: 19px;
+  }
+  nav {
+    gap: 18px;
+  }
+  .tools .search {
+    width: 168px;
+    padding: 0 8px;
+    gap: 6px;
+  }
+  .tools {
+    gap: 2px;
+  }
+  .go-practice {
+    padding-inline: 11px;
+  }
+  .balances {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 1100px) {
+  .tools .search {
+    width: 34px;
+    padding: 0;
+    background: none;
+    border: none;
+    justify-content: center;
+  }
+  .search span,
+  .search kbd {
+    display: none;
+  }
+  .search .icon {
+    width: 20px;
+    height: 20px;
+    color: var(--sub);
+  }
+  .tools .search {
+    margin: 0;
+  }
+  .breadth-date {
+    display: none;
+  }
+}
+@media (max-width: 934px) {
+  nav {
+    gap: 14px;
+  }
+  nav a {
+    font-size: 0.85rem;
+  }
+  .wordmark {
+    font-size: 1.2rem;
+  }
+  .go-practice .icon {
+    display: none;
+  }
+  .bar {
+    gap: 12px;
+  }
+  .watch-options {
+    gap: 6px;
+  }
+  .watch-options span {
+    font-size: 0.77rem;
+  }
+  .market-heading {
+    gap: 12px;
+  }
+}
+@media (max-width: 835px) {
+  .bar {
+    gap: 0;
+  }
+  .tools {
+    gap: 6px;
+  }
+  .go-practice .icon {
+    display: block;
+  }
+  .practice-layout {
+    grid-template-columns: 1fr;
+  }
+  .balances {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .wheel {
+    max-width: 129px;
+    padding: 14px;
+  }
+  .watch-options {
+    justify-content: flex-start;
+    gap: 16px;
+  }
+  .watch {
+    max-height: 474px;
+  }
+  .watch-options .switch {
+    max-width: 100%;
+  }
+  .practice-layout {
+    gap: var(--gap);
+  }
+  .practice-foot {
+    gap: 10px;
+  }
+  .breadth-meter {
+    order: 3;
+    width: 100%;
+  }
+  .distribution {
+    flex: 1;
+  }
+  .breadth-date {
+    display: block;
+    margin-left: 6px;
+  }
+  .detail .quote:not(.day-view, .short-view) {
+    height: 468px;
+  }
+  .market-heading .switch {
+    gap: 0;
+  }
+}
+@media (max-width: 620px) {
+  .stock-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+    padding-right: var(--pad);
+    padding-block: 13px;
+  }
+  .stock-toolbar .identity {
+    margin-right: 33px;
+  }
+  .stock-toolbar > div button {
+    flex: 1;
+    justify-content: center;
+  }
+  .insight h3 span {
+    font-size: 0.78rem;
+  }
+  .horizons {
+    grid-template-columns: repeat(3, 1fr);
+    row-gap: 12px;
+  }
+  .year-band span:first-child {
+    width: 100%;
+  }
+  .filing span:first-child {
+    width: 100%;
+  }
+  nav {
+    gap: 5px;
+  }
+  .balances {
+    grid-template-columns: 1fr 1fr;
+  }
+  .practice-heading {
+    flex-wrap: wrap;
+    gap: 13px;
+  }
+  .practice-heading button {
+    width: 100%;
+  }
+  .account-overview {
+    gap: 14px;
+  }
+  .positions :is(th, td),
+  .trade-log :is(th, td) {
+    padding-inline: 10px;
+  }
+  .positions td:first-child .identity small,
+  .positions td:first-child .logo {
+    display: none;
+  }
+  .positions :is(th, td):first-child {
+    position: sticky;
+    left: 0;
+    background: var(--panel);
+  }
+  .ticket {
+    padding: 20px;
+  }
+  .ticket-symbol {
+    padding: 10px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .ticket-symbol .identity {
+    max-width: 100%;
+  }
+  .ticket-side button {
+    min-height: 36px;
+  }
+  .market-heading .switch button {
+    padding-inline: 9px;
+    font-size: 0.8rem;
+  }
+  .market-heading .switch .icon {
+    display: none;
+  }
+  .tools {
+    gap: 3px;
+  }
+  .ticket-line b {
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 480px) {
+  .go-practice .icon {
+    display: none;
+  }
+  .go-practice {
+    margin-left: 1px;
+    padding: 7px 10px;
+    font-size: 0.8rem;
+  }
+  .wordmark {
+    font-size: 1.1rem;
+    gap: 5px;
+  }
+  .wordmark img {
+    width: 26px;
+  }
+  .tools {
+    gap: 0;
+  }
+  .tools .iconbtn,
+  .tools .search {
+    width: 31px;
+  }
+  .bar {
+    padding-top: 8px;
+  }
+  nav a {
+    font-size: 0.8rem;
+  }
+  .breadth-meter {
+    font-size: 0.8rem;
+    gap: 7px;
+  }
+  .breadth-date {
+    font-size: 0.75rem;
+  }
+  .market-heading {
+    margin: 18px 0 12px;
+  }
+  .market-heading .section-title {
+    font-size: 1.05rem;
+  }
+  .watch-options {
+    gap: 8px;
+  }
+  .stock-toolbar .practice-button,
+  .stock-toolbar button {
+    padding: 6px 8px;
+    font-size: 0.82rem;
+  }
+  .benchmark {
+    height: 449px;
+  }
+  .detail .quote:not(.day-view, .short-view) {
+    height: 450px;
+  }
+  .ticket .ticket-symbol small {
+    font-size: 0.75rem;
+  }
+  .ticket-symbol .identity {
+    flex: 0 1 100%;
+  }
+  .ticket-symbol > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+}
+#search-tips {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+@media (pointer: coarse) {
+  #search-tips span {
+    display: none;
+  }
+}
+.table-key details {
+  border: none;
+}
+.table-key summary {
+  padding: 4px 0;
+  color: var(--purple);
+  font-size: inherit;
+}
+.results > div:focus-within {
+  background: var(--hover);
+}
+.results button:focus-visible,
+.scroll:focus-visible,
+.filters .switch button:focus-visible {
+  outline-offset: -2px;
+}
+@media (max-width: 540px) {
+  .filters {
+    padding-block: 12px;
+    gap: 8px;
+  }
+  #screen-tools {
+    margin-block: -2px 12px;
+  }
+  .table-key {
+    margin-bottom: 6px;
+  }
+  .filters .switch {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .filters .switch button {
+    padding: 4px 2px;
+    min-height: 36px;
+    font-size: 0.8rem;
+    line-height: 1.25;
+    white-space: normal;
+  }
+  #table :is(th, td) {
+    padding-inline: 8px;
+  }
+  #table :is(th, td):first-child {
+    width: 42px;
+    padding-inline: 4px;
+  }
+  #table :is(th, td):nth-child(2) {
+    padding-inline: 5px;
+  }
+  #table .identity {
+    gap: 7px;
+    max-width: clamp(84px, 30vw, 140px);
+  }
+  #table .scroll {
+    scroll-padding-inline-start: min(30vw + 12px, 152px);
+  }
+}
+@media (max-width: 380px) {
+  nav a[href='#portfolio'] {
+    text-transform: capitalize;
+  }
+  .nav-paper,
+  #table .identity .logo {
+    display: none;
+  }
+  #table .identity {
+    max-width: 24vw;
+  }
+  #table :is(th, td) {
+    padding-inline: 5px;
+    font-size: 0.8rem;
+  }
+}
+@media (max-width: 372px) {
+  nav {
+    overflow-x: auto;
+    gap: 5px;
+    scrollbar-width: thin;
+  }
+  nav a {
+    font-size: 0.76rem;
+  }
+  .wordmark {
+    font-size: 1rem;
+  }
+  .wordmark img {
+    width: 22px;
+  }
+  .tools .iconbtn,
+  .tools .search {
+    width: 29px;
+  }
+  .go-practice {
+    font-size: 0.76rem;
+    padding: 6px 8px;
+  }
+  .market-heading {
+    gap: 8px;
+  }
+  .market-heading .section-title {
+    font-size: 0.95rem;
+  }
+  .market-heading .switch button {
+    padding-inline: 6px;
+    font-size: 0.77rem;
+  }
+  .breadth-date {
+    display: none;
+  }
+  .stock-toolbar button .icon {
+    display: none;
+  }
+}

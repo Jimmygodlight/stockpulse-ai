@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Explore StockPulse’s delayed intraday US stock prices, daily equity signals, forward paper portfolio, and cost-adjusted historical research against SPY."
+    />
+    <title>Stock forecasts · StockPulse</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="inter.woff2" />
+    <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="screens.css" />
+    <link rel="stylesheet" href="studies.css" />
+    <link rel="stylesheet" href="heatmap.css" />
+    <link rel="stylesheet" href="alerts.css" />
+    <link rel="stylesheet" href="workspace.css" />
+    <link rel="stylesheet" href="widget.css" />
+    <link rel="stylesheet" href="practice.css" />
+    <link rel="stylesheet" href="monitor.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header>
+      <div class="wrap bar">
+        <a href="#overview" class="wordmark"
+          ><img src="mark.svg" width="36" height="32" alt="" />StockPulse</a
+        >
+        <nav aria-label="Research">
+          <a href="#overview">Forecasts</a><a href="#intraday" class="nav-intraday">Intraday</a
+          ><a href="#screener">Screener</a><a href="#portfolio" aria-label="Paper portfolio"><span class="nav-paper">Paper&nbsp;</span>portfolio</a
+          ><a href="#backtests">Backtests</a>
+        </nav>
+        <div class="tools">
+          <button class="search" aria-label="Find a stock" data-action="search">
+            <svg class="icon"><use href="icons.svg#search" /></svg><span>Search stocks</span
+            ><kbd>/</kbd>
+          </button>
+          <button
+            class="iconbtn alert-center"
+            aria-label="Closing price alerts"
+            title="Closing price alerts"
+            data-action="alerts"
+          >
+            <svg class="icon" aria-hidden="true"><use href="icons.svg#bell" /></svg
+            ><span id="alert-count" hidden></span>
+          </button>
+          <button
+            class="iconbtn"
+            aria-label="Toggle color theme"
+            id="theme"
+            data-action="theme"
+          ></button>
+          <a href="#practice" class="go-practice" aria-label="Practice account"
+            ><svg class="icon" aria-hidden="true"><use href="icons.svg#wallet" /></svg>Practice</a
+          >
+        </div>
+      </div>
+    </header>
+    <section class="market-ribbon" aria-label="Market session and tracked prices">
+      <div class="wrap" id="quote-strip"></div>
+    </section>
+    <section class="data-band" aria-label="Data status">
+      <div class="wrap daily-health" role="status">Checking closing prices and forecast dates…</div>
+    </section>
+    <main id="content" class="wrap" tabindex="-1">
+      <div class="loading" role="status">Loading the market close…</div>
+    </main>
+    <footer class="wrap">
+      <span
+        >Historical backtests do not guarantee future performance. For education and research only.
+        StockPulse does not provide financial advice.</span
+      ><button data-action="method">Methodology &amp; model changelog</button>
+      <a
+        class="iconbtn"
+        href="https://github.com/Jimmygodlight/stockpulse-ai"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="StockPulse on GitHub"
+        ><svg class="brand-icon"><use href="icons.svg#github" /></svg
+      ></a>
+    </footer>
+    <dialog id="dialog" aria-labelledby="title"></dialog>
+    <div id="toast" aria-live="polite"></div>
+  </body>
+</html>

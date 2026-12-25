@@ -1,0 +1,330 @@
+/* Session and price tape. Separate the live feed from the daily research dates. */
+.market-ribbon {
+  color: var(--text);
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+#quote-strip,
+.ticker-list,
+.tracked-price,
+.socket-opt,
+.minute-plot > div {
+  display: flex;
+  align-items: center;
+}
+#quote-strip {
+  gap: 18px;
+  min-height: 68px;
+}
+.session-chip {
+  text-align: left;
+  display: grid;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.session-chip b,
+.ticker-list b {
+  font-weight: 620;
+  font-size: 0.875rem;
+}
+.session-chip b::before {
+  content: '';
+  display: inline-block;
+  background: var(--muted);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin: 0 7px 2px 0;
+}
+.session-chip[data-open='true'] b::before {
+  background: var(--green);
+}
+.ticker-list {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  mask-image: linear-gradient(to left, transparent, black 22px);
+  scroll-snap-type: x proximity;
+  padding-right: 22px;
+  scrollbar-width: thin;
+  overscroll-behavior-inline: contain;
+  scrollbar-color: var(--line) transparent;
+}
+.ticker-list button {
+  scroll-snap-align: start;
+  display: grid;
+  flex: none;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  column-gap: 12px;
+  row-gap: 3px;
+  padding: 5px 17px;
+  text-align: left;
+  border-left: 1px solid var(--line);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ticker-list strong {
+  font-weight: 560;
+}
+.ticker-list button > span {
+  grid-column: 1;
+  font-weight: 540;
+}
+.ticker-list small {
+  grid-column: 2;
+  text-align: right;
+}
+.ticker-list button:hover,
+.source-list button:hover {
+  background: var(--hover);
+}
+.ticker-list small,
+.session-chip small,
+.minute-plot > div,
+.market-extra,
+.watch-row .price small,
+.source-list small,
+.tracked-price small,
+.reference-price small {
+  color: var(--muted);
+  font-size: 0.775rem;
+  line-height: 1.36;
+  font-weight: 450;
+}
+.session-chip:hover b {
+  color: var(--purple);
+}
+.quote-toggle {
+  padding: 10px 14px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--purple);
+  font-size: 0.875rem;
+  font-weight: 580;
+}
+.quote-toggle:hover {
+  box-shadow: inset 0 0 0 1px var(--purple);
+}
+.quote-shortcuts [data-stock] > span:not(.up, .down, .muted) {
+  grid-column: 1;
+}
+.quote-shortcuts [data-stock] > :is(.up, .down, .muted) {
+  grid-column: 2;
+  font-size: 0.8125rem;
+  text-align: right;
+}
+.quote-shortcuts [data-stock] {
+  overflow-wrap: anywhere;
+}
+.quote-shortcuts [data-stock] small {
+  grid-column: 2;
+}
+.quote-shortcuts [data-stock] .card-date {
+  white-space: normal;
+}
+.price-caption:empty,
+[data-format='observed']:empty {
+  display: none;
+}
+.price-caption .market-extra {
+  color: var(--purple);
+  margin-top: 10px;
+  font-weight: 520;
+}
+.market-extra,
+.watch-row .price small,
+.source-list small {
+  display: block;
+}
+.watch-row .price small {
+  margin-top: 2px;
+  white-space: nowrap;
+}
+.watch-row .price:has(small) {
+  min-width: max-content;
+  justify-self: end;
+}
+.watch-row:has(.price small) {
+  grid-template-columns: minmax(0, 1fr) minmax(50px, 22%) minmax(90px, auto);
+  min-height: 78px;
+}
+.monitor-report .source-list {
+  max-height: 40vh;
+  overflow-y: auto;
+  margin: 0 0 15px;
+}
+.source-list button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  padding: 11px 6px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.925rem;
+}
+.source-list small {
+  grid-column: 1/-1;
+  text-align: right;
+}
+.tracked-price,
+.reference-price [data-format='detail'] {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tracked-price {
+  margin-top: 12px;
+}
+.tracked-price strong,
+.reference-price strong {
+  font-size: 1.4rem;
+  color: var(--text);
+}
+.reference-price .venue-link[hidden] {
+  display: none;
+}
+.minute-plot {
+  margin-block: 14px;
+}
+.minute-plot svg {
+  width: 100%;
+  height: 70px;
+}
+.minute-plot > div {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ticket #feed-form label.socket-opt {
+  display: flex;
+  gap: 9px;
+  margin-top: 18px;
+  font-size: 0.91rem;
+  cursor: pointer;
+}
+.ticket #feed-form #with-stream {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  margin: 0;
+  flex: none;
+  accent-color: var(--purple);
+}
+@media (max-width: 860px) {
+  #quote-strip {
+    gap: 10px;
+  }
+  .ticker-list button {
+    padding-inline: 13px;
+  }
+  .quote-toggle {
+    padding: 10px;
+  }
+}
+@media (max-width: 620px) {
+  #quote-strip {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+    padding-block: 10px;
+  }
+  .ticker-list {
+    grid-row: 2;
+    grid-column: 1/-1;
+    min-width: 0;
+    padding-inline: 0 22px;
+    scrollbar-width: none;
+  }
+  .ticker-list button:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .session-chip {
+    gap: 2px;
+    flex-shrink: 1;
+  }
+  .quote-shortcuts [data-stock] > :is(.up, .down, .muted),
+  .quote-shortcuts [data-stock] small {
+    grid-column: 1;
+    text-align: left;
+  }
+  .watch-row:has(.price small) {
+    gap: 7px;
+  }
+}
+@media (max-width: 380px) {
+  .watch-row:has(.price small) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .watch-row:has(.price small) > :nth-child(2) {
+    display: none;
+  }
+  .quote-toggle {
+    font-size: 0.82rem;
+  }
+}
+
+.tracked-price {
+  justify-content: space-between;
+}
+.tracked-price .practice-button {
+  margin-left: auto;
+}
+.tracked-price small {
+  display: inline-block;
+}
+@media (max-width: 480px) {
+  .tracked-price {
+    align-items: center;
+  }
+  .tracked-price small {
+    display: block;
+  }
+  .tracked-price .practice-button {
+    padding: 7px;
+    font-size: 0.82rem;
+  }
+  .tracked-price strong {
+    font-size: 1.15rem;
+  }
+}
+
+.board-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 15px var(--pad);
+  color: var(--muted);
+  font-size: 0.875rem;
+  border-bottom: 1px solid var(--line);
+}
+.board-tabs button {
+  min-height: 34px;
+}
+.closing-board {
+  margin-top: var(--gap, 20px);
+}
+dialog.minute-chart {
+  max-width: min(94vw, 780px);
+}
+.minute-chart .chart {
+  height: clamp(190px, 38vh, 330px);
+  margin-top: 15px;
+}
+.minute-chart .chart-source {
+  margin-top: 8px;
+}
+#minute-result {
+  margin-block: 16px;
+}
+.own-bars {
+  margin-block: 8px;
+}
+button[data-chart-feed][hidden] {
+  display: none;
+}
