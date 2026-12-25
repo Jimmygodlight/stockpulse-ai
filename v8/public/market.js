@@ -1,3 +1,5 @@
+import { validCalendar, validDate, validIssuer } from './feed-validation.js'
+
 // Quotes and model decisions can arrive at different times. Never assign a
 // model score to a new symbol, or mix two sessions in the same mover ranking.
 const aliases = {
@@ -46,16 +48,11 @@ export function relevance(stock, text) {
 
 export function validMarket(feed) {
   const backup = feed?.provider === 'yahoo'
-  const date = (v) =>
-    typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v))
   if (
-    !feed ||
+    !validCalendar(feed) ||
     (feed.provider != null && !backup) ||
-    (backup && (!date(feed.metadataAsOf) || feed.metadataAsOf > feed.asof)) ||
-    !Array.isArray(feed.dates) ||
-    feed.dates.length !== 253 ||
-    !feed.dates.every((v, i, a) => date(v) && (!i || v > a[i - 1])) ||
-    feed.dates.at(-1) !== feed.asof ||
+    ((backup || feed.metadataAsOf != null) &&
+      (!validDate(feed.metadataAsOf) || feed.metadataAsOf > feed.asof)) ||
     !Array.isArray(feed.stocks) ||
     feed.stocks.length < 3000
   )
@@ -64,19 +61,15 @@ export function validMarket(feed) {
   let ranked = 0
   for (const s of feed.stocks) {
     if (
-      !s ||
-      typeof s.ticker !== 'string' ||
-      !/^[A-Z][A-Z0-9-]{0,10}$/.test(s.ticker) ||
+      !validIssuer(s) ||
       s.ticker === 'SPY' ||
       seen.has(s.ticker) ||
-      typeof s.name !== 'string' ||
-      typeof s.sector !== 'string' ||
       !(
         (Number.isFinite(s.day) && s.day > -1) ||
         (backup && s.day === null && s.prices?.length === 1)
       ) ||
       (s.asof !== undefined &&
-        (!backup || !date(s.asof) || s.asof >= feed.asof || s.prices?.length !== 1)) ||
+        (!backup || !validDate(s.asof) || s.asof >= feed.asof || s.prices?.length !== 1)) ||
       ![s.cap, s.volume].every((v) => v === null || (Number.isSafeInteger(v) && v > 0)) ||
       !Array.isArray(s.prices) ||
       s.prices.length > 253 ||

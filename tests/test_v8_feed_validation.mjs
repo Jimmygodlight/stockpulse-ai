@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { validDate, validHistory, validModel } from '../v8/public/feed-validation.js'
+import { validMarket } from '../v8/public/market.js'
+
+const read = (name) =>
+  JSON.parse(readFileSync(new URL('../v8/public/' + name + '.json', import.meta.url)))
+
+test('Calendar validation accepts leap days and rejects rollover and object coercion', () => {
+  assert.equal(validDate('2028-02-29'), true)
+  for (const day of [
+    '2026-02-29',
+    '2026-04-31',
+    '2026-00-10',
+    ['2026-12-18'],
+    { toString: null },
+    null,
+    20261218,
+  ]) {
+    assert.equal(validDate(day), false)
+  }
+})
+
+test('A model cannot set directory-only metadata or replace typed indicators with display strings', () => {
+  const model = read('data')
+  assert(validModel(model))
+  const stock = model.stocks.find((s) => s.eligible)
+  const other = model.stocks.filter((s) => s !== stock)
+  for (const change of [
+    { cik: [stock.cik] },
+    { eligible: 'false' },
+    { win: 1.2 },
+    { beat: -1 },
+    { roa: '1' },
+    { volatility: {} },
+    { note: ['test'] },
+    { day: 1 },
+    { benchmark: true },
+    { cap: 10 },
+    { listed: true },
+  ]) {
+    assert.equal(validModel({ ...model, stocks: [{ ...stock, ...change }, ...other] }), false)
+  }
+  assert.equal(
+    validModel({ ...model, market: { ...model.market, regime: { toString: null } } }),
+    false,
+  )
+})
+
+test('Require a typed publication flag, numeric ledger and known order statuses', () => {
+  const model = read('data')
+  const p = model.paper
+  for (const change of [
+    { recorded: 'false' },
+    { halted: 1 },
+    { nav: '10000' },
+    { winRate: 1.01 },
+    { curve: [{ ...p.curve[0], spy: '100' }] },
+    { signals: [{ ...p.signals[0], status: 'unknown' }] },
+    { signals: [{ ...p.signals[0], entryDate: p.signals[0].date }] },
+  ]) {
+    assert.equal(validModel({ ...model, paper: { ...p, ...change } }), false)
+  }
+  // Local previews load, but the live dashboard only accepts recorded publications.
+  assert(validModel({ ...model, paper: { ...p, recorded: false } }))
+  assert(validModel({ ...model, picks: [] }))
+})
+
+test('Market metadata dates must parse safely on both the primary and backup paths', () => {
+  const directory = read('market')
+  assert(validMarket(directory))
+  for (const provider of [undefined, 'yahoo']) {
+    for (const metadataAsOf of [['2026-12-17'], '2026-02-29', { toString: null }, '2099-01-01']) {
+      assert.equal(validMarket({ ...directory, provider, metadataAsOf }), false)
+    }
+  }
+  assert.equal(validMarket({ ...directory, asof: { toString: null } }), false)
+})
+
+test('Backtest counts, costs and chart values have to be finite numbers on aligned dates', () => {
+  const history = read('history')
+  const { expanded } = history
+  assert(validHistory(history))
+  for (const change of [
+    { equities: '503' },
+    { v6: expanded.v6.slice(1) },
+    { costs: [{ ...expanded.costs[0], bps: '5' }] },
+    { costs: [null] },
+    { costs: [] },
+  ]) {
+    assert.equal(validHistory({ ...history, expanded: { ...expanded, ...change } }), false)
+  }
+  assert.equal(validHistory(null), false)
+})
