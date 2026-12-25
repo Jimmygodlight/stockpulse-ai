@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { relay } from '../v8/hosting/relay.mjs'
+import { createRelay } from '../v8/hosting/relay.mjs'
 
 const origin = 'https://stockpulse.test'
 const key = 'fixture-key-local-only'
@@ -75,6 +75,7 @@ function provider(t) {
 }
 
 test('The relay accepts only bounded, same-origin JSON POSTs with a personal key and limited US symbols', async (t) => {
+  const relay = createRelay()
   const calls = provider(t)
   for (const options of [
     { method: 'OPTIONS' },
@@ -132,6 +133,7 @@ test('The relay accepts only bounded, same-origin JSON POSTs with a personal key
 })
 
 test('One connection per caller, fixed upstream request, header auth and a small, redacted event schema', async (t) => {
+  const relay = createRelay()
   const calls = provider(t)
   const headers = {
     'Sec-Fetch-Site': null,
@@ -190,6 +192,7 @@ test('One connection per caller, fixed upstream request, header auth and a small
 })
 
 test('Handshake exceptions, refused upgrades and unsupported servers fail closed without returning provider text', async (t) => {
+  const relay = createRelay()
   const stub = t.mock.method(globalThis, 'fetch', async () => {
     throw Error(key)
   })
@@ -225,6 +228,7 @@ test('Handshake exceptions, refused upgrades and unsupported servers fail closed
 })
 
 test('Aborted handshakes and upstream timeouts close any late-arriving socket', async (t) => {
+  const relay = createRelay()
   t.mock.timers.enable({ apis: ['setTimeout'] })
   let finish
   t.mock.method(
@@ -250,6 +254,7 @@ test('Aborted handshakes and upstream timeouts close any late-arriving socket', 
 })
 
 test('Disconnect, error, empty subscriptions and stalled consumers release the upstream channel', async (t) => {
+  const relay = createRelay()
   const calls = provider(t)
   for (const type of ['abort', 'error', 'empty', 'backpressure']) {
     const control = new AbortController()
@@ -265,6 +270,7 @@ test('Disconnect, error, empty subscriptions and stalled consumers release the u
 })
 
 test('Heartbeat is fixed, idle channels close, active channels have a hard deadline', async (t) => {
+  const relay = createRelay()
   t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1 })
   const calls = provider(t)
   const res = await relay(request())
@@ -289,6 +295,7 @@ test('Heartbeat is fixed, idle channels close, active channels have a hard deadl
 })
 
 test('Bodies that are aborted or stop sending bytes fail before the provider call', async (t) => {
+  const relay = createRelay()
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const calls = provider(t)
   for (const abort of [false, true]) {
@@ -309,10 +316,98 @@ test('Bodies that are aborted or stop sending bytes fail before the provider cal
 })
 
 test('A provider error event cannot forward diagnostic details', async (t) => {
+  const relay = createRelay()
   const calls = provider(t)
   const res = await relay(request())
   const { webSocket } = calls[0]
   webSocket.deliver({ event: 'error', message: key })
   assert.ok(webSocket.closed)
   assert.equal(await res.text(), '')
+})
+
+test('Admission credits are shared across keys and headers and refill at one attempt per second', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 100 })
+  const serve = createRelay()
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 401 }))
+  for (let i = 0; i < 48; i++) {
+    // Failed handshakes release concurrency slots but consume an attempt.
+    assert.equal((await serve(request())).status, 502)
+  }
+  const other = () =>
+    request({
+      headers: { 'X-Forwarded-For': '192.0.2.1', 'X-TD-APIKEY': 'another-local-fixture' },
+    })
+  const rejection = await serve(other())
+  assert.equal(rejection.status, 429)
+  assert.equal(rejection.headers.get('Retry-After'), '3')
+  assert.match(rejection.headers.get('Cache-Control'), /no-store/)
+  assert.equal(await rejection.text(), '')
+  t.mock.timers.tick(999)
+  assert.equal((await serve(other())).status, 429)
+  assert.equal(fetch.mock.callCount(), 48)
+  t.mock.timers.tick(1)
+  assert.equal((await serve(other())).status, 502)
+  assert.equal((await serve(request())).status, 429)
+  assert.equal(fetch.mock.callCount(), 49)
+})
+
+test('Concurrent uploads, handshakes and streams share one limit and release slots promptly', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1 })
+  const serve = createRelay()
+  const calls = provider(t)
+  const open = await Promise.all(Array.from({ length: 23 }, () => serve(request())))
+  assert.ok(open.every((response) => response.status === 200))
+
+  const upload = serve(request({ body: new ReadableStream() }))
+  assert.equal((await serve(request())).status, 429)
+  assert.equal(calls.length, 23)
+  t.mock.timers.tick(5000)
+  assert.equal((await upload).status, 400)
+
+  globalThis.fetch.mock.mockImplementationOnce(() => new Promise(() => {}))
+  const handshake = serve(request())
+  await new Promise(setImmediate)
+  assert.equal((await serve(request())).status, 429)
+  assert.equal(globalThis.fetch.mock.callCount(), 24)
+  t.mock.timers.tick(8000)
+  assert.equal((await handshake).status, 502)
+
+  for (const kind of ['cancel', 'abort', 'error', 'close']) {
+    const control = new AbortController()
+    const response = await serve(request({ signal: control.signal }))
+    assert.equal(response.status, 200)
+    assert.equal((await serve(request())).status, 429)
+    const socket = calls.at(-1).webSocket
+    if (kind === 'cancel') await response.body.cancel()
+    else if (kind === 'abort') control.abort()
+    else socket.dispatchEvent(new Event(kind))
+    assert.ok(socket.closed)
+    control.abort()
+    socket.dispatchEvent(new Event('close'))
+  }
+  assert.equal((await serve(request())).status, 200)
+  assert.equal((await serve(request())).status, 429)
+  t.mock.timers.tick(40000)
+  const next = await Promise.all(Array.from({ length: 24 }, () => serve(request())))
+  assert.ok(next.every((response) => response.status === 200))
+  assert.equal((await serve(request())).status, 429)
+})
+
+test('Expired leases cannot permanently consume capacity if the runtime drops callbacks', async (t) => {
+  // Move the admission clock without firing any request timers.
+  t.mock.timers.enable({ apis: ['Date'], now: 1 })
+  const serve = createRelay()
+  provider(t)
+  const fill = async () => {
+    const responses = await Promise.all(Array.from({ length: 24 }, () => serve(request())))
+    assert.ok(responses.every((response) => response.status === 200))
+    assert.equal((await serve(request())).status, 429)
+    return responses
+  }
+  const old = await fill()
+  t.mock.timers.tick(16 * 60_000)
+  await fill()
+  // A delayed cancellation must not free any of the new leases.
+  await Promise.all(old.map((response) => response.body.cancel()))
+  assert.equal((await serve(request())).status, 429)
 })

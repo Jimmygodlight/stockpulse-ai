@@ -1,4 +1,4 @@
-import { validHistory, validModel } from './feed-validation.js'
+import { readJson, validHistory, validModel } from './feed-validation.js'
 import { session } from './session.js'
 import { startClock } from './refresh-clock.js'
 import { minuteChart } from './minutes.js'
@@ -100,6 +100,10 @@ let studies = [],
   detailStudies = [],
   mapActive = false
 let watchRange = '1D'
+let stockSymbol,
+  stockRange,
+  stockStudies = [],
+  returnToWatch
 let screen = { term: '', sector: '', mode: 'All stocks', sort: 'cap', desc: true, page: 1 }
 function theme(value) {
   document.documentElement.dataset.theme = value
@@ -303,10 +307,13 @@ function relativeQuote(s, other, pair) {
     <span class="compare-dates">${dateLabel(from, from.slice(0, 4) !== to.slice(0, 4))} – ${dateLabel(to)}</span>
   </div>${chartBox(s.ticker + ' and ' + other.ticker + ' percentage returns since ' + dateLabel(from))}`
 }
-function priceView(s, period, isDetail = false, other = null, pair = null) {
-  const name = isDetail
-    ? `<h2 id="title">${s.ticker}</h2>`
-    : `<h2><button class="symbol" data-action="symbol" aria-label="Change chart symbol, currently ${s.ticker}" aria-haspopup="dialog">${s.ticker}${ic('chevron-down')}</button></h2>`
+function priceView(s, period, isDetail = false, other = null, pair = null, standalone = false) {
+  const selectedStudies = standalone ? stockStudies : isDetail ? detailStudies : studies
+  const name = standalone
+    ? `<h1>${s.ticker}</h1>`
+    : isDetail
+      ? `<h2 id="title">${s.ticker}</h2>`
+      : `<h2><button class="symbol" data-action="symbol" aria-label="Change chart symbol, currently ${s.ticker}" aria-haspopup="dialog">${s.ticker}${ic('chevron-down')}</button></h2>`
   const tools = isDetail
     ? ''
     : (s.ticker === 'SPY'
@@ -338,7 +345,7 @@ function priceView(s, period, isDetail = false, other = null, pair = null) {
     const diff = last(s) - s.prices.at(-1 - periods[period])
     body = `<div class="quote-value"><strong>${dollars(last(s))}</strong><span class="change ${tone(move)}">${move > 0 ? '+' : ''}${diff.toFixed(last(s) < 1 ? 4 : 2)} (${signedPercent(move)})</span><span class="period${!isDetail && s.asof !== marketDate() ? ' dated' : ''}">${period}${!isDetail && s.asof !== marketDate() ? ' · ' + dateLabel(s.asof, false) : ''}</span>
       ${isDetail ? '' : `<button class="reload compare" title="Compare performance" data-action="compare" aria-haspopup="dialog">${ic('layers-3')}<span>Compare</span></button>`}
-      </div>${studyControls(s, isDetail ? detailStudies : studies, periods[period])}${chartBox(s.ticker + ' close in USD')}`
+      </div>${studyControls(s, selectedStudies, periods[period])}${chartBox(s.ticker + ' close in USD')}`
   }
   return {
     html: `<div class="quote${period === '1D' ? ' day-view' : ''}${period === 'Close' ? ' short-view' : ''}">${head}${body}${period === '1D' || period === 'Close' ? '' : quoteCaption(s, other, pair)}</div>`,
@@ -370,7 +377,7 @@ function priceView(s, period, isDetail = false, other = null, pair = null) {
           values: s.prices.slice(n),
           color: change(s, periods[period]) < 0 ? 'var(--red)' : 'var(--green)',
         },
-        ...studySeries(s, periods[period], isDetail ? detailStudies : studies),
+        ...studySeries(s, periods[period], selectedStudies),
       ])
     },
   }
@@ -415,7 +422,7 @@ function refreshChart() {
   document
     .querySelectorAll('.watch-row')
     .forEach((row) =>
-      row.setAttribute('aria-pressed', String(!mapActive && row.dataset.chart === symbol)),
+      row.setAttribute('data-selected', String(!mapActive && row.dataset.chart === symbol)),
     )
 }
 function selectChart(t, period = range, other = '') {
@@ -490,7 +497,7 @@ function watchlist() {
       .map((t) => {
         const s = byTicker[t]
         const trace = spark(s.prices, sessions, watchRange === '1D')
-        return `<button class="watch-row" data-chart="${t}" aria-pressed="${!mapActive && t === symbol}" title="Chart ${t} · ${dateLabel(s.asof)} close · ${trend} trend and ${watchRange} change">${identity(s, s.asof === asof ? s.name : dateLabel(s.asof, false) + ' close')}${trace || '<span class="short-trail">—</span>'}<span class="price" ${watchRange === '1D' ? `data-spot="${t}" data-format="watch"` : ''}>${watchRange === '1D' ? monitor.content(t, 'watch') : `<strong>${dollars(last(s))}</strong>${delta(change(s, periods[watchRange] || 1))}`}</span></button>`
+        return `<a class="watch-row" href="#stock/${t}" data-chart="${t}" data-selected="${!mapActive && t === symbol}" title="View ${t} stock page · ${dateLabel(s.asof)} close · ${trend} trend and ${watchRange} change">${identity(s, s.asof === asof ? s.name : dateLabel(s.asof, false) + ' close')}${trace || '<span class="short-trail">—</span>'}<span class="price" ${watchRange === '1D' ? `data-spot="${t}" data-format="watch"` : ''}>${watchRange === '1D' ? monitor.content(t, 'watch') : `<strong>${dollars(last(s))}</strong>${delta(change(s, periods[watchRange] || 1))}`}</span></a>`
       })
       .join('') ||
     '<button class="empty" data-action="manage">Choose stocks for your watchlist</button>'
@@ -1079,6 +1086,53 @@ function showNow(t) {
   monitor.route()
 }
 
+// Keep a linked stock independent of the dashboard chart and transient dialogs.
+function stockPage() {
+  stopHero?.()
+  const s = byTicker[stockSymbol]
+  const t = s.ticker
+  stockRange = chartRange(s, stockRange)
+  const view = priceView(s, stockRange, true, null, null, true)
+  const prior = s.prices.at(-2)
+  const row = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`
+  const facts = [
+    row('Closing price', dollars(last(s))),
+    row('Day change', delta(s.day)),
+    ...(prior ? [row('Previous close', dollars(prior))] : []),
+    ...(s.listed
+      ? [
+          row('Volume', concise(s.volume)),
+          row(
+            s.capAsOf && s.capAsOf !== s.asof
+              ? 'Market cap · ' + dateLabel(s.capAsOf, false)
+              : 'Market cap',
+            concise(s.cap, true),
+          ),
+        ]
+      : []),
+  ]
+  main.innerHTML = `<article class="stock-page">
+    <div class="stock-path"><a href="#overview">Market overview</a><span aria-hidden="true">/</span>${escape(s.sector || 'US market')}</div>
+    <div class="stock-grid">
+      <section class="card stock-chart" aria-label="${t} price chart">${view.html}</section>
+      <aside class="card stock-summary" aria-label="${t} market snapshot">
+        <h2>Latest quote <span>USD</span></h2>
+        <div class="stock-spot" data-spot="${t}" data-format="detail">${monitor.content(t, 'detail')}</div>
+        <dl>${facts.join('')}</dl>
+        <p>${quoteSource(s)} · ${dateLabel(s.asof)} close</p>
+        <div class="stock-actions">
+          <button class="reload" data-action="stockAlert">${ic('bell')}Set alert</button>
+          <button class="practice-button" data-practice="${t}">${ic('wallet')}Practice trade</button>
+        </div>
+        <button class="stock-on-chart" data-action="stockChart">${ic('chart-line')}Show on main chart</button>
+      </aside>
+    </div>
+    <div class="card stock-research">${insight(s)}${modelPanel(s, pick(t))}</div>
+  </article>`
+  stopHero = view.plot($('.stock-chart'))
+  monitor.route()
+}
+
 function stock(t) {
   const s = byTicker[t]
   if (!s) {
@@ -1227,10 +1281,22 @@ function render() {
   stopBoard = null
   stopHero?.()
   stopHero = null
-  page = location.hash.slice(1)
-  if (!Object.hasOwn(views, page)) page = 'overview'
+  const route = location.hash.slice(1)
+  const ticker = /^stock\/([a-zA-Z][a-zA-Z0-9-]{0,10})$/.exec(route)?.[1].toUpperCase()
+  const previous = page
+  const linked = ticker && Object.hasOwn(byTicker, ticker)
+  page = linked ? 'stock' : Object.hasOwn(views, route) ? route : 'overview'
+  if (linked && (previous !== 'stock' || stockSymbol !== ticker)) {
+    if (previous === 'overview') {
+      returnToWatch = { ticker, scroll: $('.watch-rows')?.scrollTop || 0, y: window.scrollY || 0 }
+    }
+    stockSymbol = ticker
+    stockRange = previous === 'overview' && watchRange !== '1D' ? watchRange : '1M'
+    stockStudies = []
+  }
+  if (page !== 'stock' && page !== 'overview') returnToWatch = null
   updateClock()
-  document.title = views[page] + ' · StockPulse'
+  document.title = (linked ? ticker + ' · ' + byTicker[ticker].name : views[page]) + ' · StockPulse'
   document
     .querySelectorAll('nav a,.go-practice')
     .forEach((a) =>
@@ -1239,6 +1305,9 @@ function render() {
         : a.removeAttribute('aria-current'),
     )
   switch (page) {
+    case 'stock':
+      stockPage()
+      break
     case 'intraday':
       board()
       break
@@ -1317,7 +1386,14 @@ const monitor = createMonitor({
       dlg.classList.contains('ticket') &&
       dlg.querySelector('#order')?.dataset?.orderTicker
     const focus =
-      ticket || (inspecting ? detail : page === 'overview' && !mapActive ? symbol : null)
+      ticket ||
+      (inspecting
+        ? detail
+        : page === 'stock'
+          ? stockSymbol
+          : page === 'overview' && !mapActive
+            ? symbol
+            : null)
     const extras =
       page === 'practice'
         ? []
@@ -1364,6 +1440,12 @@ const actions = {
   alerts: () => alerts.open(),
   setAlert: () => alerts.open(detail),
   chartAlert: () => alerts.open(symbol),
+  stockAlert: () => alerts.open(stockSymbol),
+  stockChart() {
+    returnToWatch = null
+    studies = stockStudies
+    selectChart(stockSymbol, stockRange)
+  },
   newTrade: () => search('practice'),
   connectQuotes: practice.connect,
   quoteStatus: monitor.statusDialog,
@@ -1478,35 +1560,41 @@ document.addEventListener('click', (e) => {
   } else if (d.pair && comparison(byTicker[symbol], byTicker[d.pair], range)) {
     selectChart(symbol, range, d.pair)
   } else if (d.study) {
-    const ticker = dlg.open ? detail : symbol
-    const selected = dlg.open ? detailStudies : studies
+    const ticker = dlg.open ? detail : page === 'stock' ? stockSymbol : symbol
+    const selected = dlg.open ? detailStudies : page === 'stock' ? stockStudies : studies
     const next = toggleStudy(
       byTicker[ticker],
       selected,
       d.study,
-      periods[dlg.open ? detailRange : range],
+      periods[dlg.open ? detailRange : page === 'stock' ? stockRange : range],
     )
     if (next === selected) return
-    const root = dlg.open ? dlg : $('.benchmark')
+    const root = dlg.open ? dlg : page === 'stock' ? main : $('.benchmark')
     if (dlg.open) {
       const scroll = dlg.scrollTop
       detailStudies = next
       stock(detail)
       dlg.scrollTop = scroll
+    } else if (page === 'stock') {
+      stockStudies = next
+      stockPage()
     } else {
       studies = next
       refreshChart()
     }
     if (e.detail === 0) root.querySelector('[data-study="' + d.study + '"]')?.focus()
   } else if (d.period) {
-    const root = dlg.open ? dlg : $('.benchmark')
-    const s = byTicker[dlg.open ? detail : symbol]
+    const root = dlg.open ? dlg : page === 'stock' ? main : $('.benchmark')
+    const s = byTicker[dlg.open ? detail : page === 'stock' ? stockSymbol : symbol]
     if (!s || !ranges(s).includes(d.period)) return
     if (dlg.open) {
       const scroll = dlg.scrollTop
       detailRange = d.period
       stock(detail)
       dlg.scrollTop = scroll
+    } else if (page === 'stock') {
+      stockRange = d.period
+      stockPage()
     } else {
       range = d.period
       refreshChart()
@@ -1590,6 +1678,15 @@ $('.skip').onclick = (event) => {
 window.onhashchange = () => {
   if (dlg.open) dlg.close()
   render()
+  if (page === 'overview' && returnToWatch) {
+    const { ticker, scroll, y } = returnToWatch
+    returnToWatch = null
+    $('.watch-rows').scrollTop = scroll
+    $('.watch-row[data-chart="' + ticker + '"]')?.focus({ preventScroll: true })
+    window.scrollTo(0, y)
+    return
+  }
+  if (page === 'stock') main.focus({ preventScroll: true })
   window.scrollTo(0, 0)
 }
 async function json(url, options) {
@@ -1600,7 +1697,7 @@ async function json(url, options) {
     ...options,
   })
   if (!res.ok) throw Error('Unavailable data')
-  return res.json()
+  return readJson(res)
 }
 function mount(feed) {
   data = feed

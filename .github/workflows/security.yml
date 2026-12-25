@@ -19,6 +19,16 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Validate all workflow definitions
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --proto '=https' --max-time 90 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o actionlint.tar.gz
+          echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz' | sha256sum -c -
+          tar -xzf actionlint.tar.gz actionlint
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/actionlint" -shellcheck="" .github/workflows/*.yml
       - name: Check Git history without printing secrets
         run: |
           set -euo pipefail
@@ -28,20 +38,28 @@ jobs:
           echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz' | sha256sum -c -
           tar -xzf gitleaks.tar.gz gitleaks
           cd "$GITHUB_WORKSPACE"
-          "$RUNNER_TEMP/gitleaks" git --redact=100 --ignore-gitleaks-allow --log-opts="--all --full-history -m" --config .gitleaks.toml .
+          "$RUNNER_TEMP/gitleaks" git --redact=100 --ignore-gitleaks-allow --max-archive-depth=2 --log-opts="--all --full-history -m" --config .gitleaks.toml .
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
-      - name: Audit exact forecast and scanner dependencies
+      - name: Audit forecast, scanner, core and optional Cloud Run packages
         run: |
           python -m venv "$RUNNER_TEMP/audit"
           "$RUNNER_TEMP/audit/bin/python" -m pip install --require-hashes --only-binary=:all: -r security/requirements-audit.lock
-          "$RUNNER_TEMP/audit/bin/pip-audit" --strict --disable-pip --require-hashes -r requirements-forecast.lock
-          "$RUNNER_TEMP/audit/bin/pip-audit" --strict --disable-pip --require-hashes -r security/requirements-audit.lock
+          for lock in requirements-forecast.lock security/requirements-audit.lock requirements.lock deploy/requirements.lock; do
+            "$RUNNER_TEMP/audit/bin/pip-audit" --strict --disable-pip --require-hashes -r "$lock"
+          done
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Build and scan both release artifacts
+        run: |
+          node v8/hosting/build.mjs "$RUNNER_TEMP/worker/index.js"
+          node --input-type=module --check < "$RUNNER_TEMP/worker/index.js"
+          for artifact in v8/public "$RUNNER_TEMP/worker"; do
+            "$RUNNER_TEMP/gitleaks" dir --redact=100 --ignore-gitleaks-allow --max-archive-depth=2 --config .gitleaks.toml "$artifact"
+          done
       - name: Run V8 tests without a market data key
         run: |
           python -m pip install --require-hashes --only-binary=:all: -r requirements-forecast.lock

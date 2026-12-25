@@ -26,14 +26,30 @@ image="$region-docker.pkg.dev/$project/$job/refresh:v1"
 
 case "$1" in
     provision)
-        # Limit the Cloud Build source upload to application code and web assets.
+        # Stage reviewed runtime files only. Never submit local web backups,
+        # credentials, unrelated Python files or linked files to Cloud Build.
         stage=$(mktemp -d)
         trap 'rm -rf -- "$stage"' EXIT
-        cp deploy/Dockerfile deploy/refresh.py requirements-forecast.txt download_history.py "$stage/"
         mkdir -p "$stage/forecast" "$stage/v3/web"
-        cp forecast/*.py "$stage/forecast/"
-        cp v3/*.py "$stage/v3/"
-        cp -R v3/web/. "$stage/v3/web/"
+        for dir in deploy forecast v3 v3/web; do
+            if [[ ! -d "$dir" || -L "$dir" ]]; then
+                echo "Invalid build directory: $dir" >&2
+                exit 1
+            fi
+        done
+        sources=(
+            deploy/Dockerfile deploy/refresh.py deploy/requirements.lock download_history.py
+            forecast/{__init__,__main__,features,metrics,models,opening}.py
+            v3/{__init__,__main__,model,portfolio,site,universe}.py
+            v3/web/{app.js,index.html,style.css}
+        )
+        for file in "${sources[@]}"; do
+            if [[ ! -f "$file" || -L "$file" ]]; then
+                echo "Invalid build file: $file" >&2
+                exit 1
+            fi
+            cp "$file" "$stage/${file#deploy/}"
+        done
         cloud services enable run.googleapis.com artifactregistry.googleapis.com \
             cloudbuild.googleapis.com cloudscheduler.googleapis.com iam.googleapis.com storage.googleapis.com
         cloud storage buckets create "$bucket" --location="$region" \

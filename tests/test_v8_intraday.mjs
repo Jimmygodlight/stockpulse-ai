@@ -206,10 +206,9 @@ test('Only the holding tickers reach the sandboxed board. Trading links follow t
     },
     clearTimeout() {},
   }
-  t.mock.method(globalThis, 'fetch', async () => ({
-    ok: true,
-    json: () => ({ AAPL: 'NASDAQ:AAPL', 'BRK-B': 'NYSE:BRK.B' }),
-  }))
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ AAPL: 'NASDAQ:AAPL', 'BRK-B': 'NYSE:BRK.B' }),
+  )
   let cleanup = mountIntraday(root, {
     holdings: ['AAPL', 'AAPL', 'BRK-B'],
     watch: ['SPY'],

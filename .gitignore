@@ -36,3 +36,8 @@ Thumbs.db
 # V4 cached filings
 /facts/
 /filings.csv
+
+# Personal practice history and generated release artifacts
+stockpulse-practice*.json
+stockpulse-practice*.csv
+/build/

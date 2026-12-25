@@ -3,7 +3,16 @@ import { createFeed } from './practice-feed.js'
 import { holdingsBoard, mountIntraday } from './intraday.js'
 import { session } from './session.js'
 import { dateLabel, dollars } from './charts.js'
-import { ledger, maxBuy, previewTrade, receiptCSV, startingCash, valueAccount } from './practice.js'
+import {
+  ledger,
+  maxBuy,
+  practiceBackup,
+  previewTrade,
+  readPracticeBackup,
+  receiptCSV,
+  startingCash,
+  valueAccount,
+} from './practice.js'
 import { expectedClose } from './freshness.js'
 
 const money = (cents) =>
@@ -59,18 +68,26 @@ export function createPractice({
   feed = createFeed(),
   monitor,
 }) {
-  let memory = get(practiceStorageKey, [])
+  let memory = []
   let volatile = false
-  const latest = () => (volatile ? memory : get(practiceStorageKey, memory))
-  function commit(expected, receipts) {
+  const latest = () => (volatile ? memory : get(practiceStorageKey, []))
+  function commit(expected, receipts, restoring = false) {
     if (JSON.stringify(latest()) !== expected) {
-      notify('Your account changed in another tab. Open the ticket again.')
+      notify('Your account changed in another tab. Review it and try again.')
       dlg.close()
       redraw()
       return false
     }
-    memory = receipts
-    volatile = !save(practiceStorageKey, receipts)
+    // A failed restore must not replace even the in-memory history. A
+    // session-only account may differ from the persisted copy in another tab.
+    const saved = !(restoring && volatile) && save(practiceStorageKey, receipts)
+    if (restoring && !saved) {
+      notify('Storage unavailable. Your practice account is unchanged.')
+      dlg.close()
+      return false
+    }
+    memory = saved ? [] : receipts
+    volatile = !saved
     return true
   }
 
@@ -163,8 +180,9 @@ export function createPractice({
   }
   function dashboard() {
     const book = account()
+    const backup = '<button id="practice-backup">Back up or restore</button>'
     if (!book)
-      return `<h1>Practice account</h1><p class="empty">Saved practice trades could not be read. <button data-action="resetAccount">Reset practice account</button></p>`
+      return `<h1>Practice account</h1><p class="empty">Saved practice trades could not be read. ${backup} <button data-action="resetAccount">Reset practice account</button></p>`
     const head = `<div class="heading practice-heading"><div><h1>Practice account</h1>
       <p class="window">Virtual USD · ${volatile ? 'Session only' : 'Saved in this browser'}</p></div>
       <button class="practice-button" data-action="newTrade">${icon('plus')}New practice trade</button></div>`
@@ -188,6 +206,7 @@ export function createPractice({
       ${book.holdings.size ? holdingsBoard() : ''}
       ${log}
       <div class="practice-foot"><span>Started with ${money(startingCash)}. ${hints}. Average cost includes purchase fees. Open values use the prices above before exit fees. No dividends, split adjustments to share counts or real orders. <a href="#portfolio">View the separate model portfolio</a></span>
+      ${backup}
       ${log ? '<button data-action="resetAccount">Reset account</button>' : ''}</div>`
     )
   }
@@ -209,6 +228,8 @@ export function createPractice({
   }
   function start(root) {
     lastPaint = null
+    const backup = root.querySelector('#practice-backup')
+    if (backup) backup.onclick = manageBackup
     panel = root.querySelector('#practice-values')
     if (!panel) return
     const holdings = symbols()
@@ -356,14 +377,76 @@ export function createPractice({
       }
     }
   }
-  function exportLog() {
-    const account = ledger(latest())
-    if (!account) return
+  function download(content, type, extension) {
     const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([receiptCSV(account)], { type: 'text/csv' }))
-    a.download = 'stockpulse-practice.csv'
+    a.href = URL.createObjectURL(new Blob([content], { type }))
+    a.download = 'stockpulse-practice.' + extension
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  }
+  function exportLog() {
+    const book = account()
+    if (book) download(receiptCSV(book), 'text/csv', 'csv')
+  }
+  function manageBackup() {
+    const current = latest()
+    const before = JSON.stringify(current)
+    const book = ledger(current)
+    const json = practiceBackup(current)
+    modal(
+      `<h2 id="title">Practice backups</h2>
+      <p>Keep this file private. It contains only simulated trades, with no keys or settings. StockPulse reads it on this device.</p>
+      ${json ? '<button class="reload" id="save-backup">Download JSON backup</button>' : book?.trades.length ? '<p>Too many trades for a backup. Export the history as CSV for your records.</p>' : ''}
+      ${
+        volatile
+          ? '<p>Back up session-only trades before reloading. Restore is available when browser storage works again.</p>'
+          : `<p><label for="restore-file">Restore a trusted StockPulse JSON backup</label></p>
+      <input id="restore-file" type="file" accept=".json,application/json" aria-describedby="restore-result">
+      <p id="restore-result" role="status">Up to 2 MiB and 10,000 trades. Review the account before replacing anything.</p>`
+      }`,
+      'ticket',
+    )
+    if (json)
+      dlg.querySelector('#save-backup').onclick = () => download(json, 'application/json', 'json')
+    if (volatile) return
+    const input = dlg.querySelector('#restore-file')
+    const status = dlg.querySelector('#restore-result')
+    input.onchange = async () => {
+      const file = input.files[0]
+      if (!file) return
+      status.textContent = 'Checking trades…'
+      const trades = await readPracticeBackup(file)
+      if (!dlg.open || !input.isConnected || input.files[0] !== file) return
+      input.value = ''
+      const restored = ledger(trades)
+      if (!restored) {
+        status.textContent = 'Choose a valid StockPulse JSON backup up to 2 MiB and 10,000 trades.'
+        return
+      }
+      const count = (n) => n.toLocaleString('en-US') + (n === 1 ? ' trade' : ' trades')
+      modal(
+        `<h2 id="title">Restore practice trades?</h2>
+        <p>This replaces ${book ? count(book.trades.length) : 'the unreadable trade history'} in this browser. Back up your existing trades first if you want to keep them.</p>
+        <div class="ticket-line">Backup history<b>${count(trades.length)}</b></div>
+        <div class="ticket-line">Last trade<b>${dateLabel(restored.date)}</b></div>
+        <div class="ticket-line">Open positions<b>${restored.holdings.size}</b></div>
+        <div class="ticket-line">Practice cash<b>${money(restored.cash)}</b></div>
+        <p>Watchlists and alerts stay unchanged. Price services may receive restored symbols when displaying quotes.</p>
+        <div class="ticket-controls"><button data-action="close" class="reload" id="cancel-restore">Cancel</button>
+        <button class="practice-button" id="restore-confirm">Replace practice trades</button></div>`,
+        'ticket',
+      )
+      dlg.querySelector('#cancel-restore').focus()
+      const confirm = dlg.querySelector('#restore-confirm')
+      confirm.onclick = () => {
+        if (!dlg.open || !confirm.isConnected || confirm.disabled) return
+        confirm.disabled = true
+        if (!commit(before, trades, true)) return
+        dlg.close()
+        redraw()
+        notify('Restored ' + count(trades.length) + ' · Practice only')
+      }
+    }
   }
 
   function ticket(name, side = 'buy', amount = 1, mode = 'auto') {

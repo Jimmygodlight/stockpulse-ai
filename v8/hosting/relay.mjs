@@ -8,6 +8,41 @@ const relayHeaders = {
 }
 const relayFailure = (status) => new Response(null, { status, headers: relayHeaders })
 
+const uploadTimeout = 5000
+const upgradeTimeout = 8000
+const streamLifetime = 15 * 60_000
+
+// One shared budget per warm Worker isolate, independent of keys, addresses
+// and request headers. This is local load shedding. Fleet-wide quotas belong
+// at the hosting layer. Keep only numbers, never cross-request I/O handles.
+export function createRelay() {
+  const leases = new Set()
+  const capacity = 24
+  const refillMs = 1000
+  const burstMs = 48 * refillMs
+  let balance = burstMs
+  let last
+  function reserve() {
+    const now = Date.now()
+    last ??= now
+    if (now > last) {
+      balance = Math.min(burstMs, balance + now - last)
+      last = now
+    }
+    if (balance < refillMs) return null
+    // Reclaim stale leases if a runtime cancelled a request's timers and
+    // disconnect callbacks. Object identity makes late releases harmless.
+    for (const lease of leases) if (lease.until <= now) leases.delete(lease)
+    if (leases.size >= capacity) return null
+    balance -= refillMs
+    const lease = { until: now + uploadTimeout + upgradeTimeout + streamLifetime }
+    leases.add(lease)
+    return () => leases.delete(lease)
+  }
+  return (request) => handleRelay(request, reserve)
+}
+export const relay = createRelay()
+
 async function relaySymbols(request) {
   const reader = request.body.getReader()
   const bytes = new Uint8Array(256)
@@ -17,7 +52,7 @@ async function relaySymbols(request) {
     cancelled = true
     reader.cancel().catch(() => {})
   }
-  const timeout = setTimeout(cancel, 5000)
+  const timeout = setTimeout(cancel, uploadTimeout)
   request.signal.addEventListener('abort', cancel, { once: true })
   try {
     while (true) {
@@ -65,7 +100,7 @@ async function relaySocket(key, signal) {
       resolve(null)
     }
   })
-  const timeout = setTimeout(stop, 8000)
+  const timeout = setTimeout(stop, upgradeTimeout)
   signal.addEventListener('abort', stop, { once: true })
   try {
     // Explicitly construct the only permitted upstream request. Never forward
@@ -147,7 +182,7 @@ function relayEvent(input, symbols, accepted) {
   return { event: 'price', ...meta, timestamp, price }
 }
 
-function relayStream(socket, symbols, signal) {
+function relayStream(socket, symbols, signal, release) {
   let end
   return new ReadableStream(
     {
@@ -190,6 +225,7 @@ function relayStream(socket, symbols, signal) {
         end = () => {
           if (closed) return
           closed = true
+          release()
           clearTimeout(deadline)
           clearInterval(timer)
           signal.removeEventListener('abort', end)
@@ -206,7 +242,7 @@ function relayStream(socket, symbols, signal) {
           socket.addEventListener('close', end)
           socket.addEventListener('error', end)
           signal.addEventListener('abort', end, { once: true })
-          deadline = setTimeout(end, 15 * 60_000)
+          deadline = setTimeout(end, streamLifetime)
           timer = setInterval(beat, 10000)
           socket.accept()
           socket.send(
@@ -225,7 +261,7 @@ function relayStream(socket, symbols, signal) {
   )
 }
 
-export async function relay(request) {
+async function handleRelay(request, reserve) {
   const url = new URL(request.url)
   const headers = request.headers
   if (url.pathname !== '/api/quotes' || request.url.includes('?') || url.hash)
@@ -249,26 +285,38 @@ export async function relay(request) {
   const key = headers.get('X-TD-APIKEY') || ''
   if (!/^[A-Za-z0-9_-]{16,128}$/.test(key) || !request.body || request.signal.aborted)
     return relayFailure(400)
-  const symbols = await relaySymbols(request).catch(() => null)
-  if (!symbols || request.signal.aborted) return relayFailure(400)
-  let socket
+  // Reserve synchronously before reading a body or opening a connection.
+  const release = reserve()
+  if (!release)
+    return new Response(null, { status: 429, headers: { ...relayHeaders, 'Retry-After': '3' } })
+  let socket,
+    body,
+    streaming = false
   try {
+    const symbols = await relaySymbols(request).catch(() => null)
+    if (!symbols || request.signal.aborted) return relayFailure(400)
     socket = await relaySocket(key, request.signal)
     if (
       request.signal.aborted ||
       ['accept', 'addEventListener', 'removeEventListener', 'send', 'close'].some(
         (name) => typeof socket?.[name] !== 'function',
       )
-    ) {
-      closeRelaySocket(socket)
+    )
       return relayFailure(502)
-    }
-    const body = relayStream(socket, symbols, request.signal)
-    return new Response(body, {
+    body = relayStream(socket, symbols, request.signal, release)
+    const response = new Response(body, {
       headers: { ...relayHeaders, 'Content-Type': 'application/x-ndjson; charset=utf-8' },
     })
+    streaming = true
+    return response
   } catch {
-    closeRelaySocket(socket)
     return relayFailure(502)
+  } finally {
+    // Once handed off, only the stream's end/cancel path releases the lease.
+    if (!streaming) {
+      release()
+      if (body) body.cancel().catch(() => {})
+      else closeRelaySocket(socket)
+    }
   }
 }

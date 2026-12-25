@@ -5,6 +5,8 @@ Local runs need no cloud project. This setup creates paid resources in
 can consume credits automatically. Set a budget alert before
 provisioning. Alerts do **not** cap spending.
 
+This optional V3 image installs a [hash-locked set of Python 3.12 wheels](requirements.lock) on Linux x86-64. To refresh it, review [the inputs](requirements.txt), run the command at the top of the lock from the repository root, then audit and test the result. The upload uses an explicit source list in `setup.sh`. Keep that list and its tests in sync when adding runtime files. Review the base image and system packages separately.
+
 Use a dedicated project with billing active, a current authenticated Google Cloud
 CLI and a clean repository checkout. The operator needs permission to read
 billing status, enable APIs, create the resources below, manage their IAM bindings,

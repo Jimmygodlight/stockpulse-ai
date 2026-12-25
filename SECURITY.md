@@ -1,8 +1,10 @@
 # StockPulse security and privacy
 
+See the [v8.1.1 security review and recovery procedure](security/v8.1.1.md) for scope, evidence and remaining risks.
+
 ## Using the dashboard
 
-StockPulse simulates trades. It never needs brokerage credentials or access to real funds. You can use the dashboard without a key. Watchlists, alerts, screens and practice activity stay in browser storage. Anyone with access to that browser profile can read or change them. Save a backup before clearing site data.
+StockPulse simulates trades. It never needs brokerage credentials or access to real funds. You can use the dashboard without a key. Watchlists, alerts, screens and practice activity stay in browser storage. Anyone with access to that browser profile can read or change them. Use [Back up or restore](v8/README.md#back-up-or-restore) before clearing site data. The file is unencrypted and contains simulated trade history only. Do not share it. Only restore files you trust.
 
 | Quote mode | Who receives a personal Twelve Data key? |
 | --- | --- |
@@ -21,8 +23,8 @@ Use **Security → Report a vulnerability** on GitHub if available, or contact t
 ## Deployment and maintenance
 
 - The hosted [worker](v8/hosting/handler.mjs) serves a fixed list of files with browser security headers and isolates third-party widget scripts. The static GitHub Pages mirror has an HTML content policy, direct minute updates and no relay. Its HTTP headers are controlled by the hosting provider.
-- The [relay](v8/hosting/relay.mjs) restricts origin, method, input size, subscription size, upstream destination and stream lifetime. Origin checks alone do not authenticate clients. Before scaling, configure rate and concurrency limits at the hosting layer and ensure that request headers are excluded from diagnostics.
-- The [security workflow](.github/workflows/security.yml) runs on pull requests, pushes to `main` and weekly. It checks reachable Git history with redacted output, audits hash-locked forecast and scanner packages and runs offline V8 tests. Review changes to workflow permissions, pinned actions, locks and scanner exclusions. Scan the built artifact separately before deploying.
+- The [relay](v8/hosting/relay.mjs) restricts origin, method, input size, subscription size, upstream destination and stream lifetime. Origin checks alone do not authenticate clients. Each warm worker allows 24 concurrent requests, a burst of 48 attempts and refill of one attempt per second. Before scaling, configure site-wide rate and concurrency limits at the hosting layer and ensure that request headers are excluded from diagnostics.
+- The [security workflow](.github/workflows/security.yml) runs on pull requests, pushes to `main` and weekly. It validates workflow syntax, checks reachable Git history and both builds with redacted output, audits four Python locks and runs offline V8 tests. Review changes to workflow permissions, pinned actions, locks and scanner exclusions. Repeat the artifact scan with the actual release snapshots before deploying.
 - Keep data-provider credentials out of the repository, static assets and build logs. Use the [V8 deployment steps](v8/README.md#release-checks) to test a candidate. Retain the previous build for rollback. Avoid re-enabling URL-based streaming when rolling back.
 
 ## Legacy research dependencies

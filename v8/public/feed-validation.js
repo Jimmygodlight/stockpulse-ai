@@ -157,3 +157,29 @@ export function validHistory(history) {
     )
   })
 }
+
+// Content-Length can be missing or refer to compressed bytes. Bound the
+// decoded stream before parsing JSON and never propagate response fragments.
+export async function readJson(response, limit = 32 * 1024 * 1024) {
+  const reader = response.body?.getReader()
+  if (!reader) throw Error('Invalid feed')
+  try {
+    if (Number(response.headers.get('content-length')) > limit) throw Error()
+    const decoder = new TextDecoder('utf-8', { fatal: true })
+    let remaining = limit,
+      text = ''
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      remaining -= value.byteLength
+      if (remaining < 0) throw Error()
+      text += decoder.decode(value, { stream: true })
+    }
+    return JSON.parse(text + decoder.decode())
+  } catch {
+    reader.cancel().catch(() => {})
+    throw Error('Invalid feed')
+  } finally {
+    reader.releaseLock()
+  }
+}

@@ -19,16 +19,16 @@
 
 ## What’s new in StockPulse
 
-**[Security and privacy](SECURITY.md)** · See where your quote key goes, how to use direct updates and when to rotate an older key.
+**[Security and privacy](SECURITY.md)** · Read the [v8.1.1 review](security/v8.1.1.md) for the checks, limits and recovery procedure.
 
 | Explore | Try it |
 | :--- | :--- |
 | [Market heatmap](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Under **Market overview**, choose **Heatmap**. Filter by sector, switch between a day, week or month and open a company from its tile. Tile size reflects market cap. |
 | [Interactive charts](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Add moving averages and Bollinger bands. Hover or tap to read the price and indicators for a date. Use **Compare** to check performance against SPY or another stock. |
 | [Stock screener](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#screener) | Search 5,000+ US listings. Open **Saved** for three starter screens, combine eight filters and export all matches as CSV. |
-| [Watchlist and alerts](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Press `/` to find a stock and star it. Switch return periods or choose **Set alert** for a future close above or below a threshold. |
+| [Watchlist and alerts](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Press `/` to find a stock and star it. Open any row for a shareable [stock page](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#stock/NVDA) with prices, charts, alerts and practice trading. Back returns to your list. |
 | [Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday) | Switch between **Last close** and **Delayed tables**. Choose a ticker in the quote strip on any page to open its 1D chart or start a virtual trade. |
-| [Practice account](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#practice) | Review the price, fee and balance before confirming a trade. Track holdings and profit or loss. Choose **Set price** to try a scenario or **Connect quotes** for automatic updates. |
+| [Practice account](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#practice) | Review the price, fee and balance before confirming a trade. Track profit or loss, try **Set price** or **Connect quotes**, and use **Back up or restore** to move simulated trades between browsers. |
 | [Daily picks](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Open **Why this signal?** to see the ranking factors, estimated return after costs and chance of a gain over 40 trading sessions. **Risk, costs & evidence** explains the illustrative range. |
 | [Paper portfolio](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio) · [Backtests](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests) | Follow the model’s simulated trades separately from your own. Compare its historical returns and drawdowns with SPY over the same dates. |
 
@@ -513,8 +513,8 @@ the loaders replace existing tables.
 1. Create a Google Cloud project with a `stockpulse` dataset. Configure
    authentication, set `GOOGLE_CLOUD_PROJECT` and update the project and
    MCP server references in the SQL files and [agent configuration](agent.py).
-2. Install [cloud dependencies](requirements.txt) with
-   `python -m pip install -r requirements.txt`. Run [`python load_prices.py`](load_prices.py)
+2. On Linux x86-64 with Python 3.13, install the [locked cloud dependencies](requirements.lock) with
+   `python -m pip install --only-binary=:all: --require-hashes -r requirements.lock`. For other platforms, review [the portable inputs](requirements.txt) in a separate environment. Run [`python load_prices.py`](load_prices.py)
    to import AAPL, NVDA, MSFT, GOOGL and SPY.
 3. Run [`python backtest.py`](backtest.py) to compare the 20/50-day
    moving-average strategy with buy and hold. The simulation delays execution
