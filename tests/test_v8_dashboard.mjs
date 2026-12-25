@@ -1056,6 +1056,8 @@ test('Stock links resolve only known listings and retain their own ticker after 
   location.hash = '#stock/aapl'
   window.onhashchange()
   assert.match(main.innerHTML, /<h1>AAPL<\/h1>/)
+  assert.equal(main.innerHTML.includes('data-practice="aapl"'), false)
+  assert.match(main.innerHTML, /data-practice="AAPL"/)
   assert.match(main.innerHTML, /data-period="1M" aria-pressed="true"/)
   click({ stock: 'NVDA' })
   element('dialog').close()

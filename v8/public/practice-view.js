@@ -427,15 +427,20 @@ export function createPractice({
       modal(
         `<h2 id="title">Restore practice trades?</h2>
         <p>This replaces ${book ? count(book.trades.length) : 'the unreadable trade history'} in this browser. Back up your existing trades first if you want to keep them.</p>
-        <div class="ticket-line">Backup history<b>${count(trades.length)}</b></div>
-        <div class="ticket-line">Last trade<b>${dateLabel(restored.date)}</b></div>
-        <div class="ticket-line">Open positions<b>${restored.holdings.size}</b></div>
-        <div class="ticket-line">Practice cash<b>${money(restored.cash)}</b></div>
+        <div class="ticket-line">Backup history<b id="restore-count"></b></div>
+        <div class="ticket-line">Last trade<b id="restore-date"></b></div>
+        <div class="ticket-line">Open positions<b id="restore-open"></b></div>
+        <div class="ticket-line">Practice cash<b id="restore-cash"></b></div>
         <p>Watchlists and alerts stay unchanged. Price services may receive restored symbols when displaying quotes.</p>
         <div class="ticket-controls"><button data-action="close" class="reload" id="cancel-restore">Cancel</button>
         <button class="practice-button" id="restore-confirm">Replace practice trades</button></div>`,
         'ticket',
       )
+      // Data derived from local files never becomes markup.
+      dlg.querySelector('#restore-count').textContent = count(trades.length)
+      dlg.querySelector('#restore-date').textContent = dateLabel(restored.date)
+      dlg.querySelector('#restore-open').textContent = String(restored.holdings.size)
+      dlg.querySelector('#restore-cash').textContent = money(restored.cash)
       dlg.querySelector('#cancel-restore').focus()
       const confirm = dlg.querySelector('#restore-confirm')
       confirm.onclick = () => {

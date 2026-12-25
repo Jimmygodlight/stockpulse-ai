@@ -1282,10 +1282,14 @@ function render() {
   stopHero?.()
   stopHero = null
   const route = location.hash.slice(1)
-  const ticker = /^stock\/([a-zA-Z][a-zA-Z0-9-]{0,10})$/.exec(route)?.[1].toUpperCase()
+  // The URL is only a lookup key. All UI state and dialog arguments use
+  // the canonical identifiers from the validated market and model records.
+  const requested =
+    route.startsWith('stock/') && route.length <= 17 ? route.slice(6).toUpperCase() : ''
+  const linked = requested && allQuotes.find((s) => s.ticker === requested)
+  const ticker = linked?.ticker
   const previous = page
-  const linked = ticker && Object.hasOwn(byTicker, ticker)
-  page = linked ? 'stock' : Object.hasOwn(views, route) ? route : 'overview'
+  page = linked ? 'stock' : (Object.keys(views).find((name) => name === route) ?? 'overview')
   if (linked && (previous !== 'stock' || stockSymbol !== ticker)) {
     if (previous === 'overview') {
       returnToWatch = { ticker, scroll: $('.watch-rows')?.scrollTop || 0, y: window.scrollY || 0 }
@@ -1296,7 +1300,7 @@ function render() {
   }
   if (page !== 'stock' && page !== 'overview') returnToWatch = null
   updateClock()
-  document.title = (linked ? ticker + ' · ' + byTicker[ticker].name : views[page]) + ' · StockPulse'
+  document.title = (linked ? ticker + ' · ' + linked.name : views[page]) + ' · StockPulse'
   document
     .querySelectorAll('nav a,.go-practice')
     .forEach((a) =>
