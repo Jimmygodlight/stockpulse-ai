@@ -1,3 +1,8 @@
+import { session } from './session.js'
+import { startClock } from './refresh-clock.js'
+import { minuteChart } from './minutes.js'
+import { createFeed } from './practice-feed.js'
+import { createMonitor, leaders } from './monitor.js'
 import { createPractice } from './practice-view.js'
 import { createAlerts } from './alerts.js'
 import { mountScreens, passesLimits } from './screens.js'
@@ -6,7 +11,15 @@ import { mountHeatmap } from './heatmap.js'
 import { forecastWindow, scenarioRange, historicalRange, signalDrivers } from './forecast.js'
 import { expectedClose, watchFeeds } from './freshness.js'
 import { dayChart, intradayPage, intradayQuote, mountIntraday } from './intraday.js'
-import { validMarket, change, mergeQuotes, movers, matches, relevance } from './market.js'
+import {
+  carryBenchmark,
+  validMarket,
+  change,
+  mergeQuotes,
+  movers,
+  matches,
+  relevance,
+} from './market.js'
 import { chart, compareSeries, clearCharts, dateLabel, dollars, spark } from './charts.js'
 
 const $ = (selector) => document.querySelector(selector)
@@ -302,10 +315,14 @@ function priceView(s, period, isDetail = false, other = null, pair = null) {
         (k) =>
           `<button data-period="${k}" aria-pressed="${period === k}"${k === '1D' ? ' title="One day · Delayed TradingView quotes"' : ''}>${k}</button>`,
       )
-      .join('')}</div></div>`
+      .join(
+        '',
+      )}</div></div>${period !== '1D' ? `<div class="price-caption" data-spot="${s.ticker}" data-format="screen"></div>` : ''}`
   let body
   if (period === '1D') {
-    body = dayChart()
+    body =
+      `<div class="tracked-price"><div data-spot="${s.ticker}" data-format="detail">${monitor.content(s.ticker, 'detail')}</div><button class="reload" data-chart-feed data-minutes="${s.ticker}" ${feed.connected() ? '' : 'hidden'}>My 1D chart</button><button class="practice-button" data-practice="${s.ticker}">Practice trade</button></div>` +
+      dayChart()
   } else if (period === 'Close') {
     body = displaySnapshot(s)
   } else if (pair) {
@@ -388,6 +405,7 @@ function refreshChart() {
       ),
     )
   stopHero = view.plot(root)
+  monitor.route()
   document
     .querySelectorAll('.watch-row')
     .forEach((row) =>
@@ -466,7 +484,7 @@ function watchlist() {
       .map((t) => {
         const s = byTicker[t]
         const trace = spark(s.prices, sessions, watchRange === '1D')
-        return `<button class="watch-row" data-chart="${t}" aria-pressed="${!mapActive && t === symbol}" title="Chart ${t} · ${dateLabel(s.asof)} close · ${trend} trend and ${watchRange} change">${identity(s, s.asof === asof ? s.name : dateLabel(s.asof, false) + ' close')}${trace || '<span class="short-trail">—</span>'}<span class="price"><strong>${dollars(last(s))}</strong>${delta(change(s, periods[watchRange] || 1))}</span></button>`
+        return `<button class="watch-row" data-chart="${t}" aria-pressed="${!mapActive && t === symbol}" title="Chart ${t} · ${dateLabel(s.asof)} close · ${trend} trend and ${watchRange} change">${identity(s, s.asof === asof ? s.name : dateLabel(s.asof, false) + ' close')}${trace || '<span class="short-trail">—</span>'}<span class="price" ${watchRange === '1D' ? `data-spot="${t}" data-format="watch"` : ''}>${watchRange === '1D' ? monitor.content(t, 'watch') : `<strong>${dollars(last(s))}</strong>${delta(change(s, periods[watchRange] || 1))}`}</span></button>`
       })
       .join('') ||
     '<button class="empty" data-action="manage">Choose stocks for your watchlist</button>'
@@ -583,7 +601,7 @@ function table() {
     score: 'Rank score',
   }
   const marketFields = {
-    price: 'Price',
+    price: 'Close',
     day: '1 day',
     month: '1 month',
     cap: 'Market cap',
@@ -605,7 +623,10 @@ function table() {
       case 'ticker':
         return `<button data-stock="${s.ticker}">${identity(s)}</button>`
       case 'price':
-        return datedPrice(s)
+        return (
+          datedPrice(s) +
+          `<span data-spot="${s.ticker}" data-format="screen">${monitor.content(s.ticker, 'screen')}</span>`
+        )
       case 'day':
         return delta(change(s))
       case 'month':
@@ -707,7 +728,7 @@ function portfolio() {
     `<div class="model-practice"><span>This portfolio follows the model automatically. Trade in your own practice account.</span><button class="practice-button" data-action="newTrade">${ic('plus')}Practice trade</button></div>` +
     `<section class="card performance">
     <div class="card-head"><h2>Forward performance</h2><span class="badge">Simulated</span></div>
-    <div class="stats">${metric('Value if closed now', dollars(p.nav))}${metric('Net return', delta(p.net))}${metric('SPY return', delta(p.spy))}${metric('Completed wins', pct(p.winRate, 1))}</div>
+    <div class="stats">${metric('Value at model close', dollars(p.nav))}${metric('Net return', delta(p.net))}${metric('SPY return', delta(p.spy))}${metric('Completed wins', pct(p.winRate, 1))}</div>
     ${
       p.curve.length > 1
         ? chartBox('Paper portfolio versus SPY') +
@@ -723,7 +744,7 @@ function portfolio() {
   <section class="card"><div class="card-head"><h2>Signal journal</h2>${action('download', 'Download the journal as CSV', 'download')}</div>
     <div class="statuses">${choices(['All', 'Pending', 'Open', 'Closed', 'Unfilled', 'Halted'], portfolioFilter, 'filter')}</div>
     <div class="scroll"><table class="journal"><thead><tr><th>Company</th><th>Status</th><th>Signal</th><th>Entry date</th><th>Planned exit</th><th>Win est.</th><th>Net P&amp;L</th></tr></thead><tbody>
-    ${rows.map((s) => `<tr data-stock="${s.ticker}"><td><button data-stock="${s.ticker}">${identity(byTicker[s.ticker])}</button></td><td><span class="badge">${escape(s.status)}</span></td><td>${dateLabel(s.date)}</td><td>${dateLabel(s.entryDate)}</td><td>${dateLabel(s.exitDate)}</td><td>${pct(s.probability, 1)}</td><td class="${tone(s.pnl)}">${dollars(s.pnl)}</td></tr>`).join('')}</tbody></table></div>
+    ${rows.map((s) => `<tr data-stock="${s.ticker}"><td><button data-stock="${s.ticker}">${identity(byTicker[s.ticker])}</button><span data-spot="${s.ticker}" data-format="screen">${monitor.content(s.ticker, 'screen')}</span></td><td><span class="badge">${escape(s.status)}</span></td><td>${dateLabel(s.date)}</td><td>${dateLabel(s.entryDate)}</td><td>${dateLabel(s.exitDate)}</td><td>${pct(s.probability, 1)}</td><td class="${tone(s.pnl)}">${dollars(s.pnl)}</td></tr>`).join('')}</tbody></table></div>
     ${rows.length ? '' : '<p class="empty">No signals with this status yet.</p>'}</section>
     <p class="caption">The portfolio divides capital across 40 daily allocations and includes 0.05% costs on each side. Open trades are marked as if sold at the displayed close. Only completed trades count toward win rate. Company details show current estimates.</p>`
   if (p.curve.length > 1)
@@ -861,7 +882,7 @@ const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFra
 const concise = (v, usd = false) =>
   Number.isFinite(v) ? (usd ? '$' : '') + compact.format(v) : '—'
 function signalPanel() {
-  const forecast = signalType === '40-session forecast'
+  const forecast = page !== 'intraday' && signalType === '40-session forecast'
   const stamp = forecast ? data.asof : marketDate()
   // Quote updates between the close and the overnight V6 run must not
   // change the price shown next to yesterday's 40-session estimate.
@@ -894,9 +915,9 @@ function signalPanel() {
       }
     </div>`
   }
-  return `<div class="signal-top"><div><h2>${ic('activity')}Daily signals</h2>
+  return `<div class="signal-top"><div><h2>${ic('activity')}${page === 'intraday' ? 'Last session movers' : 'Daily signals'}</h2>
       <span class="meta">${dateLabel(stamp)} · ${forecast ? `${highest.length + lowest.length} forecasts · Yahoo Finance + SEC · Nightly` : `${stocks.filter((s) => s.asof === stamp && Number.isFinite(s.day) && (s.cap || 0) >= capFilters[capFilter]).length.toLocaleString('en-US')} stocks`}</span></div>
-      <div class="signal-tools">${choices(['Daily move', '40-session forecast'], signalType, 'signal')}
+      <div class="signal-tools">${page === 'intraday' ? '' : choices(['Daily move', '40-session forecast'], signalType, 'signal')}
       <label class="select"><select aria-label="Market cap" id="capitalization">${Object.keys(
         capFilters,
       )
@@ -906,7 +927,7 @@ function signalPanel() {
       </div></div>
     <div class="leaderboard">${side(highest, true)}${side(lowest, false)}</div>
     <div class="board-foot"><span>${forecast ? 'Chance of gain, signal price and estimated return after costs. Low estimates can still be positive.' : 'Prices and daily change from ' + marketSource() + '. ' + capNote() + 'Thinly traded stocks can have extreme moves.'}</span>
-      <span class="rank-links"><a href="#intraday">Intraday movers</a><a href="#screener">Open screener</a></span>
+      <span class="rank-links">${page === 'intraday' ? '' : '<a href="#intraday">Intraday movers</a>'}<a href="#screener">Open screener</a></span>
     </div>`
 }
 function renderSignals() {
@@ -996,20 +1017,48 @@ function modelPanel(s, p) {
   </section>`
 }
 
+let tables
 function board() {
   stopBoard?.()
-  main.innerHTML = intradayPage(useWatch)
-  stopBoard = mountIntraday(main, { useWatch, watch, closes: byTicker })
+  const open = !!session()?.open
+  const delayed = tables ? tables === 'provider' : open
+  main.innerHTML = intradayPage(useWatch, delayed, byTicker, watch)
+  const onSession = (active) => {
+    if (!!active !== open) monitor.paint()
+    if (tables || !!active === open) return
+    queueMicrotask(() => {
+      if (page === 'intraday' && !tables && !!session()?.open !== open) board()
+    })
+  }
+  if (delayed)
+    stopBoard = mountIntraday(main, {
+      useWatch,
+      watch,
+      closes: byTicker,
+      onReady: monitor.paint,
+      onSession,
+    })
+  else {
+    renderSignals()
+    const clock = startClock({ refresh: () => {}, status: (s) => onSession(s.market?.open) })
+    stopBoard = clock.stop
+    monitor.paint()
+  }
 }
-
+function minutes(t) {
+  detail = t
+  stopQuote = minuteChart(t, { feed, modal, dlg, monitor })
+}
 function showNow(t) {
   if (!Object.hasOwn(byTicker, t)) return
   detail = t
-  modal(intradayQuote(t, byTicker[t]), 'quick-quote')
+  modal(intradayQuote(t, byTicker[t], feed.connected()), 'quick-quote')
   stopQuote = mountIntraday(dlg, {
     ticker: t,
     fallback: t + ' · ' + dateLabel(byTicker[t].asof) + ' close · ' + dollars(byTicker[t].price),
+    onReady: monitor.paint,
   })
+  monitor.route()
 }
 
 function stock(t) {
@@ -1033,6 +1082,7 @@ function stock(t) {
     'detail',
   )
   stopQuote = view.plot(dlg)
+  monitor.route()
 }
 
 function search(kind = 'stock') {
@@ -1080,7 +1130,7 @@ function search(kind = 'stock') {
       visible
         .map(
           (s) =>
-            `<div><button data-${kind}="${s.ticker}">${identity(s)}<span>${datedPrice(s)}</span></button>${star(s.ticker)}</div>`,
+            `<div><button data-${kind}="${s.ticker}">${identity(s)}<span data-spot="${s.ticker}" data-format="search">${monitor.content(s.ticker, 'search')}</span></button>${star(s.ticker)}</div>`,
         )
         .join('') ||
       `<p class="empty">${comparing ? 'No matching stock has enough overlapping closes. Try a shorter range.' : 'No matching stocks in this universe.'}</p>`
@@ -1114,16 +1164,16 @@ function method() {
     <h3>Research tools</h3>
     <p>Moving averages use the last 20, 50 or 200 closing prices. The two Bollinger bands sit two standard deviations above and below the 20-session average. Lines begin only after enough consecutive closes. These overlays do not change the model.</p>
     <p>Closing price alerts check the latest verified daily close when this page checks for updates. They can miss sessions while the page is closed. Alerts, saved screens and practice trades stay in this browser.</p>
-    <p>Practice trades simulate an immediate fill at a known closing price with 0.05% costs per side. This separate account cannot send orders or change published paper results. It does not model dividends, share-count changes from splits or slippage.</p>
+    <p>Practice trades use the reviewed price from a dated close, manual input or your connected feed, with 0.05% costs per side. This separate account cannot send orders or change published paper results. It does not model dividends, share-count changes from splits or slippage.</p>
     <h3>Data status</h3>
     <p>${marketFeed ? `${label(marketVerified)} · ${marketFeed.stocks.length.toLocaleString('en-US')} US listings from ${directorySource()} through ${dateLabel(marketFeed.asof)}. ${capNote()}` : 'US price directory unavailable. Showing the research list.'}
-    ${label(modelVerified)} · Forecasts and SPY through ${dateLabel(data.asof)} use adjusted Yahoo Finance prices. Latest SEC filing used · ${dateLabel(data.filingsAsOf)}.</p>
+    ${label(modelVerified)} · ${byTicker.SPY?.benchmark ? 'Forecasts and model SPY' : 'Forecasts and SPY'} through ${dateLabel(data.asof)} use adjusted Yahoo Finance prices. Latest SEC filing used · ${dateLabel(data.filingsAsOf)}.</p>
     <p>Price updates are scheduled at 22:40 UTC Monday–Friday. The forecast and a second price check run at 05:35 UTC Tuesday–Saturday. Jobs can run late. On holidays, the latest trading session remains in view.</p>
     <p>While visible and online, StockPulse checks for new files every five minutes and when you return. If a check fails it keeps the last available data. ${stamp ? 'Last checked ' + stamp + ' ET.' : 'Checking the saved data against published files.'}</p>
     <details><summary>Prices, market indicators &amp; privacy</summary>
     <p>Nasdaq supplies US listings. If its close is late, we check Yahoo Finance. Backup quotes have no volume. Older quotes and unverified changes stay out of daily movers. Prices are in USD. Charts can combine Yahoo Finance history with newer Nasdaq closes. Gaps restart the series. Comparisons use shared dates.</p>
     <p>Sector returns are equal-weighted averages. Breadth is the share of eligible stocks above their 100-day average. The market regime combines breadth with the S&amp;P 500 fund’s 200-day trend. SPY volatility uses 21 sessions, scaled to a year.</p>
-    <p>TradingView supplies <a href="https://www.tradingview.com/widget-docs/faq/data/" target="_blank" rel="noopener">delayed intraday quotes</a>. Visible intraday views request updates every 60 seconds during regular US market hours. The request time differs from the trade time. These prices do not enter forecasts or paper results.</p>
+    <p>TradingView supplies <a href="https://www.tradingview.com/widget-docs/faq/data/" target="_blank" rel="noopener">delayed intraday quotes</a>. The chart maintains its own connection. Its load time differs from the trade time. Connect a personal Twelve Data key for minute updates and optional streaming. Daily studies and screen rankings use closing prices. These prices do not enter forecasts or paper results.</p>
     <p>Watchlists stay in your browser. Opening a 1D chart or Intraday sends the selected tickers to TradingView. StockPulse sends no orders.</p></details>
     <details class="changes"><summary>Model changelog</summary>
       <p><b>V6 · Current strategy.</b> The strategy reduces new exposure when market volatility rises. It remains the rule used for paper picks and the headline backtest.</p>
@@ -1174,6 +1224,7 @@ function render() {
       overview()
   }
   clearCharts()
+  monitor.route()
 }
 function toggleStar(t) {
   watch = watch.includes(t) ? watch.filter((x) => x !== t) : [t, ...watch]
@@ -1184,10 +1235,11 @@ function toggleStar(t) {
   document
     .querySelectorAll('button.star')
     .forEach((b) => b.setAttribute('aria-pressed', String(watch.includes(b.dataset.star))))
+  monitor.route()
   notify(t + (watch.includes(t) ? ' added to' : ' removed from') + ' watchlist')
 }
 function verifiedQuote(s) {
-  if (s.listed && s.asof === marketFeed?.asof) return marketVerified
+  if ((s.listed || s.benchmark) && s.asof === marketFeed?.asof) return marketVerified
   return !!s.model && modelVerified && s.asof === data.asof
 }
 const alerts = createAlerts({
@@ -1218,7 +1270,40 @@ function showPractice() {
   if (page === 'practice') render()
   else location.hash = 'practice'
 }
+const feed = createFeed()
+const monitor = createMonitor({
+  feed,
+  getStock: (t) => byTicker?.[t],
+  positions: () => practice.symbols(),
+  selection() {
+    const inspecting = dlg.open && ['quick-quote', 'detail', 'minute-chart'].includes(dlg.className)
+    const ticket =
+      dlg.open &&
+      dlg.classList.contains('ticket') &&
+      dlg.querySelector('#order')?.dataset?.orderTicker
+    const focus =
+      ticket || (inspecting ? detail : page === 'overview' && !mapActive ? symbol : null)
+    const extras =
+      page === 'practice'
+        ? []
+        : page === 'intraday' && !useWatch
+          ? [...leaders, ...watch]
+          : page === 'portfolio'
+            ? [
+                ...watch,
+                ...data.paper.signals.filter((s) => s.status === 'open').map((s) => s.ticker),
+              ]
+            : watch
+    return { focus, extras }
+  },
+  redraw: () => practice.repaint(),
+  modal,
+  dialog: dlg,
+  notify,
+})
 const practice = createPractice({
+  feed,
+  monitor,
   get,
   save,
   notify,
@@ -1240,12 +1325,16 @@ const actions = {
   chartAlert: () => alerts.open(symbol),
   newTrade: () => search('practice'),
   connectQuotes: practice.connect,
-  disconnectQuotes: practice.disconnect,
-  refreshPractice: () => practice.refresh(true),
+  quoteStatus: monitor.statusDialog,
+  disconnectQuotes: monitor.disconnect,
+  refreshPractice: () => monitor.refresh(true),
   resetAccount: practice.reset,
   receipts: practice.exportLog,
   toPractice: showPractice,
-  sync: () => refreshFeeds(true),
+  sync: () => {
+    refreshFeeds(true)
+    if (feed.connected()) monitor.refresh(true)
+  },
   theme() {
     const value = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'
     theme(value)
@@ -1305,6 +1394,11 @@ document.addEventListener('click', (e) => {
   const d = b.dataset
   if ((d.action === 'theme' || data) && Object.hasOwn(actions, d.action)) actions[d.action]()
   else if (!data) return
+  else if (d.tables && page === 'intraday' && ['provider', 'daily'].includes(d.tables)) {
+    tables = d.tables
+    board()
+    if (e.detail === 0) main.querySelector('[data-tables][aria-pressed="true"]')?.focus()
+  } else if (d.minutes && Object.hasOwn(byTicker, d.minutes)) minutes(d.minutes)
   else if (d.mark && Object.hasOwn(byTicker, d.mark)) practice.mark(d.mark)
   else if (d.intraday && Object.hasOwn(byTicker, d.intraday)) showNow(d.intraday)
   else if (d.practice && Object.hasOwn(byTicker, d.practice))
@@ -1336,6 +1430,7 @@ document.addEventListener('click', (e) => {
   } else if (d.prices && page === 'intraday') {
     useWatch = d.prices === 'watch'
     board()
+    monitor.route()
     if (e.detail === 0) main.querySelector('[data-prices][aria-pressed="true"]')?.focus()
   } else if (d.chart && Object.hasOwn(byTicker, d.chart)) {
     selectChart(d.chart)
@@ -1437,8 +1532,9 @@ document.addEventListener('keydown', (e) => {
 dlg.onclose = () => {
   stopQuote?.()
   stopQuote = null
-  dlg.replaceChildren()
+  if (!dlg.open) dlg.replaceChildren()
   clearCharts()
+  if (data) monitor.route()
 }
 window.onhashchange = () => {
   if (dlg.open) dlg.close()
@@ -1547,10 +1643,11 @@ async function refreshFeeds(manual = false) {
         credentials: 'omit',
         signal: AbortSignal.timeout(15000),
       }).catch(() => null)
-    const [remote, market] = await Promise.all([
+    const [remote, candidate] = await Promise.all([
       live(source),
       live(source.replace('/data.json', '/market.json')),
     ])
+    const market = carryBenchmark(candidate, marketFeed)
     const target = expectedClose()
     const accept =
       valid(remote) &&
@@ -1603,7 +1700,7 @@ async function refreshFeeds(manual = false) {
   } finally {
     checking = false
     updateClock()
-    if (page === 'practice') practice.repaint()
+    monitor.paint()
     alerts.check()
   }
 }

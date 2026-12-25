@@ -3,14 +3,17 @@
 import argparse
 import json
 import math
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from http.client import IncompleteRead
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import pandas as pd
 
+from download_history import download
+
 from . import backup, market
+from .feed import _quote
 from .refresh import NY, SESSION, _close
 
 BUNDLED = Path(__file__).with_name("public") / "market.json"
@@ -31,6 +34,64 @@ def _dates(day):
 
 def _price(v):
     return type(v) in (int, float) and math.isfinite(v) and v > 0
+
+
+def benchmark(dates):
+    """Fetch an independent adjusted SPY chart without advancing the model."""
+    start = date.fromisoformat(dates[0])
+    end = date.fromisoformat(dates[-1]) + timedelta(days=1)
+    bars = download("SPY", start, end)
+    # download validates the requested symbol, OHLC and share volume. Reject
+    # even one missing day rather than shifting a year of dates onto other bars.
+    if (
+        len(dates) != YEAR
+        or bars.date.astype(str).tolist() != dates
+        or not bars.ticker.eq("SPY").all()
+        or not bars.volume.gt(0).all()
+    ):
+        raise ValueError("Missing or unexpected SPY sessions")
+    row = _quote("SPY", "SPDR S&P 500 ETF Trust", "Benchmark", bars.close.to_numpy())
+    if not all(map(_price, row["prices"])):
+        raise ValueError("Invalid SPY prices")
+    return {
+        "ticker": "SPY",
+        "provider": "yahoo",
+        "asof": dates[-1],
+        "dates": dates,
+        "prices": row["prices"],
+        "volatility": row["volatility"],
+    }
+
+
+def _with_benchmark(snapshot, prior):
+    # SPY is an ETF, outside the Nasdaq stock directory. An outage here must
+    # never prevent publication of independently verified US stock prices.
+    try:
+        chart = benchmark(snapshot["dates"])
+    except (
+        OSError,
+        IncompleteRead,
+        KeyError,
+        ValueError,
+        TypeError,
+        IndexError,
+        OverflowError,
+        AttributeError,
+    ):
+        print(f"No new SPY chart for {snapshot['asof']}. Keeping validated stocks.")
+        chart = prior.get("benchmark") if prior else None
+        if not (
+            isinstance(chart, dict)
+            and chart.get("ticker") == "SPY"
+            and chart.get("provider") == "yahoo"
+            and chart.get("asof") == snapshot["asof"]
+            and chart.get("dates") == snapshot["dates"]
+            and isinstance(chart.get("prices"), list)
+            and len(chart["prices"]) == YEAR
+            and all(map(_price, chart["prices"]))
+        ):
+            return snapshot
+    return {**snapshot, "benchmark": chart}
 
 
 def _index(snapshot, *, saved=False):
@@ -172,7 +233,11 @@ def publish(output: Path) -> None:
             if prior["asof"] > expected:
                 raise ValueError("Refusing to roll back market data") from exc
             if prior["asof"] == expected:
-                if not output.exists():
+                # A later run may have SPY even when the equity file is final.
+                updated = _with_benchmark(prior, prior)
+                if updated != prior:
+                    _write(new, output, updated)
+                elif not output.exists():
                     new.write_bytes(source.read_bytes())
                     new.replace(output)
                 print(
@@ -192,14 +257,16 @@ def publish(output: Path) -> None:
         if not isinstance(snapshot, dict) or snapshot.get("asof") != expected:
             raise ValueError("Unexpected market date")
         result = enrich(snapshot, prior)
-        new.write_text(
-            json.dumps(
-                result, allow_nan=False, ensure_ascii=False, separators=(",", ":")
-            )
-            + "\n",
-            encoding="utf-8",
-        )
-        new.replace(output)
+        _write(new, output, _with_benchmark(result, prior))
+
+
+def _write(new, output, result):
+    new.write_text(
+        json.dumps(result, allow_nan=False, ensure_ascii=False, separators=(",", ":"))
+        + "\n",
+        encoding="utf-8",
+    )
+    new.replace(output)
 
 
 def main():

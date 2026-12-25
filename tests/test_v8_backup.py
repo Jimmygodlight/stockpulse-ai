@@ -156,6 +156,7 @@ class BackupQuoteTests(unittest.TestCase):
 @patch("v8.discover._close", return_value=date.fromisoformat(TODAY))
 class BackupPublicationTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.object(discover, "download", side_effect=TimeoutError()))
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "market.json"

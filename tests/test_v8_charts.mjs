@@ -167,3 +167,79 @@ test('Default charts still report paper balances in dollars', () => {
   el.isConnected = false
   clearCharts()
 })
+
+const { minuteSeries, minuteChart } = await import('../v8/public/minutes.js')
+test('Plot complete minutes at their New York times, without filling a halt or including after hours', () => {
+  const at = Date.parse('2026-12-24T14:30:00Z')
+  const { dates, values } = minuteSeries([
+    { at: at - 60000, price: 2 },
+    { at, price: 173 },
+    { at: at + 120000, price: 177 },
+  ])
+  assert.deepEqual(dates, [at, at + 60000, at + 120000])
+  assert.deepEqual(values, [173, null, 177])
+  assert.equal(minuteSeries([{ at: Date.parse('2026-12-24T18:00:00Z'), price: 22 }]), null)
+  assert.equal(minuteSeries([]), null)
+  const el = canvas()
+  chart(el, dates, [{ name: 'ABC', values, color: 'blue' }], { minutes: true })
+  el.inspect('Home')
+  assert.equal(el.day.dateTime, '2026-12-24T14:30:00.000Z')
+  assert.match(el.day.textContent, /Dec 24, 2026.*9:30 AM ET/)
+  assert.match(el.inspect('ArrowRight'), /—/)
+  assert.match(el.inspect('ArrowRight'), /177.00/)
+  assert.match(el.day.textContent, /9:32 AM ET/)
+  el.isConnected = false
+  clearCharts()
+})
+test('Minute chart refreshes only while mounted and visible, discards late data if the trader opens a ticket', async (t) => {
+  let now = Date.parse('2026-12-28T15:00:00Z'),
+    wake,
+    calls = 0,
+    reply
+  t.mock.method(Date, 'now', () => now)
+  const old = { document: globalThis.document, window: globalThis.window }
+  t.after(() => Object.assign(globalThis, old))
+  const listeners = { addEventListener() {}, removeEventListener() {} }
+  globalThis.document = { ...old.document, ...listeners, visibilityState: 'visible' }
+  globalThis.window = {
+    ...listeners,
+    navigator: { onLine: true },
+    setTimeout(fn) {
+      wake = fn
+      return 1
+    },
+    clearTimeout() {},
+  }
+  const feed = {
+    bars: async () => {
+      calls++
+      if (calls === 1) return [{ at: now - 60000, price: 123 }]
+      return new Promise((r) => (reply = r))
+    },
+    info: () => ({}),
+    connected: () => true,
+  }
+  const el = canvas()
+  const result = { isConnected: true, querySelector: () => el }
+  const stop = minuteChart('ABC', {
+    feed,
+    modal() {},
+    dlg: { open: true, querySelector: () => result },
+    monitor: { route() {}, paint() {} },
+  })
+  await new Promise(setImmediate)
+  assert.equal(calls, 1)
+  assert.match(result.innerHTML, /Completed minutes/)
+  assert.match(el.inspect('Home'), /123.00/)
+  now += 60000
+  wake()
+  assert.equal(calls, 2)
+  stop()
+  reply([{ at: now - 60000, price: 130 }])
+  await new Promise(setImmediate)
+  assert.match(el.inspect('Home'), /123.00/)
+  wake()
+  assert.equal(calls, 2)
+  el.isConnected = false
+  clearCharts()
+})

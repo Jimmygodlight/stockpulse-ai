@@ -4,7 +4,7 @@
 
 <h2 align="center"><a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/">Try StockPulse in your browser</a></h2>
 
-<p align="center">No account, installation or API key required.</p>
+<p align="center">Explore daily data and practice trades without an account or API key. Connect a personal feed for intraday updates.</p>
 
 [![StockPulse showing daily forecasts, market breadth, the SPY chart, watchlist and Practice button](v8/overview.jpg)](https://stockpulse-v8.elated-basil-3696.chatgpt.site/)
 
@@ -25,8 +25,8 @@
 | [Interactive charts](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Add moving averages and Bollinger bands. Hover or tap to read the price and indicators for a date. Use **Compare** to check performance against SPY or another stock. |
 | [Stock screener](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#screener) | Search 5,000+ US listings. Open **Saved** for three starter screens, combine eight filters and export all matches as CSV. |
 | [Watchlist and alerts](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Press `/` to find a stock and star it. Switch return periods or choose **Set alert** for a future close above or below a threshold. |
-| [Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday) | Choose **Buy** beside a ticker or open its 1D chart. Use a dated close or your own practice price. Review the fee and cash balance before confirming. |
-| [Practice account](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#practice) | Track positions, price sources, profit and loss, allocation and trade history. Use **Set price** to try a scenario or **Connect quotes** for automatic intraday updates with your own Twelve Data key. |
+| [Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday) | Switch between **Last close** and **Delayed tables**. Choose a ticker in the quote strip on any page to open its 1D chart or start a virtual trade. |
+| [Practice account](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#practice) | Review the price, fee and balance before confirming a trade. Track holdings and profit or loss. Choose **Set price** to try a scenario or **Connect quotes** for automatic updates. |
 | [Daily picks](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Open **Why this signal?** to see the ranking factors, estimated return after costs and chance of a gain over 40 trading sessions. **Risk, costs & evidence** explains the illustrative range. |
 | [Paper portfolio](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio) · [Backtests](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests) | Follow the model’s simulated trades separately from your own. Compare its historical returns and drawdowns with SPY over the same dates. |
 
@@ -44,14 +44,14 @@ The [paper journal](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfo
 
 ### How fresh is the data?
 
-The status bar shows **separate dates for prices and forecasts**. A newer close can appear while the next forecast is pending. The screenshot above is a dated example.
+The quote strip shows market hours and a time or closing date for each price. Select the market status to check sources and coverage. **Closing prices and forecasts have separate dates.** The SPY chart can advance with the latest verified close while the model is still processing. The screenshot above is a dated example.
 
 | Data | Source | Scheduled update |
 | :--- | :--- | :--- |
 | US closing prices and movers | Nasdaq, with Yahoo Finance as a fallback | Mon–Fri at 22:40 UTC, with a second check Tue–Sat at 05:35 UTC |
 | Forecasts and paper trades | Yahoo Finance adjusted prices and SEC filings | Tue–Sat at 05:35 UTC |
-| Intraday quotes | TradingView | Delayed quotes with refresh requests every 60 seconds during regular US market hours while visible |
-| Automatic practice prices (optional) | Your personal Twelve Data feed | Up to six quotes a minute while Practice is visible during regular US hours. Coverage and delay depend on your plan. |
+| Delayed charts and tables | TradingView | The widgets maintain their own connection. **Refresh** reloads them. |
+| [Personal quotes](v8/README.md#automatic-practice-prices) (optional) | Your Twelve Data key | Automatic minute checks across the site during regular US hours while the tab is visible. Opt in to streaming for up to six supported symbols. Coverage, quotas and delays depend on your plan. |
 
 While open, visible and online, the dashboard checks for new daily files every five minutes. Jobs can run late. If a check fails, the last available data stays on screen.
 

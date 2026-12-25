@@ -1,6 +1,19 @@
-// All observations are end-of-day samples. Leave genuine gaps in the paths.
+// Daily charts use closing prices. Intraday charts use minute timestamps. Leave genuine gaps in the paths.
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 // Session labels are exchange calendar dates, independent of the viewer's time zone.
+const barTime = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York',
+  hour: 'numeric',
+  minute: '2-digit',
+})
+const barDate = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York',
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+})
 const sessionDate = new Intl.DateTimeFormat('en-US', {
   weekday: 'short',
   month: 'short',
@@ -105,10 +118,10 @@ export function clearCharts() {
     }
   })
 }
-export function chart(el, dates, series, { percent = false } = {}) {
+export function chart(el, dates, series, { percent = false, minutes = false } = {}) {
   clearCharts()
   if (!el || !dates.length) return
-  const model = { dates, series, percent, id: 'chart' + ++sequence }
+  const model = { dates, series, percent, minutes, id: 'chart' + ++sequence }
   charts.set(el, model)
   observer.observe(el)
   draw(el, model)
@@ -175,10 +188,12 @@ function draw(el, m) {
   )
   for (let i = 0; i < n; i++) {
     const j = Math.round(((dates.length - 1) * i) / (n - 1 || 1))
-    const date = new Date(dates[j] + 'T00:00:00Z')
+    const date = new Date(m.minutes ? dates[j] : dates[j] + 'T00:00:00Z')
     const opts =
       dates.length > 128 ? { month: 'short', year: '2-digit' } : { month: 'short', day: 'numeric' }
-    const label = date.toLocaleDateString('en-US', { timeZone: 'UTC', ...opts })
+    const label = m.minutes
+      ? barTime.format(date)
+      : date.toLocaleDateString('en-US', { timeZone: 'UTC', ...opts })
     grid +=
       '<text class="date-tick" text-anchor="' +
       (i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle') +
@@ -299,8 +314,10 @@ function draw(el, m) {
             : '',
         )
         .join('')
-    day.dateTime = dates[idx]
-    day.textContent = sessionDate.format(new Date(dates[idx] + 'T00:00:00Z'))
+    day.dateTime = m.minutes ? new Date(dates[idx]).toISOString() : dates[idx]
+    day.textContent = m.minutes
+      ? barDate.format(new Date(dates[idx])) + ' ET'
+      : sessionDate.format(new Date(dates[idx] + 'T00:00:00Z'))
     tip.textContent = ''
     for (const s of series) {
       const row = document.createElement('strong')

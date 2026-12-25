@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fetchQuote, freshQuote, validKey } from '../v8/public/personal-quotes.js'
+import { fetchBars, fetchQuote, freshQuote, validKey } from '../v8/public/personal-quotes.js'
 
 const key = 'example-for-tests-only'
 const instant = Date.parse('2026-12-23T18:00:00Z')
@@ -46,6 +46,8 @@ test('Personal pricing sends a single symbol and a header only to the fixed quot
     prior: 119.5,
     asof: '2026-12-23',
     at: instant,
+    exchange: row.exchange,
+    mic_code: row.mic_code,
   })
   assert.equal((await read({ previous_close: null })).prior, null)
 })
@@ -136,4 +138,160 @@ test('Provider errors, malformed JSON and aborts expose only sanitized messages'
       (e) => e.code === code && !e.message.includes(key) && !e.cause,
     )
   }
+})
+
+test('Validate each provider response at arrival, including across the opening bell', async () => {
+  const quote = await fetchQuote('ABC', key, {
+    now: instant,
+    clock: () => instant + 1000,
+    request: async () => response({ ...row, last_quote_at: row.last_quote_at + 1 }),
+  })
+  assert.equal(quote.at, instant + 1000)
+  const open = Date.parse('2026-12-24T14:30Z')
+  await assert.rejects(
+    fetchQuote('ABC', key, {
+      now: open - 100,
+      clock: () => open,
+      request: async () =>
+        response({ ...row, last_quote_at: Date.parse('2026-12-23T21:00Z') / 1000 }),
+    }),
+    { code: 'stale' },
+  )
+})
+
+test('Public quote parsing accepts US ETF and listed share class aliases with exact MICs', async () => {
+  const spy = { symbol: 'SPY', exchange: 'NYSE Arca', mic_code: 'ARCX' }
+  assert.equal((await read(spy, 'SPY')).ticker, 'SPY')
+  const brk = { symbol: 'BRK-B', exchange: 'NYSE', mic_code: 'XNYS' }
+  assert.equal((await read(brk, 'BRK-B')).ticker, 'BRK-B')
+  await assert.rejects(read(brk, 'BRK-A'), { code: 'unavailable' })
+  await assert.rejects(read({ ...spy, mic_code: 'XNAS' }, 'SPY'), { code: 'unavailable' })
+})
+
+test('Relay safe rate-limit wait times without provider text', async () => {
+  for (const [value, duration] of [
+    ['90', 90000],
+    [new Date(instant + 120000).toUTCString(), 120000],
+    [key, null],
+  ]) {
+    const request = async () => ({
+      ...response(null, 429),
+      headers: new Headers({ 'Retry-After': value }),
+    })
+    await assert.rejects(
+      fetchQuote('ABC', key, { now: instant, request }),
+      (e) => e.code === 'limit' && e.retryMs === duration && !String(e).includes(key),
+    )
+  }
+})
+
+const meta = {
+  symbol: 'ABC',
+  interval: '1min',
+  currency: 'USD',
+  exchange_timezone: 'America/New_York',
+  exchange: 'NASDAQ',
+  mic_code: 'XNGS',
+}
+const minuteBar = (datetime, close = '105') => ({ datetime, close })
+const dayBars = [
+  minuteBar('2026-12-23 13:01:00'),
+  minuteBar('2026-12-23 13:00:00'),
+  minuteBar('2026-12-23 12:59:00'),
+  minuteBar('2026-12-23 12:58:00', '104.50'),
+  minuteBar('2026-12-23 09:30:00', '102'),
+  minuteBar('2026-12-23 09:29:00'),
+  minuteBar('2026-12-22 15:59:00'),
+]
+const readBars = (values = dayBars, now = instant, changes = {}, extra = {}) =>
+  fetchBars('ABC', key, {
+    now,
+    request: async () => response({ meta: { ...meta, ...changes }, values }),
+    ...extra,
+  })
+test('Time series uses one fixed URL with no token or holdings in the request URL', async () => {
+  let seen
+  await readBars(
+    dayBars,
+    instant,
+    {},
+    {
+      request: async (url, opts) => {
+        seen = { url, opts }
+        return response({ meta, values: dayBars })
+      },
+    },
+  )
+  const url = new URL(seen.url)
+  assert.equal(url.origin, 'https://api.twelvedata.com')
+  assert.equal(url.pathname, '/time_series')
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    symbol: 'ABC',
+    interval: '1min',
+    outputsize: '390',
+    timezone: 'America/New_York',
+  })
+  assert.deepEqual(seen.opts.headers, { Authorization: 'apikey ' + key })
+  assert.equal(seen.opts.credentials, 'omit')
+  assert.equal(seen.opts.referrerPolicy, 'no-referrer')
+  assert.equal(seen.opts.redirect, 'error')
+  assert.equal(seen.opts.cache, 'no-store')
+})
+
+test('Minute chart retains completed regular NY bars with provider start times and genuine gaps', async () => {
+  const points = await readBars()
+  assert.deepEqual(points, [
+    { at: Date.parse('2026-12-23T14:30Z'), price: 102 },
+    { at: Date.parse('2026-12-23T17:58Z'), price: 104.5 },
+    { at: Date.parse('2026-12-23T17:59Z'), price: 105 },
+  ])
+  assert.deepEqual(
+    await readBars(dayBars, instant - 1, {}, { clock: () => instant + 1 }),
+    points.slice(0, -1),
+  )
+  const summer = await readBars([minuteBar('2027-03-15 09:30:00')], Date.parse('2027-03-15T13:31Z'))
+  assert.deepEqual(summer, [{ at: Date.parse('2027-03-15T13:30Z'), price: 105 }])
+})
+
+test('Minute chart honors the last early close through the holiday until the next session', async () => {
+  const values = [
+    minuteBar('2026-12-24 13:01:00'),
+    minuteBar('2026-12-24 13:00:00'),
+    minuteBar('2026-12-24 12:59:00'),
+    ...dayBars,
+  ]
+  const open = Date.parse('2026-12-28T14:30Z')
+  const expected = [{ at: Date.parse('2026-12-24T17:59Z'), price: 105 }]
+  for (const ms of [Date.parse('2026-12-24T18:00Z'), Date.parse('2026-12-25T18:30Z'), open - 1]) {
+    assert.deepEqual(await readBars(values, ms), expected)
+  }
+  assert.deepEqual(await readBars(values, open), [])
+  assert.deepEqual(await readBars(values, open - 1, {}, { clock: () => open }), [])
+})
+
+test('Minute bars reject mixed listings, other currencies and alternate clocks', async () => {
+  for (const patch of [
+    { symbol: 'XYZ' },
+    { interval: '5min' },
+    { exchange_timezone: 'UTC' },
+    { exchange: 'OTC' },
+    { mic_code: 'XNYS' },
+    { currency: 'CAD' },
+  ]) {
+    await assert.rejects(readBars(dayBars, instant, patch), { code: 'unavailable' })
+  }
+  await assert.rejects(
+    readBars(dayBars, instant, {}, { expected: { exchange: 'NYSE', mic_code: 'XNYS' } }),
+    { code: 'unavailable' },
+  )
+  const invalid = ['12:59:30', 'xx:xx:00', '09:60:00', '25:00:00'].map((time) =>
+    minuteBar('2026-12-23 ' + time),
+  )
+  invalid.push(
+    ...[0, Infinity, NaN, '1e3', '-1', '100 USD', null].map((p) =>
+      minuteBar('2026-12-23 09:30:00', p),
+    ),
+  )
+  assert.deepEqual(await readBars(invalid), [])
+  assert.deepEqual(await readBars([...dayBars, minuteBar('2026-12-23 12:59:00', '106')]), [])
 })

@@ -194,10 +194,16 @@ test('Only the holding tickers reach the sandboxed board. Trading links follow t
     visibilityState: 'visible',
     documentElement: el(),
   }
+  let clockTick,
+    now = Date.parse('2026-12-28T15:12:00Z')
+  t.mock.method(Date, 'now', () => now)
   globalThis.window = {
     ...listeners,
     navigator: { onLine: true },
-    setTimeout: () => 1,
+    setTimeout(fn) {
+      clockTick = fn
+      return 1
+    },
     clearTimeout() {},
   }
   t.mock.method(globalThis, 'fetch', async () => ({
@@ -211,6 +217,13 @@ test('Only the holding tickers reach the sandboxed board. Trading links follow t
   })
   await new Promise(setImmediate)
   const { frame } = querySelector('[data-board="prices"]')
+  now += 60000
+  clockTick()
+  await new Promise(setImmediate)
+  assert.equal(querySelector('[data-board="prices"]').frame, frame)
+  querySelector('[data-reload]').onclick()
+  await new Promise(setImmediate)
+  assert.notEqual(querySelector('[data-board="prices"]').frame, frame)
   assert.match(frame.sandbox, /allow-scripts/)
   assert.doesNotMatch(frame.sandbox, /allow-same-origin|allow-top-navigation/)
   assert.match(frame.src, /^widget\.html#/)
@@ -248,4 +261,20 @@ test('Only the holding tickers reach the sandboxed board. Trading links follow t
   await new Promise(setImmediate)
   assert.match(querySelector('[data-board="prices"]').frame.textContent, /Open a practice position/)
   cleanup()
+})
+
+test('Closed-session controls work without a widget or venue request and restrict the watchlist to known stocks', () => {
+  const closes = {
+    AAPL: { price: 345.67, day: 0.012, asof: '2026-12-24' },
+    TSLA: { price: 240, asof: '2026-12-24' },
+  }
+  const html = intradayPage(true, false, closes, ['AAPL', 'OTHER'])
+  assert.match(html, /data-tables="daily" aria-pressed="true"/)
+  assert.match(html, /data-practice="AAPL"/)
+  assert.match(html, /Dec 24 close/)
+  assert.match(html, /Last session movers/)
+  assert.doesNotMatch(html, /data-board|TSLA|OTHER/)
+  assert.match(intradayPage(false, false, closes), /data-stock="TSLA"/)
+  assert.match(intradayPage(true, false, closes, []), /Star a stock/)
+  assert.match(intradayQuote('AAPL', closes.AAPL, true), /data-minutes="AAPL"/)
 })

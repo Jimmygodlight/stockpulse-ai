@@ -75,7 +75,7 @@ function timerBar() {
 }
 const external =
   '<svg class="icon link-mark" aria-hidden="true"><use href="icons.svg#external-link"/></svg>'
-const note = `<p class="intraday-note">TradingView provides delayed US prices. StockPulse requests a refresh every 60 seconds during regular US market hours while this view is visible. The timestamp shows when StockPulse requested the display. Exchange delays still apply. <a href="https://www.tradingview.com/widget-docs/markets/north-america/" target="_blank" rel="noopener noreferrer">Data coverage ${external}</a></p>`
+const note = `<p class="intraday-note">TradingView provides delayed US prices. TradingView updates the chart on its own connection. Refresh reloads it. The request time shows when the chart was opened. Exchange delays still apply. <a href="https://www.tradingview.com/widget-docs/markets/north-america/" target="_blank" rel="noopener noreferrer">Data coverage ${external}</a></p>`
 
 export function holdingsBoard() {
   return `<section class="card intraday holdings-board" aria-label="Intraday prices for holdings">
@@ -83,22 +83,40 @@ export function holdingsBoard() {
     ${timerBar()}
     <div data-board="prices" class="provider prices"></div>
     <div class="quote-pages" hidden></div>
-    <p class="intraday-note">TradingView displays delayed prices for your holdings and receives only their tickers. These quotes refresh every minute during regular US hours while visible. They do not set your practice prices or P&amp;L.</p>
+    <p class="intraday-note">TradingView displays delayed prices for your holdings and receives only their tickers. Refresh reloads the display. They do not set your practice prices or P&amp;L.</p>
     </section>`
 }
 
-export function intradayPage(useWatch) {
-  return `<div class="heading intraday-heading"><h1>Intraday market</h1><div class="intraday-actions">
+export function intradayPage(useWatch, delayed = true, closes, watch = []) {
+  const head = `<div class="heading intraday-heading"><h1>Intraday market</h1><div class="intraday-actions">
     <a href="#practice" class="venue-link">My practice account</a>
     <button class="find-now" data-action="search"><svg class="icon" aria-hidden="true"><use href="icons.svg#search"/></svg>Find a stock</button>
     <button class="practice-button" data-action="newTrade">Practice trade</button></div></div>
     <section class="card intraday" aria-label="Intraday prices">
-    ${timerBar()}
+    <div class="board-tabs">
+    <div class="switch" role="group" aria-label="Market tables">
+      <button data-tables="daily" aria-pressed="${!delayed}">Last close</button>
+      <button data-tables="provider" aria-pressed="${delayed}">Delayed tables</button>
+    </div>
+    <span>${delayed ? 'TradingView · Use Last close if the display stalls' : 'Closing movers · Select Delayed tables for TradingView'}</span>
+    </div>
+    ${delayed ? timerBar() : ''}
     <div class="card-head"><h2>Practice trading</h2><div class="switch">
       <button data-prices="leaders" aria-pressed="${!useWatch}">US leaders</button>
       <button data-prices="watch" aria-pressed="${useWatch}">My watchlist</button>
     </div></div>
-    <div class="quote-shortcuts" role="group" aria-label="Closing prices · Open intraday chart or buy virtual shares"></div>
+    `
+  const tracked = (useWatch ? watch : liquid).filter((t) => Object.hasOwn(closes || {}, t))
+  if (!delayed)
+    return (
+      head +
+      `<div class="quote-shortcuts" role="group" aria-label="Chart and trade">${shortcuts(tracked, closes)}</div>
+    ${tracked.length ? '' : '<p class="empty">Star a stock in search to add it to your watchlist.</p>'}
+    </section><section class="card daily closing-board" aria-label="Last session movers"></section>`
+    )
+  return (
+    head +
+    `<div class="quote-shortcuts" role="group" aria-label="Open intraday chart or buy virtual shares"></div>
     <div class="board-source">Delayed prices · TradingView</div>
     <div data-board="prices" class="provider prices"></div>
     <div class="quote-pages" hidden></div>
@@ -116,6 +134,7 @@ export function intradayPage(useWatch) {
       .join('')}
     </div>
     ${note}<p class="intraday-note">TradingView ranks its own US universe and provides the technical ratings in these tables. The <a href="#overview">daily rankings</a>, 40-session forecasts and paper portfolio use completed sessions. Viewing a symbol or watchlist here sends its tickers to TradingView.</p>`
+  )
 }
 // Let TradingView locate each bar on its own time axis. Interpolating the
 // regular session in pixels would invent times across halts and early closes.
@@ -141,18 +160,20 @@ function dayBoard(className) {
 export function dayChart() {
   return dayBoard('day-now') + timerBar()
 }
-export function intradayQuote(ticker, close) {
+export function intradayQuote(ticker, close, connected = false) {
   if (typeof ticker !== 'string' || !/^[A-Z][A-Z0-9-]{0,10}$/.test(ticker))
     throw new TypeError('Invalid ticker')
   return `<h2 id="title">${ticker} <span class="meta">Intraday</span></h2>
-    <div class="reference-price">${close ? `<span><b>${dollars(close.price)}</b> · ${dateLabel(close.asof)} close</span>` : ''}
-      <a data-chart-external hidden target="_blank" rel="noopener noreferrer" class="venue-link">Open on TradingView ${external}</a>
+    <div class="reference-price"><div data-spot="${ticker}" data-format="detail">${close ? `<span><b>${dollars(close.price)}</b> · ${dateLabel(close.asof)} close</span>` : ''}
+      </div><a data-chart-external hidden target="_blank" rel="noopener noreferrer" class="venue-link">Open on TradingView ${external}</a>
     </div>
+    <div data-spot="${ticker}" data-format="observed"></div>
     <div class="intraday-actions order-links">
       <button class="practice-button" data-practice="${ticker}" data-side="buy">Buy</button>
       <button class="practice-button subtle" data-practice="${ticker}" data-side="sell">Sell</button>
       <button class="reload" data-mark="${ticker}">Use my price</button>
     </div>
+    ${connected ? `<button class="reload own-bars" data-minutes="${ticker}">1D chart · My feed</button>` : ''}
     <p class="order-note">Practice only · Review your price before confirming. The chart is for reference.</p>
     ${timerBar()}${dayBoard('quote-now')}
     <div class="clock-tools"><button class="reload" data-action="closePrice">View closing prices</button><button class="reload" data-action="search">Find a stock</button></div>
@@ -190,15 +211,16 @@ function display(host, tag, settings, active) {
 
 function shortcuts(symbols, closes) {
   return symbols
+    .filter((symbol) => /^(?:(?:NASDAQ|NYSE|AMEX):)?[A-Z][A-Z0-9.-]{0,10}$/.test(symbol))
     .map((symbol) => {
-      const ticker = symbol.split(':')[1].replaceAll('.', '-')
+      const ticker = symbol.split(':').at(-1).replaceAll('.', '-')
       const s = closes?.[ticker]
       const price = s ? dollars(s.price) : ''
       const day = s ? dateLabel(s.asof, false) + ' close' : 'Chart'
       const move = Number.isFinite(s?.day)
         ? `<small class="${s.day < 0 ? 'down' : s.day > 0 ? 'up' : ''}">${s.day > 0 ? '+' : ''}${(s.day * 100).toFixed(2)}%</small>`
         : ''
-      return `<span><button data-stock="${ticker}" aria-label="Chart ${ticker}"><b>${ticker}</b>${move}
+      return `<span><button data-stock="${ticker}" aria-label="Chart ${ticker}" data-spot="${ticker}" data-format="card"><b>${ticker}</b>${move}
         <span>${price}</span><small class="card-date">${day}</small></button><button data-practice="${ticker}" aria-label="Practice buy ${ticker}">Buy</button></span>`
     })
     .join('')
@@ -206,7 +228,7 @@ function shortcuts(symbols, closes) {
 
 export function mountIntraday(
   root,
-  { ticker, fallback, watch = [], useWatch = false, holdings, closes } = {},
+  { ticker, fallback, watch = [], useWatch = false, holdings, closes, onReady, onSession } = {},
 ) {
   const positions = Array.isArray(holdings)
   let generation = 0,
@@ -220,7 +242,12 @@ export function mountIntraday(
   const badge = find('.delayed')
   const quotes = find(ticker ? '[data-board="single"]' : '[data-board="prices"]')
   if (fallback) quotes.dataset.fallback = fallback
+  let mounted = false
   function refresh() {
+    // A connected TradingView widget owns its updates. Replacing the iframe
+    // on every clock tick drops the connection and resets chart interaction.
+    if (mounted) return
+    mounted = true
     const id = ++generation
     const active = () => !stopped && id === generation && root.isConnected
     if (!ticker && !positions) {
@@ -241,7 +268,10 @@ export function mountIntraday(
       }
     }
     venues().then((map) => {
-      if (!active()) return
+      if (!active()) {
+        mounted = false
+        return
+      }
       if (ticker) {
         const symbol = resolveVenue(ticker, map)
         if (!symbol) {
@@ -263,6 +293,7 @@ export function mountIntraday(
         const links = find('.quote-shortcuts')
         const html = shortcuts(group.symbols, closes)
         if (links.innerHTML !== html) links.innerHTML = html
+        onReady?.()
       }
       index = group.page
       pageBar.hidden = group.count <= 1 && !group.missing
@@ -295,26 +326,37 @@ export function mountIntraday(
       )
     })
   }
+  let loaded = null
   const clock = startClock({
     refresh,
     status(s) {
       const { active, state: label, stamp: when } = stageText(s)
+      onSession?.(s.market?.open)
       state.textContent = label
       state.classList.toggle('open', active)
-      badge.textContent = active ? 'Delayed · 60s refresh' : 'Delayed quotes'
-      stamp.textContent = when
+      if (!mounted && s.visible && s.online) loaded = s.last
+      badge.textContent = 'Delayed quotes'
+      stamp.textContent =
+        loaded == null
+          ? when
+          : (ticker ? 'Chart requested ' : 'Tables requested ') + time.format(loaded) + ' ET'
+      if (!s.online) mounted = false
       button.disabled = !s.online
       if (!s.online || !s.visible) generation++
       if (fallback && !s.online) message(quotes, 'Intraday chart offline.')
     },
   })
-  button.onclick = () => clock.request()
+  function reload() {
+    mounted = false
+    clock.request()
+  }
+  button.onclick = reload
   if (pageBar)
     pageBar.onclick = (e) => {
       const change = Number(e.target.closest('button')?.dataset.step)
       if (Math.abs(change) === 1) {
         index += change
-        clock.request()
+        reload()
       }
     }
   return () => {

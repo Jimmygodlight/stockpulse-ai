@@ -372,3 +372,67 @@ test('Storage failures use session memory and reset waits for explicit confirmat
   el('#erase-practice').onclick()
   assert.doesNotMatch(app.dashboard(), /Trade history/)
 })
+
+test('A streamed ticket shows the latest price before review, holds it for 15 seconds, then expires', async (t) => {
+  const { createFeed } = await import('../v8/public/practice-feed.js')
+  let now = Date.parse('2026-12-23T15:00Z')
+  t.mock.method(Date, 'now', () => now)
+  const feed = createFeed({
+    request: async () => ({
+      ticker: 'AAPL',
+      at: now,
+      asof: '2026-12-23',
+      price: 120,
+      prior: 119,
+      exchange: 'NASDAQ',
+      mic_code: 'XNGS',
+    }),
+  })
+  feed.connect('fixture-key-for-ticket')
+  await feed.load('AAPL')
+  let saved = [],
+    html = ''
+  const nodes = {}
+  const el = (id) => (nodes[id] ??= { isConnected: true, focus() {} })
+  const app = createPractice({
+    get: () => saved,
+    save: (_, items) => {
+      saved = items
+      return true
+    },
+    feed,
+    modal: (s) => (html = s),
+    dlg: { open: true, querySelector: el, close() {} },
+    identity: (s) => s.ticker,
+    quotes: () => ({ AAPL: { ticker: 'AAPL', price: 119, asof: '2026-12-22' } }),
+    verified: () => true,
+    source: () => '',
+    redraw() {},
+    notify() {},
+  })
+  function tick(price) {
+    now += 1000
+    assert(feed.ingest('AAPL', { price, at: now, currency: 'USD', exchange: 'NASDAQ' }))
+    app.repaint()
+  }
+  async function order() {
+    app.ticket('AAPL')
+    await new Promise(setImmediate)
+    el('#shares').value = '3'
+    tick(125.11)
+    assert.equal(el('#ticket-price').textContent, '$125.11')
+    el('#order').onsubmit({ preventDefault() {} })
+    assert.match(html, /held for 15 seconds/)
+    assert.match(html, /3 × \$125.11/)
+    tick(125.26)
+  }
+  await order()
+  el('#fill-practice').onclick({ currentTarget: {} })
+  assert.equal(saved[0].price, 125.11)
+  assert.equal(saved[0].shares, 3)
+  await order()
+  now += 15000
+  el('#fill-practice').onclick({ currentTarget: {} })
+  assert.match(html, /Reopen the ticket/)
+  assert.equal(saved.length, 1)
+})
