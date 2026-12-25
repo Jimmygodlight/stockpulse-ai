@@ -146,7 +146,7 @@ function logo(t) {
     bg = '#f6f5f3'
     content = '<b class="sn">SN</b>'
   } else if (t === 'PSX') {
-    bg = '#ef3147'
+    bg = '#c91c36'
     fg = '#fff'
     content = '<b class="shield">66</b>'
   } else if (t === 'WELL') {
@@ -154,7 +154,7 @@ function logo(t) {
     fg = 'white'
     content = '<b class="well">W</b>'
   } else {
-    bg = `hsl(${[...t].reduce((n, l) => 31 * n + l.charCodeAt(0), 0) % 360} 48% 41%)`
+    bg = `hsl(${[...t].reduce((n, l) => 31 * n + l.charCodeAt(0), 0) % 360} 48% 32%)`
     fg = 'white'
     content = t.slice(0, 2)
   }
@@ -230,6 +230,11 @@ function updateClock() {
   const el = $('.daily-health')
   if (el) el.innerHTML = feedStatus()
 }
+// Feed warnings can wrap to several lines. Keep focus and scroll targets below the sticky band.
+new ResizeObserver(([entry]) => {
+  document.documentElement.style.setProperty('--status-height', entry.target.offsetHeight + 'px')
+}).observe($('.data-band'))
+
 function directorySource() {
   return marketFeed?.provider === 'yahoo' ? 'Yahoo Finance' : 'Nasdaq'
 }
@@ -576,7 +581,11 @@ function screener() {
     <label class="input">${ic('search')}<input id="query" type="search" aria-label="Filter by stock" placeholder="Ticker or company"></label>
     <label class="select"><select id="sector" aria-label="Filter by sector"><option value="">All sectors</option>${sectors.map((v) => `<option ${v === screen.sector ? 'selected' : ''}>${escape(v)}</option>`).join('')}</select>${ic('chevron-down')}</label></div>
     <div id="screen-tools"></div>
-    <p class="table-key">Forecasts · ${windowLabel()} · Cutoff ${dateLabel(data.asof)}<br>Rank reflects trend, revenue growth and financial quality. Gain chance and net return are estimates after costs. Volatility measures recent daily swings scaled to a year.${['Forecasts', 'Paper picks'].includes(screen.mode) ? ' Ranges illustrate risk and have no assigned probability.' : ''}</p>
+    <div class="table-key">Forecasts · ${windowLabel()} · Cutoff ${dateLabel(data.asof)}${['Forecasts', 'Paper picks'].includes(screen.mode) ? '<br>Ranges illustrate risk and have no assigned probability.' : ''}
+      <details><summary>How to read the columns</summary>
+        Rank reflects trend, revenue growth and financial quality. Gain chance and net return are estimates after costs. Volatility measures recent daily swings scaled to a year.
+      </details>
+    </div>
     <div id="table"></div></section><p class="caption">${marketSource()} · ${capNote()}Older prices show their own dates. Yahoo Finance + SEC forecasts update overnight. A dash means data or a forecast is unavailable.</p>`
   $('#query').value = screen.term
   $('#query').oninput = (e) => {
@@ -591,7 +600,7 @@ function screener() {
   }
   table()
 }
-function table() {
+function table(scrollLeft = 0) {
   const showForecast = ['Forecasts', 'Paper picks'].includes(screen.mode)
   const company = { ticker: 'Company' }
   const estimates = {
@@ -714,6 +723,7 @@ function table() {
       .join('')}</tbody></table></div>
     ${rows.length ? '' : '<div class="empty">No matching stocks. <button data-action="reset">Clear filters</button></div>'}
     <div class="pager"><span>${rows.length ? i + 1 : 0}–${Math.min(rows.length, i + limit)} of ${rows.length} stocks</span><button data-page="${screen.page - 1}" ${screen.page === 1 ? 'disabled' : ''}>Previous</button><button data-page="${screen.page + 1}" ${screen.page === pages ? 'disabled' : ''}>Next</button></div>`
+  if (scrollLeft) $('#table .scroll').scrollLeft = scrollLeft
 }
 
 const legend = (name, color) =>
@@ -817,7 +827,7 @@ function backtests() {
         <option value="all">All costs</option>${h.costs.map((row) => `<option value="${row.bps}" ${feeView === String(row.bps) ? 'selected' : ''}>${fee(row.bps)} per side</option>`).join('')}
       </select>${ic('chevron-down')}</label>
     </div>
-    <div class="scroll"><table class="cases"><thead><tr><th>Cost per side</th><th>StockPulse return</th><th>SPY return</th><th>Gap vs. SPY</th><th>StockPulse drawdown</th><th>SPY drawdown</th></tr></thead>
+    <div class="scroll" tabindex="0" role="region" aria-label="Trading cost comparison"><table class="cases"><thead><tr><th>Cost per side</th><th>StockPulse return</th><th>SPY return</th><th>Gap vs. SPY</th><th>StockPulse drawdown</th><th>SPY drawdown</th></tr></thead>
     <tbody>${h.costs.map((k) => `<tr data-fee="${k.bps}" ${feeView !== 'all' && feeView !== String(k.bps) ? 'hidden' : ''}><td>${fee(k.bps)}</td><td>${pct(k.v6.total_return)}</td><td>${pct(k.spy)}</td><td>${points(k.v6.total_return - k.spy)}</td><td>${pct(k.v6.drawdown)}</td><td>${pct(k.spy_drawdown)}</td></tr>`).join('')}</tbody></table></div>
     <p class="caption">Gap is the StockPulse return minus SPY in percentage points (pp). The filter changes only this table. The chart always uses ${fee(c.bps)} per purchase or sale.</p>
   </section>
@@ -871,6 +881,7 @@ function modal(html, kind) {
   dlg.className = kind
   dlg.innerHTML = action('close', 'Close dialog', 'x') + html
   if (!dlg.open) dlg.showModal()
+  else dlg.querySelector('[data-action="close"]')?.focus({ preventScroll: true })
   dlg.scrollTop = 0
   clearCharts()
 }
@@ -1096,7 +1107,9 @@ function search(kind = 'stock') {
   const comparing = kind === 'pair'
   const selecting = comparing || kind === 'chart'
   modal(
-    `<h2 id="title">${labels[kind]}</h2><label class="input">${ic('search')}<input type="search" id="find" placeholder="${comparing ? 'Search stocks with ' + range + ' history' : 'Search ' + stocks.length.toLocaleString('en-US') + ' stocks by name or ticker'}" aria-label="Search ticker or company" autocomplete="off"></label><div class="results"></div>`,
+    `<h2 id="title">${labels[kind]}</h2><label class="input">${ic('search')}<input type="search" id="find" placeholder="Ticker or company" aria-label="Search ticker or company" autocomplete="off" aria-describedby="search-tips"></label>
+    <p id="search-tips">${comparing ? 'Stocks with ' + range + ' history' : stocks.length.toLocaleString('en-US') + ' stocks'}<span>↑ ↓ to navigate · Enter to select</span></p>
+    <div class="results"></div>`,
     'finder',
   )
   const input = $('#find'),
@@ -1126,6 +1139,7 @@ function search(kind = 'stock') {
       visible.push(s)
       if (visible.length === 40) break
     }
+    box.scrollTop = 0
     box.innerHTML =
       visible
         .map(
@@ -1136,12 +1150,26 @@ function search(kind = 'stock') {
       `<p class="empty">${comparing ? 'No matching stock has enough overlapping closes. Try a shorter range.' : 'No matching stocks in this universe.'}</p>`
   }
   input.oninput = results
+  const plainKey = (e) => !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
   input.onkeydown = (e) => {
-    if (e.key === 'Enter') box.querySelector('button')?.click()
+    if (!plainKey(e)) return
+    const first = box.querySelector('button')
+    if (!first) return
+    if (e.key === 'Enter') first.click()
     if (e.key === 'ArrowDown') {
       e.preventDefault()
-      box.querySelector('button')?.focus()
+      first.focus()
     }
+  }
+  box.onkeydown = (e) => {
+    if (!plainKey(e) || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
+    const row = e.target.closest('.results > div')
+    if (!row) return
+    e.preventDefault()
+    const up = e.key === 'ArrowUp'
+    const next = up ? row.previousElementSibling : row.nextElementSibling
+    if (next) next.querySelector('button').focus()
+    else if (up) input.focus()
   }
   input.focus()
   results()
@@ -1486,6 +1514,7 @@ document.addEventListener('click', (e) => {
     screen.desc = d.mode !== 'Losers'
     screen.page = 1
     screener()
+    if (e.detail === 0) $('[data-mode][aria-pressed="true"]')?.focus()
   } else if (d.sector) {
     screen = {
       term: '',
@@ -1500,15 +1529,18 @@ document.addEventListener('click', (e) => {
     screen.desc = screen.sort === d.sort ? !screen.desc : d.sort !== 'ticker'
     screen.sort = d.sort
     screen.page = 1
-    table()
+    table($('#table .scroll').scrollLeft)
+    if (e.detail === 0) $('#table th[aria-sort] button')?.focus()
   } else if (d.page) {
     screen.page = +d.page
-    table()
-    window.scrollTo(0, 0)
+    table($('#table .scroll').scrollLeft)
+    $('#table').scrollIntoView({ block: 'start' })
+    if (e.detail === 0) $('#table tbody button[data-stock]')?.focus({ preventScroll: true })
   } else if (d.filter) {
     portfolioFilter = d.filter
     portfolio()
     clearCharts()
+    if (e.detail === 0) $('[data-filter][aria-pressed="true"]')?.focus()
   } else if (d.cohort) {
     cohort = d.cohort === 'original' ? 'original' : 'expanded'
     backtests()
@@ -1535,6 +1567,12 @@ dlg.onclose = () => {
   if (!dlg.open) dlg.replaceChildren()
   clearCharts()
   if (data) monitor.route()
+}
+// The URL fragment identifies the current view, so keep it intact when skipping the header.
+$('.skip').onclick = (event) => {
+  event.preventDefault()
+  main.focus({ preventScroll: true })
+  main.scrollIntoView({ block: 'start' })
 }
 window.onhashchange = () => {
   if (dlg.open) dlg.close()

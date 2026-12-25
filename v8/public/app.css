@@ -2319,7 +2319,15 @@ dialog.quick-quote {
   scroll-margin-top: 90px;
 }
 html {
-  scroll-padding-top: 55px;
+  scroll-padding-top: calc(var(--status-height, 47px) + 8px);
+}
+@media (max-height: 480px) {
+  .data-band {
+    position: static;
+  }
+  html {
+    scroll-padding-top: 8px;
+  }
 }
 .heading {
   margin: 26px 0 18px;
@@ -2814,9 +2822,6 @@ footer > span {
   }
   .growth-head .legend-row {
     justify-content: start;
-  }
-  html {
-    scroll-padding-top: 95px;
   }
 }
 @media (max-width: 710px) {
