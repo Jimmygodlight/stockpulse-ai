@@ -1,7 +1,6 @@
 import { createFeed } from './practice-feed.js'
 import { holdingsBoard, mountIntraday } from './intraday.js'
 import { session } from './session.js'
-import { startClock } from './refresh-clock.js'
 import { dateLabel, dollars } from './charts.js'
 import { ledger, maxBuy, previewTrade, receiptCSV, startingCash, valueAccount } from './practice.js'
 import { expectedClose } from './freshness.js'
@@ -56,7 +55,8 @@ export function createPractice({
   source,
   icon,
   redraw,
-  feedOptions,
+  feed = createFeed(),
+  monitor,
 }) {
   let memory = get(key, [])
   let volatile = false
@@ -73,8 +73,10 @@ export function createPractice({
     return true
   }
 
-  const feed = createFeed(feedOptions)
-  let panel, clock
+  let panel,
+    lastPaint,
+    attempt = 0,
+    refreshTicket
   const account = () => ledger(latest())
   const symbols = () => [...(account()?.holdings.keys() || [])]
   const selected = (name) => {
@@ -84,6 +86,7 @@ export function createPractice({
   const et = (at) =>
     new Date(at).toLocaleTimeString('en-US', {
       timeZone: 'America/New_York',
+      second: '2-digit',
       hour: 'numeric',
       minute: '2-digit',
     }) + ' ET'
@@ -93,7 +96,7 @@ export function createPractice({
       fill: 'Last fill',
       close: 'Close',
       snapshot: 'Saved close',
-      personal: 'Twelve Data',
+      personal: q.stream ? 'Stream' : 'Twelve Data',
       manual: 'Manual',
     })[q.kind] || 'Close'
   function feedNote() {
@@ -107,7 +110,7 @@ export function createPractice({
     if (!symbols().length)
       return 'Twelve Data connected for this tab. Open a ticket to check its latest quote.'
     return session()?.open
-      ? 'Twelve Data · Updates up to six holdings a minute while visible. Quotes may be delayed.'
+      ? 'Twelve Data · Updates up to five holdings a minute while visible. Quotes may be delayed.'
       : 'Market closed · Automatic updates resume at the next regular US session.'
   }
   function values(book) {
@@ -189,53 +192,43 @@ export function createPractice({
   }
 
   function repaint() {
+    if (dlg.open && refreshTicket) refreshTicket()
+    if (!panel) return
     const book = account()
-    if (!panel || !book) return
+    if (!book) return
+    const html = values(book)
+    if (lastPaint === html) return
+    lastPaint = html
     const scroll = panel.querySelector('.scroll')?.scrollLeft
     const active = panel.contains?.(document.activeElement) ? document.activeElement : null
     const index = active ? [...panel.querySelectorAll('button')].indexOf(active) : -1
-    panel.innerHTML = values(book)
+    panel.innerHTML = html
     if (index >= 0) panel.querySelectorAll('button')[index]?.focus({ preventScroll: true })
     if (scroll) panel.querySelector('.scroll').scrollLeft = scroll
   }
-  async function refresh(force = false) {
-    if (!panel) return
-    if (feed.connected()) await feed.cycle(symbols(), force)
-    repaint()
-  }
   function start(root) {
+    lastPaint = null
     panel = root.querySelector('#practice-values')
     if (!panel) return
     const holdings = symbols()
     const stop = holdings.length
       ? mountIntraday(root.querySelector('.holdings-board'), { holdings })
       : null
-    clock = startClock({
-      refresh: () => {
-        if (feed.connected()) refresh()
-      },
-      status: () => {},
-    })
     return () => {
       stop?.()
-      clock.stop()
-      clock = null
       panel = null
     }
   }
-  function disconnect() {
-    feed.disconnect()
-    repaint()
-    notify('Personal quotes disconnected')
-  }
   function connect() {
     modal(
-      `<h2 id="title">Automatic practice prices</h2>
-    <p>Use a personal <a href="https://twelvedata.com/pricing" target="_blank" rel="noopener noreferrer">Twelve Data</a> market data key to update holdings and P&amp;L. Free plan limits and exchange delays apply.</p>
+      `<h2 id="title">Connect market data</h2>
+    <p>Use a personal <a href="https://twelvedata.com/pricing" target="_blank" rel="noopener noreferrer">Twelve Data</a> key for your watchlist, open charts, US leaders, holdings and open model positions. Your practice P&amp;L updates across this tab. Up to five automatic quotes per minute, plus one request for a 1D chart. Free plan limits and exchange delays apply.</p>
     <form id="feed-form" autocomplete="off">
     <label for="feed-key">Twelve Data API key</label>
     <input type="password" id="feed-key" autocomplete="off" spellcheck="false" maxlength="128" required>
-    <p>For this tab only. Your browser sends the key and requested symbols directly to Twelve Data, starting with your first holding. AAPL checks coverage if needed. Never enter brokerage credentials.</p>
+    <label class="socket-opt"><input id="with-stream" type="checkbox"> Enable streaming where supported</label>
+    <p>Streaming sends your key in Twelve Data’s secure WebSocket URL. It may appear in diagnostic logs. Unsupported stocks use minute updates.</p>
+    <p>The key stays in memory until reload or disconnect. This tab sends it and the requested symbols directly to Twelve Data, including AAPL to check coverage if needed. Never enter brokerage credentials.</p>
     <p id="feed-result" role="status"></p>
     <button class="practice-button" type="submit">Connect quotes</button></form>`,
       'ticket',
@@ -246,18 +239,23 @@ export function createPractice({
     input.focus()
     form.onsubmit = async (e) => {
       e.preventDefault()
-      if (!feed.connect(input.value.trim())) {
+      const value = input.value.trim()
+      const socket = dlg.querySelector('#with-stream').checked
+      if (!feed.connect(value)) {
         message.textContent = 'Enter a valid personal market data key.'
         return
       }
+      const id = ++attempt
       input.value = ''
       message.textContent = 'Checking price coverage…'
       const button = form.querySelector('button')
       button.disabled = true
       const first = symbols()[0] || 'AAPL'
       let q = await feed.load(first)
-      if (!q && form.isConnected && first !== 'AAPL' && feed.status() === 'unavailable')
+      if (id !== attempt) return
+      if (!q && form.isConnected && dlg.open && first !== 'AAPL' && feed.status() === 'unavailable')
         q = await feed.load('AAPL')
+      if (id !== attempt) return
       if (!form.isConnected || !dlg.open) {
         feed.disconnect()
         repaint()
@@ -280,7 +278,7 @@ export function createPractice({
       dlg.close()
       repaint()
       notify('Twelve Data connected for this tab')
-      refresh()
+      monitor.begin(socket ? value : '')
     }
   }
   function mark(name, side, shares = 1) {
@@ -372,13 +370,12 @@ export function createPractice({
       return
     }
     const s = pick && { ...pick }
-    const label = s
-      ? tag(s) + ' · ' + dateLabel(s.asof) + (s.at ? ' · ' + et(s.at) : '')
-      : 'Price unavailable'
+    const sourceLabel = () =>
+      s ? tag(s) + ' · ' + dateLabel(s.asof) + (s.at ? ' · ' + et(s.at) : '') : 'Price unavailable'
     const heading = `<h2 id="title">Practice trade</h2>`
     const title =
       heading +
-      `<div class="ticket-symbol">${identity(original)}<div><b>${s ? quotePrice(s.price) : '—'}</b><small>${label}</small></div></div>`
+      `<div class="ticket-symbol">${identity(original)}<div><b id="ticket-price">${s ? quotePrice(s.price) : '—'}</b><small id="ticket-source">${sourceLabel()}</small></div></div>`
     const available = () => {
       const now = selected(name)
       return (
@@ -429,10 +426,10 @@ export function createPractice({
           : snapshot
             ? 'This simulation uses the saved close shown above.'
             : source(original) + ' closing price.'
-    const limit = buying ? maxBuy(s.price, account.cash) : owned
+    let limit = buying ? maxBuy(s.price, account.cash) : owned
     modal(
       `${title}${reason}<div class="switch ticket-side"><button data-practice="${name}" data-side="buy" aria-pressed="${buying}">Buy</button><button data-practice="${name}" data-side="sell" aria-pressed="${!buying}">Sell</button></div>
-      <form id="order" novalidate><div class="ticket-line"><label for="shares">Shares</label>
+      <form id="order" data-order-ticker="${name}" novalidate><div class="ticket-line"><label for="shares">Shares</label>
       <small>${buying ? money(account.cash) + ' cash' : owned.toLocaleString('en-US') + ' held'}</small></div>
       <input id="shares" type="number" inputmode="numeric" min="1" step="1" max="${limit}" value="${amount}" autocomplete="off" required>
       <div class="fractions">${[25, 50, 75, 100].map((n) => `<button type="button" data-portion="${n}" ${limit ? '' : 'disabled'}>${n === 100 ? 'Max' : n + '%'}</button>`).join('')}</div>
@@ -470,6 +467,33 @@ export function createPractice({
       dlg.querySelector('button[type="submit"]').disabled = !!fill.error
       return { order, totals, fill }
     }
+    // Keep editable tickets in sync. Freeze the exact simulated price only
+    // for the brief confirmation step on a fast-moving streaming symbol.
+    refreshTicket = () => {
+      if (!form.isConnected || dlg.querySelector('#order') !== form) {
+        refreshTicket = null
+        return
+      }
+      if (s.kind !== 'personal') return
+      const q = selected(name)
+      if (
+        !q ||
+        q.kind !== 'personal' ||
+        q.asof !== s.asof ||
+        (!!q.stream === !!s.stream && available())
+      )
+        return
+      Object.assign(s, q, { stream: !!q.stream })
+      dlg.querySelector('#ticket-price').textContent = quotePrice(q.price)
+      dlg.querySelector('#ticket-source').textContent = sourceLabel()
+      if (buying) {
+        limit = maxBuy(q.price, account.cash)
+        input.max = String(limit)
+        for (const button of form.querySelectorAll?.('[data-portion]') ?? [])
+          button.disabled = !limit
+      }
+      update()
+    }
     input.oninput = update
     form.onclick = (e) => {
       const n = Number(e.target.dataset.portion)
@@ -480,15 +504,19 @@ export function createPractice({
     }
     update()
     input.select?.()
+    if (s.kind === 'personal') monitor?.route?.()
     form.onsubmit = (e) => {
       e.preventDefault()
+      refreshTicket?.()
       const { order, totals, fill } = update()
       if (fill.error) return
       if (!available()) return blocked('Price or source changed. Please review the updated price.')
+      refreshTicket = null
+      const heldAt = Date.now()
       modal(
         `<h2 id="title">Review practice ${side}</h2>
         <div class="ticket-symbol">${identity(original)}<b>${order.shares.toLocaleString('en-US')} × ${quotePrice(s.price)}</b></div>
-        ${totals}<p><strong>${label}.</strong> ${explanation} You will ${side} ${order.shares.toLocaleString('en-US')} virtual share${order.shares === 1 ? '' : 's'} of ${name}. No order goes to a broker.</p>
+        ${totals}<p><strong>${sourceLabel()}.</strong> ${explanation} ${s.stream ? 'This simulated quote is held for 15 seconds. ' : ''} You will ${side} ${order.shares.toLocaleString('en-US')} virtual share${order.shares === 1 ? '' : 's'} of ${name}. No order goes to a broker.</p>
         <div class="ticket-controls"><button class="reload" id="edit-practice">Edit</button><button class="practice-button" id="fill-practice">Confirm practice ${side}</button></div>`,
         'ticket',
       )
@@ -496,7 +524,16 @@ export function createPractice({
       dlg.querySelector('#edit-practice').focus()
       dlg.querySelector('#fill-practice').onclick = (e) => {
         e.currentTarget.disabled = true
-        if (!available())
+        const q = selected(name)
+        const validLock =
+          s.stream &&
+          q?.kind === 'personal' &&
+          q.asof === s.asof &&
+          q.at >= s.at &&
+          Date.now() >= heldAt &&
+          Date.now() - heldAt <= 15000 &&
+          session()?.open
+        if (s.stream ? !validLock : !available())
           return blocked('Price or source changed. Reopen the ticket to review the new quote.')
         order.placed = Date.now()
         if (session(order.placed)?.day !== order.date || previewTrade(account, order).error)
@@ -515,5 +552,5 @@ export function createPractice({
       }
     }
   }
-  return { dashboard, ticket, reset, exportLog, mark, start, connect, disconnect, refresh, repaint }
+  return { dashboard, ticket, reset, exportLog, mark, start, connect, symbols, repaint }
 }

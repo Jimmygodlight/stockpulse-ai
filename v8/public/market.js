@@ -98,6 +98,38 @@ export function change(s, n = 1) {
   return last && before ? last / before - 1 : null
 }
 
+// The ETF is independent of both the Nasdaq equity universe and the model
+// journal. An unavailable benchmark must not invalidate stock quotes.
+function validBenchmark(chart, market) {
+  return (
+    chart?.ticker === 'SPY' &&
+    chart.provider === 'yahoo' &&
+    chart.asof === market?.asof &&
+    Array.isArray(market?.dates) &&
+    market.dates.length === 253 &&
+    Array.isArray(chart.dates) &&
+    chart.dates.length === market.dates.length &&
+    chart.dates.at(-1) === chart.asof &&
+    chart.dates.every((v, i) => v === market.dates[i]) &&
+    Array.isArray(chart.prices) &&
+    chart.prices.length === chart.dates.length &&
+    chart.prices.every((v) => Number.isFinite(v) && v > 0) &&
+    (chart.volatility == null || (Number.isFinite(chart.volatility) && chart.volatility >= 0))
+  )
+}
+
+export function carryBenchmark(candidate, saved) {
+  if (
+    !candidate ||
+    candidate.asof !== saved?.asof ||
+    validBenchmark(candidate.benchmark, candidate) ||
+    !validBenchmark(saved?.benchmark, candidate) ||
+    !validBenchmark(saved?.benchmark, saved)
+  )
+    return candidate
+  return { ...candidate, benchmark: saved.benchmark }
+}
+
 export function mergeQuotes(feed, market) {
   const names = new Map(
     feed.stocks.map((s) => [
@@ -113,6 +145,23 @@ export function mergeQuotes(feed, market) {
     ]),
   )
   if (!market) return [...names.values()]
+  const spy = names.get('SPY')
+  const chart = market.benchmark
+  if (spy && market.asof > feed.asof && validBenchmark(chart, market)) {
+    // Replace the entire adjusted series to handle a dividend or revision.
+    // Never import model fields from the separate display-only chart.
+    names.set('SPY', {
+      ...spy,
+      listed: false,
+      benchmark: true,
+      dates: chart.dates,
+      asof: chart.asof,
+      prices: chart.prices,
+      price: chart.prices.at(-1),
+      day: change({ prices: chart.prices }),
+      volatility: chart.volatility ?? null,
+    })
+  }
   for (const row of market.stocks) {
     const s = names.get(row.ticker)
     const asof = row.asof || market.asof

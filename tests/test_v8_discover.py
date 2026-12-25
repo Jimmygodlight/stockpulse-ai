@@ -7,6 +7,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import pandas as pd
+
 from v8 import discover
 
 
@@ -89,6 +91,9 @@ class HistoryTests(unittest.TestCase):
 
 
 class PublishTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(discover, "download", side_effect=TimeoutError()))
+
     @patch("v8.discover._close", return_value=date(2026, 12, 17))
     def test_reuse_bundled_seed_then_prefer_local(self, _):
         with TemporaryDirectory() as folder:
@@ -135,3 +140,91 @@ class PublishTests(unittest.TestCase):
                 ):
                     discover.publish(path)
                 self.assertEqual(path.read_text(), prior)
+
+
+class BenchmarkTests(unittest.TestCase):
+    def setUp(self):
+        self.day = "2026-12-24"
+        self.dates = discover._dates(self.day)
+        self.bars = pd.DataFrame(
+            {
+                "date": self.dates,
+                "ticker": "SPY",
+                "close": [730.0] * 251 + [734.44, 740.23],
+                "volume": 1000,
+            }
+        )
+        self.fetch = self.enterContext(
+            patch.object(discover, "download", return_value=self.bars)
+        )
+        self.enterContext(
+            patch.object(discover, "_close", return_value=date.fromisoformat(self.day))
+        )
+        directory = self.enterContext(TemporaryDirectory())
+        self.path = Path(directory) / "market.json"
+        self.prior = discover.enrich(quotes(self.day), None)
+        self.path.write_text(json.dumps(self.prior))
+
+    def test_latest_benchmark_is_outside_directory_and_matches_calendar(self):
+        chart = discover.benchmark(self.dates)
+        self.fetch.assert_called_once_with(
+            "SPY", date.fromisoformat(self.dates[0]), date(2026, 12, 25)
+        )
+        self.assertEqual(chart["ticker"], "SPY")
+        self.assertEqual(chart["dates"], self.dates)
+        self.assertEqual(chart["prices"][-2:], [734.44, 740.23])
+        self.assertEqual(chart["asof"], self.day)
+        self.assertGreater(chart["volatility"], 0)
+        with patch.object(
+            discover.market,
+            "refresh",
+            side_effect=lambda out, day: out.write_text(json.dumps(quotes(day))),
+        ):
+            discover.publish(self.path)
+        result = json.loads(self.path.read_text())
+        self.assertEqual(result.pop("benchmark"), chart)
+        self.assertEqual(result, self.prior)
+
+    def test_reject_gaps_untraded_bars_and_other_symbols(self):
+        for bad in (
+            self.bars.iloc[:-1],
+            self.bars.assign(date=self.dates[:-1] + [self.dates[-2]]),
+            self.bars.assign(ticker="QQQ"),
+            self.bars.assign(volume=0),
+            self.bars.assign(close=-1),
+        ):
+            with self.subTest(rows=len(bad)), self.assertRaises(ValueError):
+                self.fetch.return_value = bad
+                discover.benchmark(self.dates)
+
+    def test_same_day_retry_can_add_spy_without_altering_stocks(self):
+        with patch.object(discover.market, "refresh", side_effect=TimeoutError()):
+            discover.publish(self.path)
+            previous = self.path.read_bytes()
+            result = json.loads(previous)
+            self.assertEqual(result.pop("benchmark")["asof"], self.day)
+            self.assertEqual(result, self.prior)
+            self.fetch.side_effect = TimeoutError()
+            discover.publish(self.path)
+            self.assertEqual(self.path.read_bytes(), previous)
+
+    def test_equities_advance_on_benchmark_outage_without_carrying_yesterday(self):
+        prior = discover.enrich(quotes("2026-12-23"), None)
+        prior["benchmark"] = {
+            "ticker": "SPY",
+            "provider": "yahoo",
+            "dates": prior["dates"],
+            "asof": prior["asof"],
+            "prices": [700] * 253,
+        }
+        self.path.write_text(json.dumps(prior))
+        self.fetch.side_effect = TimeoutError()
+        with patch.object(
+            discover.market,
+            "refresh",
+            side_effect=lambda out, day: out.write_text(json.dumps(quotes(day))),
+        ):
+            discover.publish(self.path)
+        result = json.loads(self.path.read_text())
+        self.assertEqual(result["asof"], self.day)
+        self.assertNotIn("benchmark", result)
