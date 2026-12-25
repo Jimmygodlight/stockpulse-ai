@@ -1,5 +1,6 @@
 // TradingView owns the display and timing of the delayed quotes. No widget data
 // is read back, stored in a snapshot, or used to change the daily paper model.
+import { readJson } from './feed-validation.js'
 import { dateLabel, dollars } from './charts.js'
 import { startClock } from './refresh-clock.js'
 
@@ -22,7 +23,7 @@ async function venues() {
     })
       .then((r) => {
         if (!r.ok) throw Error('Venue directory unavailable')
-        return r.json()
+        return readJson(r, 1024 * 1024)
       })
       .catch(() => {
         directory = null
