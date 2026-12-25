@@ -414,6 +414,10 @@ footer > span {
 .practice-foot button:hover {
   color: var(--purple);
 }
+.practice-foot a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .practice-foot {
   margin: 19px 2px;
   gap: 22px;
@@ -792,10 +796,97 @@ footer > span {
     align-items: center;
   }
 }
+#search-tips {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+@media (pointer: coarse) {
+  #search-tips span {
+    display: none;
+  }
+}
+.table-key details {
+  border: none;
+}
+.table-key summary {
+  padding: 4px 0;
+  color: var(--purple);
+  font-size: inherit;
+}
+.results > div:focus-within {
+  background: var(--hover);
+}
+.results button:focus-visible,
+.scroll:focus-visible,
+.filters .switch button:focus-visible {
+  outline-offset: -2px;
+}
+@media (max-width: 540px) {
+  .filters {
+    padding-block: 12px;
+    gap: 8px;
+  }
+  #screen-tools {
+    margin-block: -2px 12px;
+  }
+  .table-key {
+    margin-bottom: 6px;
+  }
+  .filters .switch {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .filters .switch button {
+    padding: 4px 2px;
+    min-height: 36px;
+    font-size: 0.8rem;
+    line-height: 1.25;
+    white-space: normal;
+  }
+  #table :is(th, td) {
+    padding-inline: 8px;
+  }
+  #table :is(th, td):first-child {
+    width: 42px;
+    padding-inline: 4px;
+  }
+  #table :is(th, td):nth-child(2) {
+    padding-inline: 5px;
+  }
+  #table .identity {
+    gap: 7px;
+    max-width: clamp(84px, 30vw, 140px);
+  }
+  #table .scroll {
+    scroll-padding-inline-start: min(30vw + 12px, 152px);
+  }
+}
+@media (max-width: 380px) {
+  nav a[href='#portfolio'] {
+    text-transform: capitalize;
+  }
+  .nav-paper,
+  #table .identity .logo {
+    display: none;
+  }
+  #table .identity {
+    max-width: 24vw;
+  }
+  #table :is(th, td) {
+    padding-inline: 5px;
+    font-size: 0.8rem;
+  }
+}
 @media (max-width: 372px) {
   nav {
     overflow-x: auto;
-    gap: 10px;
+    gap: 5px;
     scrollbar-width: thin;
   }
   nav a {

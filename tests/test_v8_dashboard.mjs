@@ -208,6 +208,46 @@ test('Screener sorts gainers and losers by percentage from the most extreme firs
   }
 })
 
+test('Skipping the header preserves the active view and focuses its content', async () => {
+  const main = await run('skip')
+  screener()
+  const events = []
+  main.focus = () => events.push('focus')
+  main.scrollIntoView = () => events.push('scroll')
+  element('.skip').onclick({ preventDefault: () => events.push('prevent') })
+  assert.deepEqual(events, ['prevent', 'focus', 'scroll'])
+  assert.equal(location.hash, '#screener')
+})
+
+test('Search arrows move between results and return to the input without picking a stock', async () => {
+  await run('search-keys')
+  click({ action: 'search' })
+  const input = element('#find')
+  const box = element('.results')
+  const events = []
+  input.focus = () => events.push('input')
+  const first = { focus: () => events.push('first'), click: () => events.push('open') }
+  const second = { focus: () => events.push('second') }
+  box.querySelector = () => first
+  const a = { querySelector: () => first }
+  const b = { querySelector: () => second, previousElementSibling: a }
+  a.nextElementSibling = b
+  function arrow(key, row) {
+    const event = { key, target: { closest: () => row }, preventDefault() {} }
+    if (row) box.onkeydown(event)
+    else input.onkeydown(event)
+  }
+  arrow('ArrowDown')
+  arrow('ArrowDown', a)
+  arrow('ArrowDown', b)
+  arrow('ArrowUp', b)
+  arrow('ArrowUp', a)
+  input.onkeydown({ key: 'Enter', isComposing: true })
+  assert.deepEqual(events, ['first', 'second', 'first', 'input'])
+  input.onkeydown({ key: 'Enter' })
+  assert.equal(events.at(-1), 'open')
+})
+
 test('New companies are searchable by name, ticker and alias in both search views', async () => {
   await run('aliases')
   screener()
