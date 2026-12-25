@@ -16,11 +16,12 @@ const ny = new Intl.DateTimeFormat('en-US', {
   month: '2-digit',
   day: '2-digit',
 })
-function onDay(ms, day) {
-  if (!Number.isSafeInteger(ms) || ms <= 0 || ms > 8.64e15) return false
+function easternDay(ms) {
+  if (!Number.isSafeInteger(ms) || ms <= 0 || ms > 8.64e15) return ''
   const parts = Object.fromEntries(ny.formatToParts(ms).map(({ type, value }) => [type, value]))
-  return day === parts.year + '-' + parts.month + '-' + parts.day
+  return parts.year + '-' + parts.month + '-' + parts.day
 }
+const onDay = (ms, day) => day === easternDay(ms)
 const intraday = (q) => q.kind === 'manual' || q.kind === 'personal'
 function validQuote(q) {
   if (!q || !goodDay(q.asof) || !Number.isFinite(q.price) || q.price <= 0) return false
@@ -143,6 +144,73 @@ export function ledger(receipts) {
     account.trades.push({ ticker: name, side, shares, price, date, ...details, ...fill })
   }
   return account
+}
+
+const format = 'stockpulse-practice'
+const byteLimit = 2 * 1024 * 1024
+const tradeLimit = 10_000
+const legacyFields = ['ticker', 'side', 'shares', 'price', 'date']
+const timedFields = [...legacyFields, 'kind', 'asof', 'at', 'placed']
+function exactKeys(value, keys) {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    Object.keys(value).length === keys.length &&
+    keys.every((key) => Object.hasOwn(value, key))
+  )
+}
+
+// Only save the inputs to ledger(). Never serialize storage, feed state,
+// arbitrary extra fields or derived values such as balances and fees.
+export function practiceBackup(receipts) {
+  if (!Array.isArray(receipts) || !receipts.length || receipts.length > tradeLimit) return null
+  const book = ledger(receipts)
+  if (!book) return null
+  const trades = book.trades.map((trade) =>
+    Object.fromEntries((trade.kind ? timedFields : legacyFields).map((key) => [key, trade[key]])),
+  )
+  const json = JSON.stringify({ format, version: 1, trades })
+  // All allowed receipt fields contain ASCII only.
+  return json.length <= byteLimit ? json : null
+}
+
+export async function readPracticeBackup(file, now = Date.now()) {
+  if (
+    !file ||
+    typeof file.name !== 'string' ||
+    !/\.json$/i.test(file.name) ||
+    !Number.isSafeInteger(file.size) ||
+    file.size < 1 ||
+    file.size > byteLimit
+  )
+    return null
+  try {
+    const bytes = await file.arrayBuffer()
+    if (bytes.byteLength !== file.size) return null
+    const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    if (
+      !exactKeys(data, ['format', 'version', 'trades']) ||
+      data.format !== format ||
+      data.version !== 1 ||
+      !Array.isArray(data.trades) ||
+      !data.trades.length ||
+      data.trades.length > tradeLimit
+    )
+      return null
+    // Legacy receipts predate intraday orders. Once timestamps appear,
+    // a legacy row must not be used to bypass the placement-time check.
+    let hasTimes = false
+    for (const trade of data.trades) {
+      if (trade?.kind !== undefined) hasTimes = true
+      if (!exactKeys(trade, hasTimes ? timedFields : legacyFields) || trade.placed > now)
+        return null
+    }
+    const book = ledger(data.trades)
+    return book && book.date <= easternDay(now) ? data.trades : null
+  } catch {
+    return null
+  }
 }
 
 function coversFill(last, quote) {

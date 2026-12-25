@@ -1,6 +1,8 @@
 # Core packages used by the agent and the price/backtesting scripts.
-# Versions should be pinned after testing the exported Agent Studio code.
-google-adk
+# Portable input. On Linux x86-64 with Python 3.13 install requirements.lock
+# using --only-binary=:all: --require-hashes in a separate environment.
+# AgentRegistry imports all three optional integrations in this export.
+google-adk[a2a,agent-identity,mcp]
 google-genai
 google-cloud-bigquery
 pandas

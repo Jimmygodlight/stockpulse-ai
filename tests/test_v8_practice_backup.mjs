@@ -1,0 +1,208 @@
+import assert from 'node:assert/strict'
+import { resolveObjectURL } from 'node:buffer'
+import test from 'node:test'
+import { ledger, practiceBackup, readPracticeBackup } from '../v8/public/practice.js'
+
+globalThis.ResizeObserver = class {}
+const { createPractice, practiceStorageKey } = await import('../v8/public/practice-view.js')
+const now = Date.parse('2026-12-23T15:30:00Z')
+const buy = { ticker: 'AAPL', side: 'buy', shares: 3, price: 100, date: '2026-12-21' }
+const sell = {
+  ...buy,
+  date: '2026-12-23',
+  side: 'sell',
+  price: 110,
+  shares: 2,
+  kind: 'personal',
+  asof: '2026-12-23',
+  at: now - 1000,
+  placed: now,
+}
+const file = (text) => new File([text], 'practice.json', { type: 'application/json' })
+
+test('Only receipt inputs survive backup and ledger replay, including legacy trades', async () => {
+  const receipts = [buy, sell]
+  const saved = practiceBackup([
+    { ...buy, note: 'private' },
+    { ...sell, key: 'private', cash: 42 },
+  ])
+  assert.doesNotMatch(saved, /private|cash|balance|fee|key|note/)
+  assert.deepEqual(await readPracticeBackup(file(saved), now), receipts)
+  assert.deepEqual(ledger(await readPracticeBackup(file(saved), now)), ledger(receipts))
+  assert.equal(practiceBackup([]), null)
+  assert.equal(practiceBackup([sell]), null)
+})
+
+test('Only supported files, schema and chronologically valid, affordable trades can be restored', async () => {
+  const valid = JSON.parse(practiceBackup([buy, sell]))
+  for (const data of [
+    null,
+    [],
+    { ...valid, version: 2 },
+    { ...valid, format: 'other' },
+    { ...valid, watch: [] },
+    ...[
+      [],
+      [null],
+      [sell],
+      [{ ...buy, ticker: '<A>' }],
+      [{ ...buy, shares: 1000 }],
+      [{ ...buy, shares: '3' }],
+      [{ ...buy, balance: 9 }],
+      [{ ...buy, date: '2026-12-24' }],
+      [buy, { ...sell, placed: now + 1 }],
+      [buy, { ...sell, at: null }],
+      [buy, { ...sell, shares: 4 }],
+      [buy, { ...sell, asof: '2026-12-24' }],
+      [buy, sell, { ...buy, date: sell.date }],
+      Array(10001).fill(null),
+    ].map((trades) => ({ ...valid, trades })),
+  ]) {
+    assert.equal(await readPracticeBackup(file(JSON.stringify(data)), now), null)
+  }
+  for (const f of [
+    file(''),
+    file('{bad'),
+    file(new Uint8Array([255, 0])),
+    new File([JSON.stringify(valid)], 'practice.csv'),
+    { name: 'bad.json', size: 2, arrayBuffer: async () => Promise.reject(new Error('unreadable')) },
+  ])
+    assert.equal(await readPracticeBackup(f, now), null)
+
+  let reads = 0
+  const tooLarge = { name: 'big.json', size: 2 * 1024 * 1024 + 1, arrayBuffer: () => reads++ }
+  assert.equal(await readPracticeBackup(tooLarge, now), null)
+  assert.equal(reads, 0)
+})
+
+function fixture(t) {
+  t.mock.method(Date, 'now', () => now)
+  const state = { saved: [buy], writes: 0, canSave: true }
+  const nodes = new Map()
+  function el(id) {
+    if (!nodes.has(id)) nodes.set(id, { isConnected: true, focus() {} })
+    return nodes.get(id)
+  }
+  const dlg = {
+    open: false,
+    close() {
+      this.open = false
+    },
+    querySelector: el,
+  }
+  const app = createPractice({
+    dlg,
+    get: () => structuredClone(state.saved),
+    save(key, value) {
+      assert.equal(key, practiceStorageKey)
+      state.writes++
+      if (state.canSave) state.saved = structuredClone(value)
+      return state.canSave
+    },
+    modal(html) {
+      dlg.open = true
+      state.html = html
+    },
+    notify(message) {
+      state.message = message
+    },
+    redraw() {},
+    icon: () => '',
+    quotes: () => ({}),
+  })
+  assert.match(app.dashboard(), /Back up or restore/)
+  app.start({ querySelector: (id) => (id === '#practice-backup' ? el(id) : null) })
+  el('#practice-backup').onclick()
+  const select = (f = file(practiceBackup([buy, sell]))) => {
+    el('#restore-file').files = [f]
+    return el('#restore-file').onchange()
+  }
+  return { dlg, el, state, select, app }
+}
+
+test('Downloading a backup creates a local JSON blob, revokes it and keeps browser state', async (t) => {
+  const { el, state } = fixture(t)
+  const prior = globalThis.document
+  t.after(() => {
+    if (prior) globalThis.document = prior
+    else delete globalThis.document
+  })
+  let blob, href
+  globalThis.document = {
+    createElement(tag) {
+      assert.equal(tag, 'a')
+      return {
+        click() {
+          assert.equal(this.download, 'stockpulse-practice.json')
+          href = this.href
+          blob = resolveObjectURL(href)
+        },
+      }
+    },
+  }
+  t.mock.method(globalThis, 'setTimeout', (callback) => callback())
+  el('#save-backup').onclick()
+  assert.equal(resolveObjectURL(href), undefined)
+  assert.equal(blob.type, 'application/json')
+  assert.deepEqual(await readPracticeBackup(file(blob)), [buy])
+  assert.equal(state.writes, 0)
+})
+
+test('The preview cannot write to the account until confirmed, and cancellation preserves it', async (t) => {
+  const { state, select, dlg, el } = fixture(t)
+  await select()
+  assert.match(state.html, /Restore practice trades/)
+  assert.doesNotMatch(state.html, /2 trades|9,919.74/)
+  assert.equal(el('#restore-count').textContent, '2 trades')
+  assert.equal(el('#restore-cash').textContent, '$9,919.74')
+  assert.equal(el('#restore-open').textContent, '1')
+  assert.match(el('#restore-date').textContent, /Dec/)
+  assert.equal(state.writes, 0)
+  dlg.close()
+  el('#restore-confirm').onclick()
+  assert.equal(state.writes, 0)
+  assert.deepEqual(state.saved, [buy])
+})
+
+test('Restoration touches only the practice account and applies exactly once', async (t) => {
+  const { state, select, dlg, el } = fixture(t)
+  await select()
+  el('#restore-confirm').onclick()
+  el('#restore-confirm').onclick()
+  assert.equal(state.writes, 1)
+  assert.equal(dlg.open, false)
+  assert.deepEqual(state.saved, [buy, sell])
+})
+
+test('A cross-tab change prevents replacement', async (t) => {
+  const { state, select, el } = fixture(t)
+  await select()
+  state.saved = []
+  el('#restore-confirm').onclick()
+  assert.equal(state.writes, 0)
+  assert.match(state.message, /another tab/)
+  assert.deepEqual(state.saved, [])
+})
+
+test('A failed write leaves the original book visible in the tab', async (t) => {
+  const { state, select, el, app } = fixture(t)
+  state.canSave = false
+  await select()
+  el('#restore-confirm').onclick()
+  assert.equal(state.writes, 1)
+  assert.deepEqual(state.saved, [buy])
+  assert.doesNotMatch(app.dashboard(), /Session only|\$9,919.74/)
+  assert.match(state.message, /unchanged/)
+})
+
+test('Invalid files and delayed reads cannot open an unwanted confirmation', async (t) => {
+  const { state, select, el, dlg } = fixture(t)
+  await select(file('[]'))
+  assert.match(el('#restore-result').textContent, /valid/)
+  assert.doesNotMatch(state.html, /restore-confirm/)
+  const read = select()
+  dlg.close()
+  await read
+  assert.doesNotMatch(state.html, /restore-confirm/)
+  assert.equal(state.writes, 0)
+})

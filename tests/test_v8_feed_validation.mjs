@@ -93,3 +93,42 @@ test('Backtest counts, costs and chart values have to be finite numbers on align
   }
   assert.equal(validHistory(null), false)
 })
+
+test('Bounded feed reads count decoded bytes and cancel excessive or malformed streams', async () => {
+  const { readJson } = await import('../v8/public/feed-validation.js')
+  const bytes = new TextEncoder().encode('["Δ"]')
+  let cancelled = false
+  const chunked = (chunks, declared) =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(chunk)
+        },
+        cancel() {
+          cancelled = true
+        },
+      }),
+      { headers: { 'Content-Length': String(declared) } },
+    )
+  const split = new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, 3))
+        controller.enqueue(bytes.slice(3))
+        controller.close()
+      },
+    }),
+  )
+  assert.deepEqual(await readJson(split, bytes.length), ['Δ'])
+  for (const response of [
+    chunked([bytes], 500),
+    chunked([bytes.slice(0, 2), bytes.slice(2)], 2),
+    chunked([Uint8Array.of(255)], 1),
+  ]) {
+    cancelled = false
+    await assert.rejects(readJson(response, bytes.length - 1), /Invalid feed/)
+    assert.equal(cancelled, true)
+    assert.equal(response.body.locked, false)
+  }
+  await assert.rejects(readJson(new Response('private message')), { message: 'Invalid feed' })
+})

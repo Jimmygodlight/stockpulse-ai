@@ -74,6 +74,30 @@ test('Unauthenticated local fixture does not reach the provider or get cached', 
   assert.match(response.headers.get('Cache-Control'), /no-store/)
   assert.equal(response.headers.has('Access-Control-Allow-Origin'), false)
 })
+test('The bundled Worker limits the relay across requests without blocking dashboard files', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1 })
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 401 }))
+  const connect = () =>
+    call('/api/quotes', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://stockpulse.test',
+        'Content-Type': 'application/json',
+        'X-TD-APIKEY': 'fixture-key-local-only',
+      },
+      body: JSON.stringify({ symbols: ['AAPL'] }),
+    })
+  for (let i = 0; i < 48; i++) assert.equal((await connect()).status, 502)
+  const busy = await connect()
+  assert.equal(fetch.mock.callCount(), 48)
+  assert.equal(busy.status, 429)
+  assert.equal(busy.headers.get('Retry-After'), '3')
+  assert.match(busy.headers.get('Cache-Control'), /no-store/)
+  assert.equal(busy.headers.get('X-Frame-Options'), 'DENY')
+  assert.equal(await busy.text(), '')
+  assert.equal((await call('/')).status, 200)
+  assert.equal((await call('/app.js')).status, 200)
+})
 test('Only an HTTPS relay-enabled build can show the optional streaming control', (t) => {
   const old = { document: globalThis.document, location: globalThis.location }
   t.after(() => Object.assign(globalThis, old))

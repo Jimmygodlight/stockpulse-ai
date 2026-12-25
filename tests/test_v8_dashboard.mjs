@@ -95,9 +95,9 @@ async function run(
     const published = url.startsWith('https:')
     if (url.endsWith('market.json')) {
       if (noMarket || (published && !remoteMarket)) return { ok: false }
-      return { ok: true, json: () => (published ? remoteMarket : read(url)) }
+      return Response.json(published ? remoteMarket : read(url))
     }
-    return { ok: true, json: () => (published ? revision : read(url)) }
+    return Response.json(published ? revision : read(url))
   }
   await import(new URL('app.js?case=' + id, files))
   await new Promise(setImmediate)
@@ -609,7 +609,7 @@ test('Header separates verified prices from an older forecast and tracks indepen
   const poll = async (market, forecast) => {
     globalThis.fetch = async (url) => {
       const file = url.endsWith('market.json') ? market : forecast
-      return file ? { ok: true, json: () => file } : { ok: false }
+      return file ? Response.json(file) : { ok: false }
     }
     await window.pollFeeds()
   }
@@ -929,19 +929,16 @@ test('A personal feed reprices holdings on the minute and blocks stale order con
     if (new URL(url, 'https://stockpulse.invalid').origin !== 'https://api.twelvedata.com')
       return prior(url, opts)
     requests.push(url)
-    return {
-      ok: true,
-      json: async () => ({
-        symbol: 'AAPL',
-        currency: 'USD',
-        exchange: 'NASDAQ',
-        mic_code: 'XNGS',
-        datetime: '2026-12-23',
-        last_quote_at: Math.floor(now / 1000),
-        close: requests.length === 1 ? '100' : '110',
-        previous_close: '95',
-      }),
-    }
+    return Response.json({
+      symbol: 'AAPL',
+      currency: 'USD',
+      exchange: 'NASDAQ',
+      mic_code: 'XNGS',
+      datetime: '2026-12-23',
+      last_quote_at: Math.floor(now / 1000),
+      close: requests.length === 1 ? '100' : '110',
+      previous_close: '95',
+    })
   }
   t.after(() => {
     globalThis.fetch = prior
@@ -1014,4 +1011,72 @@ test('Only valid unique saved tickers render and malformed local theme preferenc
   assert.equal(document.documentElement.dataset.theme, 'dark')
   assert.equal(main.innerHTML.match(/data-chart="AAPL"/g)?.length, 1)
   assert.doesNotMatch(main.innerHTML, /data-chart="NVDA"|not-listed|\$999\.93/)
+})
+
+test('Every watchlist row is a stock permalink with quote, analysis, and practice actions', async () => {
+  const main = await run('stock-page')
+  for (const t of ['AAPL', 'NVDA', 'TSLA', 'META', 'GOOGL']) {
+    assert.match(
+      main.innerHTML,
+      new RegExp(`<a class="watch-row" href="#stock/${t}"[^>]*>.*?data-format="watch".*?</a>`),
+    )
+  }
+  click({ watchRange: '1W' })
+  const rows = element('.watch-rows')
+  rows.scrollTop = 94
+  location.hash = '#stock/NVDA'
+  window.onhashchange()
+  assert.match(document.title, /NVDA/)
+  assert.match(main.innerHTML, /<h1>NVDA<\/h1>/)
+  assert.match(main.innerHTML, /data-period="1W" aria-pressed="true"/)
+  assert.match(main.innerHTML, /NVDA close in USD/)
+  assert.match(main.innerHTML, /data-spot="NVDA" data-format="detail"/)
+  assert.match(main.innerHTML, /data-practice="NVDA"/)
+  assert.match(main.innerHTML, /data-action="stockAlert"/)
+  assert.match(main.innerHTML, /Price performance/)
+  assert.match(main.innerHTML, /href="#overview"/)
+  click({ period: '3M' })
+  assert.match(main.innerHTML, /data-period="3M" aria-pressed="true"/)
+  click({ study: 'sma50' })
+  assert.match(main.innerHTML, /data-study="sma50" aria-pressed="true"/)
+  click({ period: '1D' })
+  assert.match(main.innerHTML, /Delayed quotes/)
+  assert.equal(timers.size, 1)
+  rows.scrollTop = 0
+  location.hash = '#overview'
+  window.onhashchange()
+  assert.equal(timers.size, 0)
+  assert.match(main.innerHTML, /data-watch-range="1W" aria-pressed="true"/)
+  assert.equal(rows.scrollTop, 94)
+  assert.match(main.innerHTML, /currently SPY/)
+})
+
+test('Stock links resolve only known listings and retain their own ticker after another dialog', async () => {
+  const main = await run('stock-link')
+  location.hash = '#stock/aapl'
+  window.onhashchange()
+  assert.match(main.innerHTML, /<h1>AAPL<\/h1>/)
+  assert.equal(main.innerHTML.includes('data-practice="aapl"'), false)
+  assert.match(main.innerHTML, /data-practice="AAPL"/)
+  assert.match(main.innerHTML, /data-period="1M" aria-pressed="true"/)
+  click({ stock: 'NVDA' })
+  element('dialog').close()
+  click({ period: '1W' })
+  assert.match(main.innerHTML, /AAPL close in USD/)
+  click({ action: 'stockChart' })
+  assert.equal(location.hash, 'overview')
+  location.hash = '#overview'
+  window.onhashchange()
+  assert.match(main.innerHTML, /currently AAPL/)
+  for (const fragment of [
+    '#stock/no-such-symbol',
+    '#stock/constructor',
+    '#stock/AAPL/extra',
+    '#stock/%',
+  ]) {
+    location.hash = fragment
+    window.onhashchange()
+    assert.match(main.innerHTML, /Market overview/)
+    assert.doesNotMatch(main.innerHTML, /class="stock-page"/)
+  }
 })

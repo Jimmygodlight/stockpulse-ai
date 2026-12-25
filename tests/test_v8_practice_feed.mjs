@@ -475,9 +475,8 @@ test('A screen refresh waits for an in-flight ticket lookup without consuming an
   assert.equal(feed.info().available, 0)
 })
 
-const chartReply = (symbol = 'ABC') => ({
-  ok: true,
-  json: async () => ({
+const chartReply = (symbol = 'ABC') =>
+  Response.json({
     meta: {
       symbol,
       interval: '1min',
@@ -487,8 +486,7 @@ const chartReply = (symbol = 'ABC') => ({
       mic_code: 'XNGS',
     },
     values: [{ datetime: '2026-12-23 11:59:00', close: '999' }],
-  }),
-})
+  })
 test('Only an explicit chart request fetches bars, sharing quota and identical calls without repricing trades', async () => {
   let now = noon,
     requests = 0

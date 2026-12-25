@@ -1,0 +1,4 @@
+# Optional Linux x86-64 Python 3.12 Cloud Run job, separate from V8.
+-r ../requirements-forecast.txt
+google-cloud-storage>=3,<4
+tzdata

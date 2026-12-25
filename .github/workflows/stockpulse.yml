@@ -13,16 +13,21 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: stockpulse-v8-journal
   cancel-in-progress: false
 
 jobs:
-  close:
+  prepare:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 55
+    outputs:
+      base: ${{ steps.base.outputs.commit }}
+      attempt: ${{ github.run_attempt }}
+      market: ${{ steps.market.outcome }}
+      model: ${{ steps.model.outcome }}
     env:
       MARKET_ONLY: ${{ inputs.market_only || github.event.schedule == '40 22 * * 1-5' }}
       OPENBLAS_NUM_THREADS: '1'
@@ -32,35 +37,25 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: base
         with:
           ref: v8-data
           path: published
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
           cache: pip
           cache-dependency-path: requirements-forecast.lock
-      - run: python -m pip install --only-binary=:all: --require-hashes -r requirements-forecast.lock
-      - name: Configure the daily data branch
-        working-directory: published
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-      # Retry at the nightly model run. Either feed can publish independently.
-      - name: Refresh and publish US market movers
+      - run: |
+          python -m pip install --only-binary=:all: --require-hashes -r requirements-forecast.lock
+      - name: Refresh US market movers
         id: market
         continue-on-error: true
-        # Allow batched backup quotes and individual bar verification when
-        # Nasdaq still labels the table with an earlier session.
         timeout-minutes: 14
         run: |
           python -m v8.discover --output published/market.json
-          cd published
-          git add -- market.json
-          if ! git diff --cached --quiet; then
-            git commit -m "Refresh US-listed quotes and daily movers"
-            git push origin HEAD:v8-data
-          fi
+          python -I v8/publication.py collect market
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: env.MARKET_ONLY != 'true'
         with:
@@ -68,22 +63,88 @@ jobs:
           key: daily-prices-v1-${{ github.run_id }}
           restore-keys: daily-prices-v1-
       - name: Update prices and freeze the previous session
+        id: model
         if: env.MARKET_ONLY != 'true'
+        continue-on-error: true
+        timeout-minutes: 35
         env:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-        run: python -m v8 --refresh --record --journal published/journal --output published/data.json
-      - name: Publish only the validated feed and journal
-        if: env.MARKET_ONLY != 'true'
+        run: |
+          python -m v8 --refresh --record --journal published/journal --output published/data.json
+          unset SEC_USER_AGENT
+          python -I v8/publication.py collect model
+      - name: Require at least one successful feed
+        if: steps.market.outcome != 'success' && steps.model.outcome != 'success'
+        run: exit 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: feeds-${{ github.run_attempt }}
+          path: |
+            outgoing/market.json
+            outgoing/data.json
+            outgoing/decision.json
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      # No package installs, caches, provider credentials or code from the artifact.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: current
+        with:
+          ref: v8-data
+          path: published
+          persist-credentials: false
+      - name: Stop if the data branch changed during the refresh
+        if: '!needs.prepare.outputs.base || steps.current.outputs.commit != needs.prepare.outputs.base'
+        run: exit 1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: feeds-${{ needs.prepare.outputs.attempt }}
+          path: incoming/
+          digest-mismatch: error
+      - name: Validate and stage market prices
+        id: market
+        if: needs.prepare.outputs.market == 'success'
+        continue-on-error: true
+        run: python3 -I v8/publication.py stage market
+      - name: Validate and stage the model and its one dated observation
+        id: model
+        if: needs.prepare.outputs.model == 'success'
+        continue-on-error: true
+        run: python3 -I v8/publication.py stage model
+      - name: Commit only accepted paths
+        id: commit
+        if: steps.market.outcome == 'success' || steps.model.outcome == 'success'
         working-directory: published
         run: |
-          git add -- data.json
-          if test -d journal; then git add -- journal; fi
           if ! git diff --cached --quiet; then
-            git commit -m "Refresh StockPulse paper research for $(python -c 'import json; print(json.load(open("data.json"))["asof"])')"
-            git push origin HEAD:v8-data
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Refresh validated StockPulse daily feeds'
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
           fi
-      - name: Report any market refresh failure
-        if: ${{ !cancelled() && steps.market.outcome == 'failure' }}
+      - name: Push the data branch without storing credentials
+        if: steps.commit.outputs.changed == 'true'
+        working-directory: published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: git -c credential.helper='!gh auth git-credential' push origin HEAD:refs/heads/v8-data
+      - name: Report partial failures after publishing the independent feed
+        if: >-
+          steps.market.outcome != 'success' ||
+          (needs.prepare.outputs.model != 'skipped' && steps.model.outcome != 'success')
         run: |
-          echo "::error::US market refresh failed. See the market movers step for details."
+          echo "::error::Some daily updates failed. See the preparation and validation steps."
           exit 1

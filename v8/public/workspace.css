@@ -923,3 +923,167 @@ footer > span {
     display: none;
   }
 }
+
+/* Linked watchlist quotes keep the dashboard's price and chart conventions. */
+.stock-path,
+.stock-actions,
+.stock-on-chart,
+.stock-summary h2,
+.stock-summary dl div {
+  display: flex;
+  align-items: center;
+}
+.stock-path {
+  margin: 20px 0 16px;
+  gap: 12px;
+  font-size: 0.9375rem;
+  color: var(--sub);
+  overflow-wrap: anywhere;
+}
+.stock-path a,
+.stock-on-chart {
+  color: var(--purple);
+  font-weight: 560;
+}
+.stock-path a:hover,
+.stock-on-chart:hover {
+  text-decoration: underline;
+}
+.stock-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(350px, 31%);
+  gap: var(--gap);
+}
+.stock-chart {
+  min-height: var(--height);
+  background: linear-gradient(130deg, #8e99ff05, transparent 58%), var(--panel);
+}
+.stock-chart .quote-name h1 {
+  font-size: 1.42rem;
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+.stock-chart .quote {
+  min-height: inherit;
+}
+.stock-chart .day-view {
+  min-height: 520px;
+}
+.stock-summary {
+  padding: var(--pad);
+  display: flex;
+  flex-direction: column;
+}
+.stock-summary h2,
+.stock-summary dl div {
+  justify-content: space-between;
+}
+.stock-summary h2 span,
+.stock-summary p,
+.stock-spot small {
+  font-size: 0.875rem;
+  color: var(--muted);
+  font-weight: 450;
+}
+.stock-summary h2 span {
+  letter-spacing: 0.05em;
+}
+.stock-spot {
+  margin: 12px 0 14px;
+  font-weight: 570;
+}
+.stock-spot strong {
+  font-size: 1.75rem;
+  letter-spacing: -0.035em;
+  margin-right: 0.4rem;
+}
+.stock-spot small {
+  display: block;
+}
+.stock-summary dl {
+  margin: 0;
+  color: var(--sub);
+  font-size: 0.9375rem;
+}
+.stock-summary dl div {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.stock-summary dd {
+  color: var(--text);
+  font-weight: 560;
+  margin: 0;
+}
+.stock-summary p {
+  padding: 6px 0 18px;
+  margin-bottom: auto;
+}
+.stock-actions {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.stock-actions button {
+  justify-content: center;
+  min-height: 42px;
+  padding: 8px 10px;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  flex: 1 1 auto;
+}
+.stock-on-chart {
+  justify-content: center;
+  margin-top: 12px;
+  min-height: 30px;
+  font-size: 0.875rem;
+  gap: 7px;
+}
+.stock-on-chart .icon {
+  width: 17px;
+  height: 17px;
+}
+.stock-research {
+  margin-block: var(--gap);
+}
+.stock-research .insight {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+.stock-research .forecast-panel {
+  border-bottom: 0;
+}
+.stock-research .forecast-kicker {
+  padding-right: 0;
+}
+.stock-research .inset {
+  margin-block: var(--pad);
+}
+.stock-research .inset .caption {
+  padding: 0;
+}
+@media (max-width: 1070px) {
+  .stock-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stock-chart:has(.short-view) {
+    min-height: 0;
+  }
+  .stock-summary dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+}
+@media (max-width: 690px) {
+  .stock-summary dl {
+    display: block;
+  }
+  .stock-chart .day-view {
+    min-height: 590px;
+  }
+  .stock-path {
+    font-size: 0.875rem;
+  }
+  .stock-research .horizons {
+    grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  }
+}

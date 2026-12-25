@@ -1,3 +1,4 @@
+import { readJson } from './feed-validation.js'
 import { session } from './session.js'
 
 const windowMs = 20 * 60_000
@@ -94,7 +95,7 @@ async function providerData(
       referrerPolicy: 'no-referrer',
       headers: { Authorization: 'apikey ' + key },
     })
-    if (response.ok) row = await response.json()
+    if (response.ok) row = await readJson(response, chart ? 1024 * 1024 : 64 * 1024)
   } catch {
     // Do not relay the exception, provider text, headers or request details.
     throw failure('unavailable')

@@ -2039,7 +2039,7 @@ dialog.quick-quote {
   padding: 5px 9px;
   border-radius: 7px;
 }
-.watch-row[aria-pressed='true'] {
+.watch-row[data-selected='true'] {
   background: color-mix(in srgb, var(--soft) 70%, var(--panel));
   box-shadow: inset 3px 0 var(--purple);
 }

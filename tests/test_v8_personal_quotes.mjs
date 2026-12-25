@@ -15,11 +15,7 @@ const row = {
   close: '119.81723',
   previous_close: '119.50000',
 }
-const response = (body, status = 200) => ({
-  ok: status === 200,
-  status,
-  json: async () => body,
-})
+const response = (body, status = 200) => Response.json(body, { status })
 const read = (edits, ticker = 'ABC') =>
   fetchQuote(ticker, key, { now: instant, request: async () => response({ ...row, ...edits }) })
 
@@ -130,7 +126,7 @@ test('Provider errors, malformed JSON and aborts expose only sanitized messages'
     ['unavailable', async () => response({ message: key }, 403)],
     ['limit', async () => response({ code: 429, status: 'error', message: key })],
     ['unavailable', async () => Promise.reject(new Error(key))],
-    ['unavailable', async () => ({ ok: true, json: () => JSON.parse(key) })],
+    ['unavailable', async () => new Response(key)],
     ['unavailable', async () => response(row), signal],
   ]) {
     await assert.rejects(
@@ -175,7 +171,8 @@ test('Relay safe rate-limit wait times without provider text', async () => {
     [key, null],
   ]) {
     const request = async () => ({
-      ...response(null, 429),
+      status: 429,
+      ok: false,
       headers: new Headers({ 'Retry-After': value }),
     })
     await assert.rejects(
