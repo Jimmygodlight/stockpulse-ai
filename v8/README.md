@@ -41,7 +41,7 @@ Choose **Connect quotes** on any page and enter a personal [Twelve Data](https:/
 - **Enable streaming where supported** opts in to updates for up to six supported symbols. The app can fall back to minute checks. Coverage, delays and quotas depend on your plan and the exchange.
 - Open a ticker from the quote strip and choose **1D chart · My feed** to request completed one-minute bars. The chart checks each minute while open during regular hours. **Observed quotes only** means the chart uses samples collected in this tab. Gaps indicate missing prices. Practice orders use a separate quote.
 
-**The key stays in tab memory until disconnect or reload.** The app sends the requested symbols and key directly to Twelve Data, using the authorization header for REST requests. AAPL may be used to check coverage. Streaming includes the key in the secure WebSocket (WSS) URL, which may appear in diagnostic logs. Remove sensitive details before sharing logs. Never enter brokerage credentials.
+**Minute checks go directly to Twelve Data.** The app sends your key in a request header and may use AAPL to check coverage. The key stays in tab memory until disconnect or reload. Enabling streaming also sends the key and up to six symbols through the StockPulse server to Twelve Data. Streaming is off by default and unavailable on GitHub Pages. Never enter brokerage credentials. If you used streaming before v8.1.0, rotate that key as a precaution. See [Security and privacy](../SECURITY.md).
 
 ### Practice accounting
 
@@ -114,9 +114,11 @@ The [GitHub Actions workflow](../.github/workflows/stockpulse.yml) runs from `ma
 
 - **To refresh company filings**, add a repository secret called `SEC_USER_AGENT` in [Settings → Secrets and variables → Actions](https://github.com/Jimmygodlight/stockpulse-ai/settings/secrets/actions). Use your name or organization followed by your contact email. It goes to SEC EDGAR in the request header. Never put it in the public feed. Without this secret the job keeps prior ratios, initially through December 11, 2026. New records stop when the newest usable filing exceeds 90 days of age, after March 11, 2027 with the initial file. Individual company data can age out earlier.
 - **If a run fails**, check which feed failed on the Actions page. One feed can publish while the other retains its previous close. Invalid or missing bars, incomplete requested SEC updates, an outdated calendar or a missed deadline can stop the model update. A delisting or ticker change may need a reviewed roster and policy migration. Retry temporary outages with **Run workflow** on `main` before the next open. Skipped sessions remain visible. No retrospective trades are fabricated.
-- **To pause**, disable the workflow in GitHub Actions. Hosting and the last valid snapshot remain available. The site uses a separate static deployment of `v8/public`. A new interface build requires redeploying those files. Daily data updates require no redeployment or Google Cloud VM.
+- **To pause**, disable the workflow in GitHub Actions. Hosting and the last valid snapshot remain available. Redeploy the interface separately when its code changes. Daily data updates require no redeployment or Google Cloud VM.
 
 ## Release checks
+
+For the hosted dashboard, run `node v8/hosting/build.mjs build/index.js` with Node.js 24 from the repository root. Use a fresh output path. Append the path to a directory containing verified `market.json` and `data.json` to replace the bundled snapshots. Scan the generated worker for secrets before deploying it to a compatible HTTPS host. For a static mirror, publish only `v8/public`. The mirror supports direct minute updates without the server relay.
 
 Run `python -m unittest discover -s tests -p 'test_v8*.py'` for the Python checks. With Node.js 24, run `node --test tests/test_v8*.mjs` to test feed revisions, navigation, market map sizing, study calculations, watchlist periods, screener filters, CSV exports, closing alerts and practice accounting offline.
 

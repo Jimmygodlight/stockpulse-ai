@@ -20,7 +20,7 @@ function percent(amount, base) {
   const fraction = (100 * amount) / base
   return fraction.toFixed(fraction && Math.abs(fraction) < 0.005 ? 4 : 2) + '%'
 }
-const key = 'practice-v1'
+export const practiceStorageKey = 'practice-v1'
 const hints = 'Whole shares · 0.05% fee each way · USD'
 const colors = ['var(--purple)', 'var(--blue)', '#25ac92', '#e89c39', '#d06ba2', '#6d93e1']
 function allocation(cash, values) {
@@ -59,9 +59,9 @@ export function createPractice({
   feed = createFeed(),
   monitor,
 }) {
-  let memory = get(key, [])
+  let memory = get(practiceStorageKey, [])
   let volatile = false
-  const latest = () => (volatile ? memory : get(key, memory))
+  const latest = () => (volatile ? memory : get(practiceStorageKey, memory))
   function commit(expected, receipts) {
     if (JSON.stringify(latest()) !== expected) {
       notify('Your account changed in another tab. Open the ticket again.')
@@ -70,7 +70,7 @@ export function createPractice({
       return false
     }
     memory = receipts
-    volatile = !save(key, receipts)
+    volatile = !save(practiceStorageKey, receipts)
     return true
   }
 

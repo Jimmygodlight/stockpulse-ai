@@ -4,7 +4,7 @@ import { startClock } from './refresh-clock.js'
 import { minuteChart } from './minutes.js'
 import { createFeed } from './practice-feed.js'
 import { createMonitor, leaders } from './monitor.js'
-import { createPractice } from './practice-view.js'
+import { createPractice, practiceStorageKey } from './practice-view.js'
 import { createAlerts } from './alerts.js'
 import { mountScreens, passesLimits } from './screens.js'
 import { studyControls, studySeries, toggleStudy } from './studies.js'
@@ -1358,7 +1358,7 @@ window.addEventListener('pagehide', () => {
   if (dlg.open) dlg.close()
 })
 window.addEventListener('storage', (e) => {
-  if (e.key === 'sp8.practice-v1' && page === 'practice') render()
+  if (e.key === 'sp8.' + practiceStorageKey && page === 'practice') render()
 })
 const actions = {
   alerts: () => alerts.open(),
