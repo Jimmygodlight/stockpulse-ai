@@ -1,0 +1,32 @@
+{
+  "version": "8",
+  "policy": "V6 volatility",
+  "asof": "2026-12-16",
+  "seed": "ae868ca6be98d39d3f6eb98499fdc7dc669d3d6f68b0072bfac2ad9558ae200e",
+  "horizon": 40,
+  "bps": 5,
+  "date": "2026-12-24",
+  "previous": "b2d518f1bf665fcdb9fb041314ce91adbcacb2c55ce1f8d7d1ffbf267a982674",
+  "captured_at": "2026-12-26T11:58:05.876759+00:00",
+  "v6": [
+    {
+      "ticker": "COP",
+      "weight": 0.2702612799256377,
+      "score": 0.6256978567121119,
+      "probability": 0.5410205011497499
+    },
+    {
+      "ticker": "NUE",
+      "weight": 0.2109565541358741,
+      "score": 0.6255904883954351,
+      "probability": 0.5590816349382824
+    },
+    {
+      "ticker": "WAT",
+      "weight": 0.26893395038758233,
+      "score": 0.6224831118756184,
+      "probability": 0.5430164719508874
+    }
+  ],
+  "sha256": "6c848d3eb6fed1720f622c1307b957a6419036f885233f9ae7b31b7f48b71d2f"
+}
