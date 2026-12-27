@@ -39,7 +39,7 @@ def main():
         if args.refresh:
             from .refresh import refresh
 
-            refresh(args.snapshot, roster)
+            refresh(args.snapshot, roster, record=args.record)
         build(args.snapshot, roster, args.journal, args.output, record=args.record)
         if args.explain_with:
             from .notes import enhance

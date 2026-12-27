@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createFeed } from '../v8/public/practice-feed.js'
+import { ledger, valueAccount } from '../v8/public/practice.js'
 
 const key = 'personal-test-fixture'
 const noon = Date.parse('2026-12-23T17:00Z')
@@ -55,6 +56,30 @@ test('An intraday mark covers a missing snapshot, expires and yields to a new cl
   assert.equal(feed.choose(stock, false).asof, daily.asof)
   now += minute
   assert.equal(feed.choose(stock, true).kind, 'snapshot')
+})
+
+test('Tickets and holdings agree when personal and daily prices share a closing bell', async () => {
+  const feed = createFeed({ now: () => close, request: async () => tick('ABC', close) })
+  const mark = (fill, quote) => {
+    const buy = { ...fill, date: daily.asof, side: 'buy', shares: 1, placed: close }
+    return valueAccount(ledger([buy]), { ABC: quote }, daily.asof).positions[0].quote
+  }
+  const snapshot = feed.choose(daily, false)
+  const verified = feed.choose(daily, true)
+  feed.connect(key)
+  await feed.load('ABC')
+  const personal = feed.choose(daily, false)
+  assert.equal(personal.kind, 'personal')
+  assert.equal(mark(snapshot, personal).price, personal.price)
+  assert.equal(mark(personal, snapshot).kind, 'fill')
+  assert.equal(mark(personal, verified).kind, 'close')
+  assert.equal(feed.choose(daily, true).kind, 'close')
+
+  feed.manual('ABC', '107')
+  const manual = feed.choose(daily, true)
+  assert.equal(manual.kind, 'manual')
+  assert.equal(mark(verified, manual).price, manual.price)
+  assert.equal(mark(manual, verified).kind, 'fill')
 })
 
 test('Manual prices override a personal quote until cleared or replaced by a newer close', async () => {

@@ -1,5 +1,6 @@
 import { requestDownload } from './download.js'
 import { readJson, validHistory, validModel } from './feed-validation.js'
+import { accepted, filingNotice, savedSnapshots, saveSnapshot } from './snapshots.js'
 import { session } from './session.js'
 import { startClock } from './refresh-clock.js'
 import { minuteChart } from './minutes.js'
@@ -13,15 +14,7 @@ import { mountHeatmap } from './heatmap.js'
 import { forecastWindow, scenarioRange, historicalRange, signalDrivers } from './forecast.js'
 import { expectedClose, watchFeeds } from './freshness.js'
 import { dayChart, intradayPage, intradayQuote, mountIntraday } from './intraday.js'
-import {
-  carryBenchmark,
-  validMarket,
-  change,
-  mergeQuotes,
-  movers,
-  matches,
-  relevance,
-} from './market.js'
+import { validMarket, change, mergeQuotes, movers, matches, relevance } from './market.js'
 import { chart, compareSeries, clearCharts, dateLabel, dollars, spark } from './charts.js'
 
 const $ = (selector) => document.querySelector(selector)
@@ -198,6 +191,7 @@ let checked = null
 let failed = false
 let marketVerified = false
 let modelVerified = false
+let benchmarkVerified = false
 let forecastDates
 let modelByTicker
 
@@ -229,7 +223,9 @@ function feedStatus() {
     notes.push(
       `${older.toLocaleString('en-US')} older ${older === 1 ? 'quote is' : 'quotes are'} excluded from daily movers.`,
     )
-  const waiting = failed || !checked || !target || modelLag || priceLag
+  const filings = filingNotice(data.filingsAsOf, target)
+  if (filings) notes.push(filings)
+  const waiting = failed || !checked || !target || modelLag || priceLag || filings
   const status = !checked
     ? 'Saved data'
     : failed
@@ -240,7 +236,9 @@ function feedStatus() {
           ? 'Forecast pending'
           : priceLag
             ? 'Prices pending'
-            : 'Up to date'
+            : filings
+              ? 'Filings due'
+              : 'Up to date'
   const title = checking
     ? 'Checking feeds'
     : 'Check daily updates' + (stamp ? ' · Last checked ' + stamp + ' ET' : '')
@@ -1298,8 +1296,8 @@ function method() {
     <h3>Data status</h3>
     <p>${marketFeed ? `${label(marketVerified)} · ${marketFeed.stocks.length.toLocaleString('en-US')} US listings from ${directorySource()} through ${dateLabel(marketFeed.asof)}. ${capNote()}` : 'US price directory unavailable. Showing the research list.'}
     ${label(modelVerified)} · ${byTicker.SPY?.benchmark ? 'Forecasts and model SPY' : 'Forecasts and SPY'} through ${dateLabel(data.asof)} use adjusted Yahoo Finance prices. Latest SEC filing used · ${dateLabel(data.filingsAsOf)}.</p>
-    <p>Price updates are scheduled at 22:40 UTC Monday–Friday. The forecast and a second price check run at 05:35 UTC Tuesday–Saturday. Jobs can run late. On holidays, the latest trading session remains in view.</p>
-    <p>While visible and online, StockPulse checks for new files every five minutes and when you return. If a check fails it keeps the last available data. ${stamp ? 'Last checked ' + stamp + ' ET.' : 'Checking the saved data against published files.'}</p>
+    <p>Price updates are scheduled at 22:40 UTC Monday–Friday. The forecast and a second price check run at 05:35 UTC Tuesday–Saturday. An 08:17 UTC check retries missing feeds before the next open. Jobs can run late. On holidays, the latest trading session remains in view. The exchange calendar uses published dates through 2029 and projected holidays and early closes through 2035.</p>
+    <p>While visible and online, StockPulse checks for new files every five minutes and when you return. If storage permits, this browser keeps one public copy of each feed for use during outages. Saved prices cannot trigger alerts without a successful check. ${stamp ? 'Last checked ' + stamp + ' ET.' : 'Checking the saved data against published files.'}</p>
     <details><summary>Prices, market indicators &amp; privacy</summary>
     <p>Nasdaq supplies US listings. If its close is late, we check Yahoo Finance. Backup quotes have no volume. Older quotes and unverified changes stay out of daily movers. Prices are in USD. Charts can combine Yahoo Finance history with newer Nasdaq closes. Gaps restart the series. Comparisons use shared dates.</p>
     <p>Sector returns are equal-weighted averages. Breadth is the share of eligible stocks above their 100-day average. The market regime combines breadth with the S&amp;P 500 fund’s 200-day trend. SPY volatility uses 21 sessions, scaled to a year.</p>
@@ -1401,7 +1399,8 @@ function updateWatch() {
   monitor.route()
 }
 function verifiedQuote(s) {
-  if ((s.listed || s.benchmark) && s.asof === marketFeed?.asof) return marketVerified
+  if (s.benchmark) return benchmarkVerified
+  if (s.listed && s.asof === marketFeed?.asof) return marketVerified
   return !!s.model && modelVerified && s.asof === data.asof
 }
 const alerts = createAlerts({
@@ -1795,15 +1794,26 @@ async function start() {
   controls.forEach((button) => {
     button.disabled = true
   })
+  let published
   try {
-    const [initial, h, market] = await Promise.all([
-      json('data.json'),
+    const [bundle, h, market, [savedModel, savedMarket]] = await Promise.all([
+      json('data.json').catch(() => null),
       json('history.json').catch(() => null),
       json('market.json').catch(() => null),
+      savedSnapshots(),
     ])
-    if (!validModel(initial)) throw Error('Invalid snapshot')
     historyData = validHistory(h) ? h : null
-    if (validMarket(market)) marketFeed = market
+    const target = expectedClose()
+    const fallback = validMarket(market) ? market : null
+    marketFeed = accepted('market', savedMarket, fallback, target) || fallback
+    const model = validModel(bundle) ? bundle : null
+    let initial = accepted('model', savedModel, model, target) || model
+    if (!initial) {
+      // A broken local build asset must not hide a healthy published feed.
+      published = await loadPublished()
+      initial = accepted('model', published[0], null, expectedClose())
+      if (!initial) throw Error('Invalid snapshot')
+    }
     mount(initial)
     controls.forEach((button) => {
       button.disabled = false
@@ -1813,14 +1823,17 @@ async function start() {
     main.innerHTML =
       '<p class="empty" role="alert">Market data unavailable. <button class="reload" id="retry-data">Try again</button></p>'
     const retry = $('#retry-data')
+    const stopRetry = watchFeeds(() => retry.onclick())
     retry.onclick = () => {
+      if (retry.disabled) return
+      stopRetry()
       retry.disabled = true
       retry.textContent = 'Checking market data…'
       return start()
     }
     return
   }
-  await refreshFeeds()
+  await refreshFeeds(false, published)
   watchFeeds(refreshFeeds)
 }
 
@@ -1830,7 +1843,17 @@ function syncFeedback(message) {
   else notify(message)
 }
 
-async function refreshFeeds(manual = false) {
+function loadPublished() {
+  const live = (url) =>
+    json(url, {
+      cache: 'no-cache',
+      credentials: 'omit',
+      signal: AbortSignal.timeout(15000),
+    }).catch(() => null)
+  return Promise.all([live(source), live(source.replace('/data.json', '/market.json'))])
+}
+
+async function refreshFeeds(manual = false, published) {
   if (checking) return
   checking = true
   reportCheck = manual
@@ -1838,38 +1861,22 @@ async function refreshFeeds(manual = false) {
   updateClock()
   try {
     if (page === 'practice') practice.repaint()
-    const live = (url) =>
-      json(url, {
-        cache: 'no-cache',
-        credentials: 'omit',
-        signal: AbortSignal.timeout(15000),
-      }).catch(() => null)
-    const [remote, candidate] = await Promise.all([
-      live(source),
-      live(source.replace('/data.json', '/market.json')),
-    ])
-    const market = carryBenchmark(candidate, marketFeed)
+    const [candidateModel, candidateMarket] = published || (await loadPublished())
     const target = expectedClose()
-    const accept =
-      validModel(remote) &&
-      remote.asof >= data.asof &&
-      remote.paper.recorded &&
-      (!target || remote.asof <= target)
-    // A late CDN response must never downgrade a corrected primary close to
-    // the same day's backup or roll either feed back to an older date.
-    const acceptMarket =
-      validMarket(market) &&
-      (!target || market.asof <= target) &&
-      (!marketFeed ||
-        market.asof > marketFeed.asof ||
-        (market.asof === marketFeed.asof && (!market.provider || marketFeed.provider === 'yahoo')))
-    marketVerified = acceptMarket
-    modelVerified = accept
-    failed = !accept || !acceptMarket
+    const remote = accepted('model', candidateModel, data, target)
+    const market = accepted('market', candidateMarket, marketFeed, target)
+    marketVerified = !!market
+    modelVerified = !!remote
+    // A carried SPY chart was absent from the response we just checked.
+    benchmarkVerified = !!market && market === candidateMarket
+    const firstCheck = !checked
+    failed = !modelVerified || !marketVerified
     checked = new Date()
 
-    const refreshModel = accept && JSON.stringify(remote) !== JSON.stringify(data)
-    const refreshMarket = acceptMarket && JSON.stringify(market) !== JSON.stringify(marketFeed)
+    const refreshModel = modelVerified && JSON.stringify(remote) !== JSON.stringify(data)
+    const refreshMarket = marketVerified && JSON.stringify(market) !== JSON.stringify(marketFeed)
+    if (modelVerified && (firstCheck || refreshModel)) void saveSnapshot('model', remote, target)
+    if (marketVerified && (firstCheck || refreshMarket)) void saveSnapshot('market', market, target)
     if (refreshModel || refreshMarket) {
       const input = $('#query')
       const focused = input && document.activeElement === input

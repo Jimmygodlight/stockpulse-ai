@@ -9,6 +9,8 @@ test('Daily updates target the last completed US session at the bell, even after
     ['2027-03-15T20:00Z', '2027-03-12'],
     ['2027-11-08T21:00Z', '2027-11-05'],
     ['2028-07-03T17:00Z', '2028-06-30'],
+    ['2029-07-03T17:00Z', '2029-07-02'],
+    ['2035-12-24T18:00Z', '2035-12-21'],
   ]) {
     const at = Date.parse(bell)
     assert.equal(expectedClose(at - 1), previous)
@@ -26,7 +28,8 @@ test('Holidays and weekends keep the prior close current, with no guesses outsid
     assert.equal(expectedClose(Date.parse(at)), '2026-12-24')
   }
   assert.equal(expectedClose(Date.parse('2026-12-20T02:00Z')), '2026-12-18')
-  assert.equal(expectedClose(Date.parse('2029-01-01T05:00Z')), null)
+  assert.equal(expectedClose(Date.parse('2029-01-01T05:00Z')), '2028-12-29')
+  assert.equal(expectedClose(Date.parse('2036-01-01T05:00Z')), null)
   assert.equal(expectedClose(NaN), null)
 })
 
@@ -142,6 +145,7 @@ test('The next closing bell considers early closes, holidays, DST and calendar l
     ['2027-11-07T04:30:00Z', '2027-11-08T21:00:00Z'],
   ])
     assert.equal(nextClose(Date.parse(at))?.closes, Date.parse(expected))
-  assert.equal(nextClose(Date.parse('2028-12-31T21:00:00Z')), null)
+  assert.equal(nextClose(Date.parse('2028-12-31T21:00:00Z')).day, '2029-01-02')
+  assert.equal(nextClose(Date.parse('2035-12-31T21:00:00Z')), null)
   assert.equal(nextClose(NaN), null)
 })

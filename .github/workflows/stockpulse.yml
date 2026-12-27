@@ -5,6 +5,8 @@ on:
     - cron: '40 22 * * 1-5'
     # 00:35 EST or 01:35 EDT, after providers have settled the previous close.
     - cron: '35 5 * * 2-6'
+    # Recover a missed feed before the next open. No provider calls when current.
+    - cron: '17 8 * * 2-6'
   workflow_dispatch:
     inputs:
       market_only:
@@ -49,22 +51,27 @@ jobs:
           cache-dependency-path: requirements-forecast.lock
       - run: |
           python -m pip install --only-binary=:all: --require-hashes -r requirements-forecast.lock
+      - name: Check for missing feeds before retrying
+        id: retry
+        if: github.event.schedule == '17 8 * * 2-6'
+        run: python -m v8.recovery >> "$GITHUB_OUTPUT"
       - name: Refresh US market movers
         id: market
+        if: steps.retry.outputs.market != 'false'
         continue-on-error: true
         timeout-minutes: 14
         run: |
           python -m v8.discover --output published/market.json
           python -I v8/publication.py collect market
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: env.MARKET_ONLY != 'true'
+        if: env.MARKET_ONLY != 'true' && steps.retry.outputs.model != 'false'
         with:
           path: results/v8-inputs
           key: daily-prices-v1-${{ github.run_id }}
           restore-keys: daily-prices-v1-
       - name: Update prices and freeze the previous session
         id: model
-        if: env.MARKET_ONLY != 'true'
+        if: env.MARKET_ONLY != 'true' && steps.retry.outputs.model != 'false'
         continue-on-error: true
         timeout-minutes: 35
         env:
@@ -74,9 +81,12 @@ jobs:
           unset SEC_USER_AGENT
           python -I v8/publication.py collect model
       - name: Require at least one successful feed
-        if: steps.market.outcome != 'success' && steps.model.outcome != 'success'
+        if: >-
+          (steps.market.outcome == 'failure' || steps.model.outcome == 'failure') &&
+          steps.market.outcome != 'success' && steps.model.outcome != 'success'
         run: exit 1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.market.outcome == 'success' || steps.model.outcome == 'success'
         with:
           name: feeds-${{ github.run_attempt }}
           path: |
@@ -87,7 +97,9 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (needs.prepare.outputs.market == 'success' || needs.prepare.outputs.model == 'success')
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -143,7 +155,7 @@ jobs:
         run: git -c credential.helper='!gh auth git-credential' push origin HEAD:refs/heads/v8-data
       - name: Report partial failures after publishing the independent feed
         if: >-
-          steps.market.outcome != 'success' ||
+          (needs.prepare.outputs.market != 'skipped' && steps.market.outcome != 'success') ||
           (needs.prepare.outputs.model != 'skipped' && steps.model.outcome != 'success')
         run: |
           echo "::error::Some daily updates failed. See the preparation and validation steps."

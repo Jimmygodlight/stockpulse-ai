@@ -8,7 +8,7 @@ import argparse
 import hashlib
 import json
 import subprocess
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,8 +36,20 @@ VALIDATE = """
 import { readFileSync } from 'node:fs'
 import { validModel } from './v8/public/feed-validation.js'
 import { validMarket } from './v8/public/market.js'
-const validate = process.argv[1] === 'market' ? validMarket : validModel
-if (!validate(JSON.parse(readFileSync(0, 'utf8')))) process.exit(1)
+import { session } from './v8/public/session.js'
+import { nextClose } from './v8/public/freshness.js'
+
+function validCapture({ day, capturedMs }) {
+  const market = session(Date.parse(day + 'T17:00:00Z'))
+  if (!market?.tradingDay || market.day !== day) return false
+  // v61.journal._capture always waits for 16:00 ET, even on half days.
+  const ready = market.opens + 390 * 60_000
+  const next = nextClose(market.closes)
+  return next && ready <= capturedMs && capturedMs < next.opens
+}
+
+const validators = { market: validMarket, model: validModel, decision: validCapture }
+if (!validators[process.argv[1]](JSON.parse(readFileSync(0, 'utf8')))) process.exit(1)
 """
 
 
@@ -65,6 +77,27 @@ def _day(feed):
     if parsed.isoformat() != value or parsed > date.today():
         raise ValueError("Invalid snapshot date")
     return value
+
+
+def _valid(kind, content):
+    check = subprocess.run(
+        ["node", "--input-type=module", "-e", VALIDATE, kind],
+        cwd=ROOT,
+        check=False,
+        input=content,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=30,
+    )
+    return check.returncode == 0
+
+
+def _check_capture(day, captured):
+    # Use the dashboard's NYSE calendar instead of installing pandas on the
+    # writer. The capture must have happened already, but publication can lag.
+    stamp = json.dumps({"day": day, "capturedMs": captured.timestamp() * 1000})
+    if captured > datetime.now(UTC) or not _valid("decision", stamp.encode()):
+        raise ValueError("Invalid decision capture window")
 
 
 def collect(kind, source, outgoing):
@@ -102,13 +135,16 @@ def _journal(feed, incoming, published):
     encoded = json.dumps(point, sort_keys=True, allow_nan=False).encode()
     previous = json.loads(_read(prior[-1], DECISION_LIMIT))["sha256"] if prior else None
     seed = json.loads((ROOT / "evaluation/v6.1/paper/2026-12-16.json").read_text())
+    captured = datetime.fromisoformat(point["captured_at"])
     if (
         digest != hashlib.sha256(encoded).hexdigest()
         or point["previous"] != previous
         or point["date"] != day
         or point["v6"] != feed["picks"]
-        or datetime.fromisoformat(point["captured_at"]).tzinfo is None
+        or captured.utcoffset() is None
         or point["asof"] != paper["start"]
+        or point["asof"] != seed["date"]
+        or day <= seed["date"]
         or point["version"] != "8"
         or point["policy"] != "V6 volatility"
         or point["horizon"] != 40
@@ -116,6 +152,8 @@ def _journal(feed, incoming, published):
         or point["seed"] != seed["sha256"]
     ):
         raise ValueError("Inconsistent paper observation")
+    if not target.exists():
+        _check_capture(day, captured)
     return target, content
 
 
@@ -125,18 +163,19 @@ def stage(kind, incoming, published):
     target = published / name
     content = _read(incoming / name)
     feed = _payload(kind, content)
-    if _day(feed) < _day(json.loads(_read(target))):
+    prior = json.loads(_read(target))
+    if _day(feed) < _day(prior):
         raise ValueError("Snapshot predates the last published feed")
-    check = subprocess.run(
-        ["node", "--input-type=module", "-e", VALIDATE, kind],
-        cwd=ROOT,
-        check=False,
-        input=content,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        timeout=30,
-    )
-    if check.returncode:
+    # Nasdaq has no top-level provider. Its optional SPY benchmark can use
+    # Yahoo independently of which provider supplied the equity close.
+    if (
+        kind == "market"
+        and feed["asof"] == prior["asof"]
+        and feed.get("provider") == "yahoo"
+        and prior.get("provider") is None
+    ):
+        raise ValueError("Refusing to downgrade the same Nasdaq close")
+    if not _valid(kind, content):
         raise ValueError("Dashboard rejected the snapshot")
     paths = [name]
     if kind == "model":

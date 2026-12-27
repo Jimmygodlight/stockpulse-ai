@@ -90,11 +90,11 @@ test('Regular and early closes each get a close request and one delayed refresh'
 })
 
 test('Holiday, weekend and unsupported dates only request on load or manual refresh', () => {
-  for (const day of ['2026-12-25', '2026-12-26', '2029-01-04']) {
+  for (const day of ['2026-12-25', '2026-12-26', '2036-01-04']) {
     const c = harness(day + 'T14:00Z')
     c.advance(8 * 3600_000)
     assert.equal(c.requests.length, 1)
-    if (day === '2029-01-04') assert.equal(c.reports.at(-1).market, null)
+    if (day === '2036-01-04') assert.equal(c.reports.at(-1).market, null)
     assert.equal(c.request(), true)
     assert.equal(c.requests.length, 2)
     assert.equal(c.reports.at(-1).last, Date.parse(day + 'T22:00Z'))

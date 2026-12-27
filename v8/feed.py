@@ -18,7 +18,7 @@ from v61.journal import SESSION
 from .paper import ASOF, dashboard
 
 HISTORY = 253  # 252 close-to-close returns
-MAX_FILING_AGE = pd.Timedelta(days=90)
+MAX_FILING_AGE = pd.Timedelta(90, unit="D")
 
 
 def _companies(path, panel):
