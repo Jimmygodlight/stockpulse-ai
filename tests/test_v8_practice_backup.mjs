@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { resolveObjectURL } from 'node:buffer'
 import test from 'node:test'
+import { createFeed } from '../v8/public/practice-feed.js'
 import { ledger, practiceBackup, readPracticeBackup } from '../v8/public/practice.js'
 
 globalThis.ResizeObserver = class {}
@@ -90,7 +91,9 @@ function fixture(t, saved = [buy]) {
     },
     querySelector: el,
   }
+  const feed = createFeed()
   const app = createPractice({
+    feed,
     dlg,
     get: () => structuredClone(state.saved),
     save(key, value) {
@@ -117,7 +120,7 @@ function fixture(t, saved = [buy]) {
     el('#restore-file').files = [f]
     return el('#restore-file').onchange()
   }
-  return { dlg, el, state, select, app }
+  return { dlg, el, state, select, app, feed }
 }
 
 test('Downloading a backup creates a local JSON blob, revokes it and keeps browser state', async (t) => {
@@ -164,14 +167,18 @@ test('The preview cannot write to the account until confirmed, and cancellation 
   assert.deepEqual(state.saved, [buy])
 })
 
-test('Restoration touches only the practice account and applies exactly once', async (t) => {
-  const { state, select, dlg, el } = fixture(t)
+test('Restoration applies once and clears temporary prices from the previous account', async (t) => {
+  const { state, select, dlg, el, feed } = fixture(t)
+  const close = { ticker: 'AAPL', asof: '2026-12-22', price: 100 }
+  feed.manual('AAPL', '150')
+  assert.equal(feed.choose(close, true).kind, 'manual')
   await select()
   el('#restore-confirm').onclick()
   el('#restore-confirm').onclick()
   assert.equal(state.writes, 1)
   assert.equal(dlg.open, false)
   assert.deepEqual(state.saved, [buy, sell])
+  assert.equal(feed.choose(close, true).kind, 'close')
 })
 
 test('An unreadable account can be restored only while the original is unchanged', async (t) => {
@@ -196,8 +203,9 @@ test('A cross-tab change prevents replacement', async (t) => {
   assert.deepEqual(state.saved, [])
 })
 
-test('A failed write leaves the original book visible in the tab', async (t) => {
-  const { state, select, el, app } = fixture(t)
+test('A failed write leaves the original book and manual prices in the tab', async (t) => {
+  const { state, select, el, app, feed } = fixture(t)
+  feed.manual('AAPL', '150')
   state.canSave = false
   await select()
   el('#restore-confirm').onclick()
@@ -205,6 +213,7 @@ test('A failed write leaves the original book visible in the tab', async (t) => 
   assert.deepEqual(state.saved, [buy])
   assert.doesNotMatch(app.dashboard(), /Session only|\$9,919.74/)
   assert.match(state.message, /unchanged/)
+  assert.equal(feed.choose({ ticker: 'AAPL' }, true).kind, 'manual')
 })
 
 test('Invalid files and delayed reads cannot open an unwanted confirmation', async (t) => {

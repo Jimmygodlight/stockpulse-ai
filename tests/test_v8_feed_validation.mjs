@@ -132,3 +132,21 @@ test('Bounded feed reads count decoded bytes and cancel excessive or malformed s
   }
   await assert.rejects(readJson(new Response('private message')), { message: 'Invalid feed' })
 })
+
+test('A recorded forecast needs a real filing strictly before its cutoff and at most 90 days old', () => {
+  const d = read('data')
+  assert.equal(d.filingsAsOf, '2026-12-11')
+  for (const filed of [d.asof, '2026-12-10', '2026-12-12']) {
+    assert.equal(validModel({ ...d, filingsAsOf: filed }), false)
+  }
+  const last = d.stocks.find((s) => s.filed === d.filingsAsOf)
+  last.filed = d.filingsAsOf = d.asof
+  assert.equal(validModel(d), false)
+  last.filed = d.filingsAsOf = '2026-12-11'
+  d.asof = d.paper.asof = d.dates[252] = '2027-03-11'
+  assert(validModel(d))
+  d.asof = d.paper.asof = d.dates[252] = '2027-03-12'
+  assert.equal(validModel(d), false)
+  d.paper.recorded = false
+  assert(validModel(d))
+})

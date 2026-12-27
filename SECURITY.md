@@ -6,6 +6,8 @@ See the [v8.1.1 security review and recovery procedure](security/v8.1.1.md) for 
 
 StockPulse simulates trades. It never needs brokerage credentials or access to real funds. You can use the dashboard without a key. Watchlists, alerts, screens and practice activity stay in browser storage. Anyone with access to that browser profile can read or change them. Use [Back up or restore](v8/README.md#back-up-or-restore) before clearing site data. The file is unencrypted and contains simulated trade history only. Do not share it. Only restore files you trust.
 
+When supported, Cache Storage keeps a copy of each public daily feed under `stockpulse-public-v1`. The app revalidates these files on load. A saved copy alone cannot trigger an alert. The cache excludes personal quotes, provider keys, provider response headers and private practice history. Clearing all site data also erases saved trades, so export a backup first.
+
 | Quote mode | Who receives a personal Twelve Data key? |
 | --- | --- |
 | Closing prices and delayed widgets | No key required. TradingView hosts its own content in a sandboxed frame. |

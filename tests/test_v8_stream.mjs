@@ -125,7 +125,7 @@ test('Streaming requires independent opt-in, a connected feed and an active sess
     '2026-12-25T16:31Z',
     '2026-12-26T16:31Z',
     '2026-12-24T18:00Z',
-    '2029-01-03T17:00Z',
+    '2036-01-03T17:00Z',
   ]) {
     const h = harness({ start })
     h.startStream()

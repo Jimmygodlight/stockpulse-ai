@@ -100,7 +100,13 @@ globalThis.location = { hash: '#overview' }
 async function run(
   id,
   edit = () => {},
-  { remoteMarket, noMarket = false, noHistory = false, noInitial = false } = {},
+  {
+    remoteMarket,
+    noMarket = false,
+    noHistory = false,
+    noInitial = false,
+    noPublished = false,
+  } = {},
 ) {
   widgetTimers.clear()
   timers.clear()
@@ -114,6 +120,7 @@ async function run(
     if (noInitial && url === 'data.json') return { ok: false }
     if (noHistory && url === 'history.json') return { ok: false }
     const published = url.startsWith('https:')
+    if (noPublished && published) return { ok: false }
     if (url.endsWith('market.json')) {
       if (noMarket || (published && !remoteMarket)) return { ok: false }
       return Response.json(published ? remoteMarket : read(url))
@@ -1243,7 +1250,11 @@ test('Downloads report a blocked browser action without changing account state',
 })
 
 test('Failed startup and backtests support an in-page retry on the requested route', async () => {
-  const main = await run('load-retry', undefined, { noInitial: true, noHistory: true })
+  const main = await run('load-retry', undefined, {
+    noInitial: true,
+    noHistory: true,
+    noPublished: true,
+  })
   assert.match(main.innerHTML, /Market data unavailable/)
   location.hash = '#backtests'
   window.onhashchange()
@@ -1390,4 +1401,52 @@ test('Without a provider key, holdings show the price date and revalue when a ne
   element('#clear-mark').onclick()
   assert.match(main.innerHTML, /\$10,623\.84/)
   assert.doesNotMatch(main.innerHTML, /Manual prices override/)
+})
+
+test('A missing bundled model recovers from the recorded published model without a manual retry', async () => {
+  const main = await run('recover-bundle', undefined, { noInitial: true })
+  assert.match(main.innerHTML, /\$999\.93/)
+  assert.doesNotMatch(main.innerHTML, /Market data unavailable/)
+  const preview = await run(
+    'reject-preview',
+    (d) => {
+      d.paper.recorded = false
+    },
+    { noInitial: true },
+  )
+  assert.match(preview.innerHTML, /Market data unavailable/)
+})
+
+test('Failed startup retries automatically and resumes normal polling', async () => {
+  const main = await run('auto-start', undefined, { noInitial: true, noPublished: true })
+  assert.match(main.innerHTML, /Market data unavailable/)
+  const old = window.pollFeeds
+  globalThis.fetch = async (url) => Response.json(read(url.split('/').at(-1)))
+  await old()
+  assert.doesNotMatch(main.innerHTML, /Market data unavailable/)
+  assert.match(main.innerHTML, /SPY/)
+  assert.notEqual(window.pollFeeds, old)
+})
+
+test('A reload during an outage retains corrected closes with a saved label', async (t) => {
+  const saved = new Map()
+  window.caches = {
+    open: async () => ({
+      put: async (k, v) => saved.set(k, await v.text()),
+      match: async (k) => (saved.has(k) ? new Response(saved.get(k)) : undefined),
+    }),
+  }
+  t.after(() => delete window.caches)
+  await run('save-correction', undefined, { remoteMarket: read('market.json') })
+  assert.equal(saved.size, 2)
+  const main = await run('outage', undefined, { noPublished: true })
+  assert.match(main.innerHTML, /\$999\.93/)
+  assert.match(element('.daily-health').innerHTML, /Last available/)
+  click({ action: 'method' })
+  assert.match(element('dialog').innerHTML, /Saved copy · Forecasts/)
+  assert.doesNotMatch(element('dialog').innerHTML, /Published ·/)
+  saved.set('https://stockpulse.test/data.json', 'invalid')
+  const broken = await run('corrupt-cache', undefined, { noPublished: true })
+  assert.doesNotMatch(broken.innerHTML, /\$999\.93|Market data unavailable/)
+  assert.match(broken.innerHTML, /SPY/)
 })

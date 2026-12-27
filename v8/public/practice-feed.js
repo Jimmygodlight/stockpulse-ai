@@ -9,7 +9,7 @@ import {
 } from './personal-quotes.js'
 import { session } from './session.js'
 import { expectedClose } from './freshness.js'
-import { executable } from './practice.js'
+import { coversPrice, executable } from './practice.js'
 
 const minute = 60000
 // Previews use the same validation and timestamp as an applied manual mark.
@@ -317,21 +317,10 @@ export function createFeed({ now = Date.now, request = fetchQuote, barRequest } 
     const input = marks.get(s.ticker)
     // An explicit mark remains separate from official data. Retire it when
     // a newer close is available, including a later close that same day.
-    if (
-      input &&
-      input.at <= at &&
-      input.asof === today.day &&
-      (!q || q.asof < input.asof || (q.asof === input.asof && input.at >= today.closes))
-    )
+    if (input && input.at <= at && input.asof === today.day && (!q || coversPrice(q, input)))
       return input
     const current = quote(s.ticker)
-    if (
-      current &&
-      (!q ||
-        current.asof > q.asof ||
-        (current.asof === q.asof && !close && current.at === session(current.at)?.closes))
-    )
-      q = current
+    if (current && (!q || coversPrice(q, current))) q = current
     return q
   }
   return {

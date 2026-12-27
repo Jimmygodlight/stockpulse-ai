@@ -373,6 +373,35 @@ test('Storage failures use session memory and reset waits for explicit confirmat
   assert.doesNotMatch(app.dashboard(), /Trade history/)
 })
 
+test('A session-only account cannot overwrite a different saved account when storage returns', (t) => {
+  const { app, state, review, confirm } = practice(t)
+  state.persist = false
+  review()
+  confirm()
+  state.saved = [{ ...buy, ticker: 'NVDA' }]
+  state.persist = true
+  review()
+  confirm()
+  assert.deepEqual(state.saved, [{ ...buy, ticker: 'NVDA' }])
+  assert.match(app.dashboard(), /Session only/)
+  assert.match(app.dashboard(), /Back up.*before reloading/)
+  assert.match(app.dashboard(), /\$9,599\.80/)
+})
+
+test('A session-only account can save its full history when storage returns unchanged', (t) => {
+  const { app, state, review, confirm } = practice(t)
+  state.saved = [buy]
+  state.persist = false
+  review()
+  confirm()
+  state.persist = true
+  review()
+  confirm()
+  assert.equal(state.saved.length, 3)
+  assert.deepEqual(state.saved[0], buy)
+  assert.doesNotMatch(app.dashboard(), /Session only/)
+})
+
 test('Reviewing a saved close, editing and switching sides preserve a deliberate quantity', (t) => {
   const { app, state, el } = practice(t)
   state.verified = false

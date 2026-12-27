@@ -55,7 +55,9 @@ The quote strip shows market hours and a time or closing date for each price. Se
 | Delayed charts and tables | TradingView | The widgets maintain their own connection. **Refresh** reloads them. |
 | [Personal quotes](v8/README.md#automatic-practice-prices) (optional) | Your Twelve Data key | Automatic minute checks across the site during regular US hours while the tab is visible. On the hosted site, optional streaming sends the key through the StockPulse server for up to six supported symbols. Coverage, quotas and delays depend on your plan. |
 
-While open, visible and online, the dashboard checks for new daily files every five minutes. Jobs can run late. If a check fails, the last available data stays on screen.
+**If a daily update is late**, an 08:17 UTC check Tuesday–Saturday retries missing feeds before the next open. Schedules can slip. An open, visible tab checks every five minutes while online. During an outage StockPulse shows the dates of the last available files and can reuse validated public closes saved in this browser.
+
+**Maintaining your own copy?** Set the [SEC contact for automated filing updates](v8/README.md#how-the-daily-job-works). Forecasts require a filing from the last 90 days. The bundled filings support recording through March 11, 2027 at most. The price directory runs independently.
 
 [Check update runs](https://github.com/Jimmygodlight/stockpulse-ai/actions/workflows/stockpulse.yml) · [Inspect the published data](https://github.com/Jimmygodlight/stockpulse-ai/tree/v8-data)
 

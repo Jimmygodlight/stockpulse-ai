@@ -13,7 +13,7 @@ from http.client import IncompleteRead
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import sleep
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 import numpy as np
 import pandas as pd
@@ -22,6 +22,8 @@ from download_history import COLUMNS, NY, download
 from v4 import fetch, fundamentals
 from v5.data import _filings
 from v61.journal import SESSION, _capture
+
+from .feed import MAX_FILING_AGE
 
 START = "2010-01-04"
 SEED = Path(__file__).with_name("filings.csv.gz")
@@ -75,7 +77,14 @@ def _fetch(ticker, start, end):
     try:
         return download(ticker, start, end)
     except HTTPError as exc:
-        if exc.code not in (500, 502, 503, 504) or exc.headers.get("Retry-After"):
+        if (
+            exc.code not in (408, 500, 502, 503, 504)
+            or (exc.headers or {}).get("Retry-After") is not None
+        ):
+            raise
+    except URLError as exc:
+        # urlopen wraps connection failures that occur before a response.
+        if not isinstance(exc.reason, (TimeoutError, ConnectionError)):
             raise
     except (TimeoutError, ConnectionError, IncompleteRead):
         pass
@@ -136,6 +145,20 @@ def _request(ticker, sessions):
         )
 
 
+def _valid_bars(bars):
+    numbers = bars[OHLC + ["volume"]]
+    return (
+        all(dtype.kind in "iuf" for dtype in numbers.dtypes)
+        and np.isfinite(numbers).all().all()
+        and (bars[OHLC] > 0).all().all()
+        and (bars.high >= np.maximum(bars.open, bars.close)).all()
+        and (bars.low <= np.minimum(bars.open, bars.close)).all()
+        and (bars.volume >= 0).all()
+        and (bars.volume % 1 == 0).all()
+        and (bars.volume[bars.date > "2026-12-11"] > 0).all()
+    )
+
+
 def _update(ticker, sessions, previous):
     """Replace overlap and refetch the whole series on repricing or split volume.
 
@@ -144,11 +167,14 @@ def _update(ticker, sessions, previous):
     """
     if previous is not None:
         n = len(previous)
-        if not pd.Index(previous.date).equals(sessions[:n]):
-            raise ValueError(
-                f"Inconsistent {ticker} price cache. Use a fresh snapshot directory."
+        if not pd.Index(previous.date).equals(sessions[:n]) or not _valid_bars(
+            previous
+        ):
+            print(
+                f"Discarding invalid {ticker} cache. Requesting full history.",
+                flush=True,
             )
-        if n > 7 and previous.date.iloc[-1][:7] == sessions[-1][:7]:
+        elif n > 7 and previous.date.iloc[-1][:7] == sessions[-1][:7]:
             recent = _request(ticker, sessions[n - 7 :])
             old = previous.iloc[-7:]
             if np.allclose(
@@ -158,33 +184,38 @@ def _update(ticker, sessions, previous):
     return _request(ticker, sessions)
 
 
-def _prices(previous, output, names, close):
-    cache = {}
-    if previous.exists():
+def _price_cache(previous, close):
+    """An unreadable runner cache must not block every subsequent refresh."""
+    if not previous.exists():
+        return {}
+    try:
         data = pd.read_csv(
             previous,
             usecols=COLUMNS,
+            dtype={"date": str, "ticker": str},
             keep_default_na=False,
             float_precision="round_trip",
         )
-        cache = {
-            ticker: rows for ticker, rows in data[COLUMNS].groupby("ticker", sort=False)
-        }
+    except ValueError:
+        print("Unreadable price cache. Requesting full histories.", flush=True)
+        return {}
+    observed = pd.to_datetime(data.date.unique(), format="%Y-%m-%d", errors="coerce")
+    if observed.max() > pd.Timestamp(close):
+        raise ValueError("Price cache is newer than the requested close.")
+    return {
+        ticker: rows for ticker, rows in data[COLUMNS].groupby("ticker", sort=False)
+    }
+
+
+def _prices(previous, output, names, close):
+    cache = _price_cache(previous, close)
     days = _sessions(close)
     with output.open("w", newline="") as stream:
         for i, (ticker, (sector, added, first)) in enumerate(names.items()):
             if first not in days:
                 raise ValueError(f"Invalid price start for {ticker}")
             bars = _update(ticker, days[days.get_loc(first) :], cache.get(ticker))
-            if (
-                not np.isfinite(bars[OHLC + ["volume"]]).all().all()
-                or (bars[OHLC] <= 0).any().any()
-                or (bars.high < np.maximum(bars.open, bars.close)).any()
-                or (bars.low > np.minimum(bars.open, bars.close)).any()
-                or (bars.volume < 0).any()
-                or (bars.volume % 1 != 0).any()
-                or (bars.volume[bars.date > "2026-12-11"] == 0).any()
-            ):
+            if not _valid_bars(bars):
                 raise ValueError(f"Invalid OHLC range or volume for {ticker}")
             bars["sector"] = sector
             bars["added"] = added
@@ -227,9 +258,36 @@ def _reports(roster, previous, stage, contact):
         if (latest.isna() | (latest < prior)).any():
             raise ValueError("Missing or regressed SEC issuer history.")
     print(f"Latest SEC filing date {reports.filed.max().date()}", flush=True)
+    return reports
 
 
-def refresh(snapshot: Path, roster: Path) -> None:
+def _check_retained_filings(reports, names, close):
+    """Check the best possible filing date before downloading 503 histories.
+
+    Only earlier filings from the roster could be usable. The completed panel
+    still enforces the age of the actual reports used by the forecast.
+    """
+    day = pd.Timestamp(close)
+    stocks = set(names) - {"SPY"}
+    latest = reports.loc[
+        reports.ticker.isin(stocks) & (reports.filed < day), "filed"
+    ].max()
+    deadline = (latest + MAX_FILING_AGE).date()
+    if pd.isna(latest) or close > deadline:
+        raise ValueError(
+            "No recent SEC filings for this close. Set SEC_USER_AGENT to refresh "
+            "company facts before recording."
+        )
+    if (deadline - close).days <= 14:
+        prefix = "::warning::" if os.environ.get("GITHUB_ACTIONS") == "true" else ""
+        print(
+            f"{prefix}Retained SEC filings can support recording through "
+            f"{deadline} at most. Set SEC_USER_AGENT to refresh them.",
+            flush=True,
+        )
+
+
+def refresh(snapshot: Path, roster: Path, *, record: bool = False) -> None:
     """Update the two CSVs only after validating all prices and SEC inputs."""
     close = _close(datetime.now(NY))
     contact = os.environ.get("SEC_USER_AGENT", "").strip()
@@ -245,8 +303,13 @@ def refresh(snapshot: Path, roster: Path) -> None:
     snapshot.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=snapshot) as tmp:
         stage = Path(tmp)
+        if not contact:
+            reports = _reports(roster, snapshot / "filings.csv", stage, contact)
+            if record:
+                _check_retained_filings(reports, names, close)
         _prices(snapshot / "us.csv", stage / "us.csv", names, close)
-        _reports(roster, snapshot / "filings.csv", stage, contact)
+        if contact:
+            _reports(roster, snapshot / "filings.csv", stage, contact)
         _capture(pd.Timestamp(close), None)
         for name in ("filings.csv", "us.csv"):
             (stage / name).replace(snapshot / name)

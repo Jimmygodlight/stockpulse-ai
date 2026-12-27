@@ -193,6 +193,30 @@ class MarketTests(unittest.TestCase):
         self.assertEqual(stock["sector"], "Other")
         self.assertIsNone(stock["volume"])
 
+    def test_invalid_optional_fields_do_not_break_the_dated_feed(self):
+        listed = table(
+            quote("A", marketCap="9007199254740992"),
+            quote("B"),
+            quote("C"),
+            quote("D"),
+            quote("SPY"),
+        )
+        malformed = {"data": {"rows": 123}}
+        rows = market.build(listed, malformed, DAY)["stocks"]
+        self.assertEqual([s["ticker"] for s in rows], ["A", "B", "C", "D"])
+        self.assertIsNone(rows[0]["cap"])
+        enriched = extra(
+            quote("A", industry=[], sector="   ", volume="9007199254740992"),
+            quote("B", industry={"invalid": True}, sector=["Tech"]),
+            quote("C", sector="Finance", volume="32"),
+            quote("C", sector="Technology", volume="42"),
+            quote("D", sector="Finance", volume="100"),
+        )
+        rows = market.build(listed, enriched, DAY)["stocks"]
+        self.assertEqual([s["price"] for s in rows], [12.30] * 4)
+        self.assertEqual([s["volume"] for s in rows], [None, None, None, 100])
+        self.assertEqual([s["sector"] for s in rows], ["Other"] * 3 + ["Financials"])
+
     def test_reject_wrong_date_incomplete_or_ambiguous_table(self):
         listed = table(quote("A"))
         with self.assertRaisesRegex(ValueError, "does not match"):

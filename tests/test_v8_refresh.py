@@ -4,12 +4,14 @@ import gzip
 import json
 import os
 import unittest
+from contextlib import redirect_stdout
 from datetime import date, datetime
 from hashlib import sha256
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 import pandas as pd
 
@@ -121,6 +123,38 @@ class DailyTests(unittest.TestCase):
         self.assertGreater(calls[1], date(2026, 12, 2))
         self.assertEqual(calls[-1], date(2026, 12, 2))
 
+    def test_rebuild_bad_cached_history_without_trusting_or_patching_bad_prices(self):
+        first = self.run_refresh()
+        self.end = self.days[-1]
+        path = self.root / "us.csv"
+        i = first.index[first.ticker == "A"][0]
+        invalid = first.copy()
+        invalid.loc[i, "high"] = 8
+        for damaged in (first.drop(index=i), invalid):
+            with self.subTest(rows=len(damaged)):
+                damaged.to_csv(path, index=False)
+                job.download.reset_mock()
+                repaired = self.run_refresh()
+                self.assertEqual(len(repaired), len(first) + 2)
+                self.assertTrue(repaired.high.eq(12).all())
+                spy, stock = job.download.call_args_list
+                self.assertGreater(spy.args[1], date(2026, 12, 1))
+                self.assertEqual(stock.args[1], date(2026, 12, 2))
+        path.write_text("unreadable price cache")
+        self.assertEqual(len(self.run_refresh()), len(first) + 2)
+
+    def test_never_replace_newer_cached_prices_with_older_session(self):
+        self.run_refresh()
+        previous = {p.name: p.read_bytes() for p in self.root.iterdir()}
+        self.end = self.days[-3]
+        job.download.reset_mock()
+        with self.assertRaisesRegex(ValueError, "newer"):
+            self.run_refresh()
+        job.download.assert_not_called()
+        self.assertEqual(
+            {p.name: p.read_bytes() for p in self.root.iterdir()}, previous
+        )
+
     def test_missing_corrupt_and_incomplete_rows_leave_previous_snapshot_intact(self):
         self.run_refresh()
         previous = {p.name: p.read_bytes() for p in self.root.iterdir()}
@@ -196,6 +230,73 @@ class DailyTests(unittest.TestCase):
             self.run_refresh()
         self.assertEqual(job.download.call_count, 1)
         self.assertFalse(list(self.root.iterdir()))
+
+    def test_retry_wrapped_transport_failures_once_and_honor_deferrals(self):
+        dates = self.days[:-1]
+        complete = self.bars("SPY", date(2026, 12, 1), date(2026, 12, 17))
+        for failure in (
+            URLError(TimeoutError()),
+            URLError(ConnectionResetError()),
+            HTTPError("url", 408, "timeout", None, None),
+            HTTPError("url", 502, "gateway", None, None),
+        ):
+            with self.subTest(failure=failure):
+                job.download.reset_mock()
+                job.download.side_effect = [failure, complete]
+                self.assertEqual(
+                    job._request("SPY", dates).date.tolist(), dates.tolist()
+                )
+                self.assertEqual(job.download.call_count, 2)
+        for failure, calls in (
+            (URLError(TimeoutError()), 2),
+            (URLError("non-transient"), 1),
+            (HTTPError("url", 503, "busy", {"Retry-After": "120"}, None), 1),
+        ):
+            with self.subTest(failure=failure):
+                job.download.reset_mock()
+                job.download.side_effect = failure
+                with self.assertRaisesRegex(RuntimeError, "SPY"):
+                    job._request("SPY", dates)
+                self.assertEqual(job.download.call_count, calls)
+
+    def test_recording_warns_at_deadline_then_stops_before_price_downloads(self):
+        self.run_refresh()
+        previous = {p.name: p.read_bytes() for p in self.root.iterdir()}
+        self.names["AMAT"] = ("Tech", "2026-12-01", "2026-12-02")
+        with (
+            patch("v8.refresh._prices") as prices,
+            patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}),
+            redirect_stdout(StringIO()) as logs,
+        ):
+            self.end = "2027-03-11"
+            prices.side_effect = RuntimeError("reached prices")
+            with self.assertRaisesRegex(RuntimeError, "reached prices"):
+                job.refresh(self.root, ROSTER, record=True)
+            self.assertIn("::warning::", logs.getvalue())
+            self.assertIn("2027-03-11", logs.getvalue())
+            self.end = "2027-03-12"
+            prices.reset_mock()
+            with self.assertRaisesRegex(ValueError, "SEC_USER_AGENT"):
+                job.refresh(self.root, ROSTER, record=True)
+            prices.assert_not_called()
+            self.assertEqual(
+                {p.name: p.read_bytes() for p in self.root.iterdir()}, previous
+            )
+            # A preview still permits local research on older inputs.
+            with self.assertRaisesRegex(RuntimeError, "reached prices"):
+                job.refresh(self.root, ROSTER)
+
+    def test_unrelated_and_future_filings_do_not_extend_the_deadline(self):
+        reports = pd.DataFrame(
+            {
+                "ticker": ["SPY", "UNLISTED", "A", "A"],
+                "filed": pd.to_datetime(
+                    ["2027-03-11", "2027-03-11", "2027-03-12", "2027-03-15"]
+                ),
+            }
+        )
+        with self.assertRaisesRegex(ValueError, "SEC_USER_AGENT"):
+            job._check_retained_filings(reports, self.names, date(2027, 3, 12))
 
     def test_contact_and_incomplete_refresh_never_leak_or_overwrite(self):
         self.run_refresh()

@@ -15,7 +15,8 @@ test('Session banner uses actual US hours, holidays, early closes and the New Yo
       when: 'Opens Dec 28 · 9:30 AM ET',
     })
   assert.equal(schedule(Date.parse('2027-03-15T13:30Z')).label, 'US market open')
-  assert.equal(schedule(Date.parse('2030-01-01T00:00Z')).label, 'Calendar unavailable')
+  assert.equal(schedule(Date.parse('2029-07-03T16:30Z')).when, 'Closes 1:00 PM ET')
+  assert.equal(schedule(Date.parse('2036-01-01T05:00Z')).label, 'Calendar unavailable')
 })
 
 test('Daily quote fallback and timestamped quotes never mix daily moves from different sources', () => {

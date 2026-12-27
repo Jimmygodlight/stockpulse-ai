@@ -32,6 +32,8 @@ EXCLUDE = re.compile(
 # Some exchange-traded funds are labelled as ordinary common stock in the
 # screener. These exceptions have no fund marker or reliable industry field.
 KNOWN_FUNDS = frozenset(["ASA", "DXYZ", "IVAI", "PDCC", "SPMC"])
+# Keep optional cap and volume consistent with Number.isSafeInteger in market.js.
+MAX_SAFE_INTEGER = 2**53 - 1
 # Only the listed instrument determines eligibility. A Brazilian ADR, for
 # example, can represent a unit of the issuer's local preferred shares.
 ADR_DETAILS = re.compile(
@@ -59,7 +61,9 @@ def _number(value):
 
 def _positive(value):
     n = _number(value)
-    return int(n) if n is not None and n >= 1 and n == n.to_integral_value() else None
+    if n is None or not 1 <= n <= MAX_SAFE_INTEGER or n != n.to_integral_value():
+        return None
+    return int(n)
 
 
 def _quote(row):
@@ -89,9 +93,27 @@ def _data(response):
 
 
 def _symbol(row):
-    return (
-        str(row.get("symbol") or "").strip().upper().replace("/", "-").replace(".", "-")
-    )
+    raw = row.get("symbol")
+    if not isinstance(raw, str):
+        return ""
+    return raw.strip().upper().replace("/", "-").replace(".", "-")
+
+
+def _label(value):
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _metadata(enriched):
+    """Ignore malformed optional data and ambiguous joins for a symbol."""
+    rows = _data(enriched).get("rows") if enriched is not None else []
+    if not isinstance(rows, list):
+        return {}
+    result = {}
+    for row in rows:
+        if isinstance(row, dict):
+            ticker = _symbol(row)
+            result[ticker] = row if ticker not in result else {}
+    return result
 
 
 def _company(ticker, name, industry):
@@ -150,17 +172,13 @@ def _table(dated, expected):
 def build(dated: dict, enriched: dict | None, expected: str) -> dict:
     """Take quotes only from the dated table. Join optional metadata by symbol and quote."""
     stamp, rows = _table(dated, expected)
-    metadata = {}
-    if enriched is not None:
-        for row in _data(enriched).get("rows") or []:
-            if isinstance(row, dict):
-                metadata[_symbol(row)] = row
+    metadata = _metadata(enriched)
     stocks, seen = [], set()
     for row in rows:
         if not isinstance(row, dict) or not row:
             raise ValueError("Malformed Nasdaq quote")
         ticker = _symbol(row)
-        if not re.fullmatch("[A-Z][A-Z0-9-]{0,10}", ticker):
+        if ticker == "SPY" or not re.fullmatch("[A-Z][A-Z0-9-]{0,10}", ticker):
             continue
         if ticker in seen:
             raise ValueError(f"Duplicate Nasdaq ticker {ticker}")
@@ -173,7 +191,7 @@ def build(dated: dict, enriched: dict | None, expected: str) -> dict:
         info = metadata.get(ticker, {})
         if info and _quote(info) != values:
             info = {}
-        industry = info.get("industry") or ""
+        industry = _label(info.get("industry"))
         if not isinstance(row.get("name"), str):
             continue
         name = " ".join(row["name"].split())
@@ -183,7 +201,7 @@ def build(dated: dict, enriched: dict | None, expected: str) -> dict:
             name = "Bank of Nova Scotia"
         if not _company(ticker, name, industry):
             continue
-        sector = str(info.get("sector") or "Other")
+        sector = _label(info.get("sector")) or "Other"
         if industry in {"Real Estate Investment Trusts", "Real Estate"}:
             sector = "Real Estate"
         elif industry == "Auto Manufacturing":

@@ -213,22 +213,27 @@ export async function readPracticeBackup(file, now = Date.now()) {
   }
 }
 
-function coversFill(last, quote) {
-  const day = last.asof ?? last.date
+// Tickets and account values must break ties at the same closing bell.
+// A manual mark at the bell takes precedence over a verified close, and a
+// personal closing tick takes precedence over an unverified snapshot.
+export function coversPrice(previous, quote) {
+  const day = previous.asof ?? previous.date
   if (quote.asof !== day) return quote.asof > day
-  if (intraday(last) && intraday(quote)) return quote.at >= last.at
-  if (!intraday(last) && !intraday(quote)) return true
-  // An official close supersedes earlier intraday prices, but not a manual
-  // price recorded after the bell. The bell can be 1pm on early closes.
-  const timed = intraday(quote) ? quote : last
+  if (intraday(previous) && intraday(quote)) return quote.at >= previous.at
+  if (!intraday(previous) && !intraday(quote)) return true
+  const timed = intraday(quote) ? quote : previous
+  const daily = intraday(quote) ? previous : quote
   const market = session(timed.at)
-  const afterClose = market?.tradingDay && timed.at > market.closes
-  return intraday(quote) ? afterClose : !afterClose
+  const preferTimed =
+    market?.tradingDay &&
+    (timed.at > market.closes ||
+      (timed.at === market.closes && (timed.kind === 'manual' || daily.kind === 'snapshot')))
+  return intraday(quote) ? preferTimed : !preferTimed
 }
 
 function positionQuote(last, quote) {
   // A fill in another stock must not move this holding's valuation cutoff.
-  if (validQuote(quote) && quote.ticker === last.ticker && coversFill(last, quote)) return quote
+  if (validQuote(quote) && quote.ticker === last.ticker && coversPrice(last, quote)) return quote
   if (!last.kind) return null
   return { ticker: last.ticker, price: last.price, kind: 'fill', asof: last.asof, at: last.at }
 }
