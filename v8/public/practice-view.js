@@ -1,5 +1,7 @@
+import { requestDownload } from './download.js'
 import { canRelay } from './quote-channel.js'
 import { createFeed } from './practice-feed.js'
+import { validTicker } from './personal-quotes.js'
 import { holdingsBoard, mountIntraday } from './intraday.js'
 import { session } from './session.js'
 import { dateLabel, dollars } from './charts.js'
@@ -94,6 +96,7 @@ export function createPractice({
   let panel,
     lastPaint,
     attempt = 0,
+    connecting = false,
     refreshTicket
   const account = () => ledger(latest())
   const symbols = () => [...(account()?.holdings.keys() || [])]
@@ -241,8 +244,16 @@ export function createPractice({
       panel = null
     }
   }
-  function leave() {
+  // Cancel a pending key check immediately when its dialog is replaced or
+  // dismissed. A later response must not activate the connection in this tab.
+  function cancelConnection() {
+    if (!connecting) return
+    connecting = false
     attempt++
+    feed.disconnect()
+  }
+  function leave() {
+    cancelConnection()
     const input = dlg.querySelector('#feed-key')
     if (input) input.value = ''
     if (feed.connected()) monitor.disconnect()
@@ -278,6 +289,7 @@ export function createPractice({
     input.focus()
     form.onsubmit = async (e) => {
       e.preventDefault()
+      if (connecting || !form.isConnected || !dlg.open) return
       const value = input.value.trim()
       const socket = canRelay() && dlg.querySelector('#with-stream')?.checked
       input.value = ''
@@ -286,15 +298,18 @@ export function createPractice({
         return
       }
       const id = ++attempt
+      connecting = true
+      input.disabled = true
       message.textContent = 'Checking price coverage…'
       const button = form.querySelector('button')
       button.disabled = true
-      const first = symbols()[0] || 'AAPL'
+      const first = symbols().find(validTicker) || 'AAPL'
       let q = await feed.load(first)
       if (id !== attempt) return
       if (!q && form.isConnected && dlg.open && first !== 'AAPL' && feed.status() === 'unavailable')
         q = await feed.load('AAPL')
       if (id !== attempt) return
+      connecting = false
       if (!form.isConnected || !dlg.open) {
         feed.disconnect()
         repaint()
@@ -312,6 +327,8 @@ export function createPractice({
                 first +
                 '. Check your plan and connection or use a practice price.'
         button.disabled = false
+        input.disabled = false
+        input.focus()
         return
       }
       dlg.close()
@@ -378,11 +395,11 @@ export function createPractice({
     }
   }
   function download(content, type, extension) {
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([content], { type }))
-    a.download = 'stockpulse-practice.' + extension
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    const requested = requestDownload('stockpulse-practice.' + extension, content, type)
+    const result = dlg.open && dlg.querySelector('#backup-result')
+    const error = 'Could not export practice data. Check your browser’s download settings.'
+    if (result) result.textContent = requested ? 'Download requested.' : error
+    else if (!requested) notify(error)
   }
   function exportLog() {
     const book = account()
@@ -396,7 +413,7 @@ export function createPractice({
     modal(
       `<h2 id="title">Practice backups</h2>
       <p>Keep this file private. It contains only simulated trades, with no keys or settings. StockPulse reads it on this device.</p>
-      ${json ? '<button class="reload" id="save-backup">Download JSON backup</button>' : book?.trades.length ? '<p>Too many trades for a backup. Export the history as CSV for your records.</p>' : ''}
+      ${json ? '<button class="reload" id="save-backup">Download JSON backup</button><span id="backup-result" role="status"></span>' : book?.trades.length ? '<p>Too many trades for a backup. Export the history as CSV for your records.</p>' : book ? '<p>No trades to back up yet.</p>' : '<p>The saved trade history is unreadable. You can restore a trusted backup below.</p>'}
       ${
         volatile
           ? '<p>Back up session-only trades before reloading. Restore is available when browser storage works again.</p>'
@@ -493,16 +510,24 @@ export function createPractice({
         now.at === s.at
       )
     }
-    const editMark = () => mark(name, side, Number(dlg.querySelector('#shares')?.value) || amount)
+    const quantity = () => {
+      const text = dlg.querySelector('#shares')?.value
+      const n = Number(text)
+      return /^\d+$/.test(text) && n > 0 && n <= 1_000_000_000 ? n : amount
+    }
+    const editMark = () => mark(name, side, quantity())
     const alternatives = `<div class="ticket-controls mark-tools"><button class="reload" id="custom-mark">${s?.kind === 'manual' ? 'Edit price' : 'Use my price'}</button><button class="reload" data-intraday="${name}">View 1D chart</button></div>`
-    function blocked(message) {
+    function blocked(message, shares = amount) {
       modal(
-        `${heading}<p role="status">${message}</p><div class="ticket-controls"><button class="reload" data-action="toPractice">Practice account</button><button class="practice-button" data-practice="${name}" data-side="${side}">Reopen ticket</button></div>`,
+        `${heading}<p role="status">${message}</p><div class="ticket-controls"><button class="reload" data-action="toPractice">Practice account</button>${account ? '<button class="practice-button" id="reopen-practice">Reopen ticket</button>' : ''}</div>`,
         'ticket',
       )
+      if (account) dlg.querySelector('#reopen-practice').onclick = () => ticket(name, side, shares)
     }
     if (!account)
-      return blocked('Your saved practice account could not be read. Open the account to reset it.')
+      return blocked(
+        'Your saved practice account could not be read. Open the account to restore a backup or reset it.',
+      )
     const snapshot = s?.kind === 'snapshot'
     const reason =
       feed.connected() && s?.kind !== 'personal' && s?.kind !== 'manual'
@@ -532,9 +557,9 @@ export function createPractice({
           : snapshot
             ? 'This simulation uses the saved close shown above.'
             : source(original) + ' closing price.'
-    let limit = buying ? maxBuy(s.price, account.cash) : owned
+    let limit = buying ? maxBuy(s.price, account.cash) : Math.min(owned, 1_000_000_000)
     modal(
-      `${title}${reason}<div class="switch ticket-side"><button data-practice="${name}" data-side="buy" aria-pressed="${buying}">Buy</button><button data-practice="${name}" data-side="sell" aria-pressed="${!buying}">Sell</button></div>
+      `${title}${reason}<div class="switch ticket-side"><button id="ticket-buy" data-side="buy" aria-pressed="${buying}">Buy</button><button id="ticket-sell" data-side="sell" aria-pressed="${!buying}">Sell</button></div>
       <form id="order" data-order-ticker="${name}" novalidate><div class="ticket-line"><label for="shares">Shares</label>
       <small>${buying ? money(account.cash) + ' cash' : owned.toLocaleString('en-US') + ' held'}</small></div>
       <input id="shares" type="number" inputmode="numeric" min="1" step="1" max="${limit}" value="${amount}" autocomplete="off" required>
@@ -547,6 +572,16 @@ export function createPractice({
     dlg.querySelector('#custom-mark').onclick = editMark
     const form = dlg.querySelector('#order')
     const input = dlg.querySelector('#shares')
+    // Editing an accepted saved close must not send the user back through
+    // the same consent step unless the quoted date, price or source changed.
+    const edit = (nextSide, shares) =>
+      ticket(name, nextSide, shares, snapshot && available() ? 'snapshot' : 'auto')
+    for (const next of ['buy', 'sell']) {
+      dlg.querySelector('#ticket-' + next).onclick = () => {
+        if (next !== side) edit(next, quantity())
+        else input.select?.()
+      }
+    }
     function update() {
       const shares = /^\d+$/.test(input.value) ? Number(input.value) : 0
       const placed = Date.now()
@@ -616,7 +651,8 @@ export function createPractice({
       refreshTicket?.()
       const { order, totals, fill } = update()
       if (fill.error) return
-      if (!available()) return blocked('Price or source changed. Please review the updated price.')
+      if (!available())
+        return blocked('Price or source changed. Please review the updated price.', order.shares)
       refreshTicket = null
       const heldAt = Date.now()
       modal(
@@ -626,7 +662,7 @@ export function createPractice({
         <div class="ticket-controls"><button class="reload" id="edit-practice">Edit</button><button class="practice-button" id="fill-practice">Confirm practice ${side}</button></div>`,
         'ticket',
       )
-      dlg.querySelector('#edit-practice').onclick = () => ticket(name, side, order.shares)
+      dlg.querySelector('#edit-practice').onclick = () => edit(side, order.shares)
       dlg.querySelector('#edit-practice').focus()
       dlg.querySelector('#fill-practice').onclick = (e) => {
         e.currentTarget.disabled = true
@@ -640,10 +676,13 @@ export function createPractice({
           Date.now() - heldAt <= 15000 &&
           session()?.open
         if (s.stream ? !validLock : !available())
-          return blocked('Price or source changed. Reopen the ticket to review the new quote.')
+          return blocked(
+            'Price or source changed. Reopen the ticket to review the new quote.',
+            order.shares,
+          )
         order.placed = Date.now()
         if (session(order.placed)?.day !== order.date || previewTrade(account, order).error)
-          return blocked('Trade time changed. Review a new ticket.')
+          return blocked('Trade time changed. Review a new ticket.', order.shares)
         if (!commit(before, [...receipts, order])) return
         dlg.close()
         redraw()
@@ -658,5 +697,17 @@ export function createPractice({
       }
     }
   }
-  return { dashboard, ticket, reset, exportLog, mark, start, connect, leave, symbols, repaint }
+  return {
+    dashboard,
+    ticket,
+    reset,
+    exportLog,
+    mark,
+    start,
+    connect,
+    cancelConnection,
+    leave,
+    symbols,
+    repaint,
+  }
 }

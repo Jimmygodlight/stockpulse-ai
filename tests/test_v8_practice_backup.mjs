@@ -75,9 +75,9 @@ test('Only supported files, schema and chronologically valid, affordable trades 
   assert.equal(reads, 0)
 })
 
-function fixture(t) {
+function fixture(t, saved = [buy]) {
   t.mock.method(Date, 'now', () => now)
-  const state = { saved: [buy], writes: 0, canSave: true }
+  const state = { saved, writes: 0, canSave: true }
   const nodes = new Map()
   function el(id) {
     if (!nodes.has(id)) nodes.set(id, { isConnected: true, focus() {} })
@@ -174,6 +174,18 @@ test('Restoration touches only the practice account and applies exactly once', a
   assert.deepEqual(state.saved, [buy, sell])
 })
 
+test('An unreadable account can be restored only while the original is unchanged', async (t) => {
+  const { state, select, el, app } = fixture(t, null)
+  assert.match(app.dashboard(), /could not be read/)
+  await select()
+  assert.match(state.html, /unreadable trade history/)
+  assert.equal(state.writes, 0)
+  state.saved = [buy]
+  el('#restore-confirm').onclick()
+  assert.equal(state.writes, 0)
+  assert.deepEqual(state.saved, [buy])
+})
+
 test('A cross-tab change prevents replacement', async (t) => {
   const { state, select, el } = fixture(t)
   await select()
@@ -204,5 +216,16 @@ test('Invalid files and delayed reads cannot open an unwanted confirmation', asy
   dlg.close()
   await read
   assert.doesNotMatch(state.html, /restore-confirm/)
+  assert.equal(state.writes, 0)
+})
+
+test('Backup download errors stay visible in the dialog and leave trades intact', (t) => {
+  const { el, state } = fixture(t)
+  t.mock.method(URL, 'createObjectURL', () => {
+    throw Error('blocked')
+  })
+  el('#save-backup').onclick()
+  assert.match(el('#backup-result').textContent, /download/i)
+  assert.deepEqual(state.saved, [buy])
   assert.equal(state.writes, 0)
 })

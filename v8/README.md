@@ -131,6 +131,20 @@ For the hosted dashboard, run `node v8/hosting/build.mjs build/index.js` with No
 
 Run `python -m unittest discover -s tests -p 'test_v8*.py'` for the Python checks. With Node.js 24, run `node --test tests/test_v8*.mjs` to test feed revisions, navigation, market map sizing, study calculations, watchlist periods, screener filters, CSV exports, closing alerts and practice accounting offline.
 
+### Dashboard checks before publishing
+
+Use an isolated browser profile with disposable data. Test the hosted build, the static mirror at a narrow width and a session with the published feeds unavailable. Check the result of each action, including the displayed ticker, dates and price source.
+
+| Area | What to verify |
+| --- | --- |
+| Forecasts and stocks | Open a watchlist row and follow its stock link in another tab. Change periods and theme, inspect prices, apply studies, compare two stocks, then return. Check that a symbol missing from the bundled snapshot reappears when the current feed arrives. |
+| Intraday | Switch between the last close and delayed tables. Page through a long watchlist, open a stock and retry its chart. Block the provider in the test environment and confirm the dated close stays available with the practice controls. |
+| Screener and alerts | Search for GOOG, sort the matches both ways and verify CSV order. Save, load and remove a filtered screen. Edit an alert in a second tab and check that an outdated form cannot overwrite it. |
+| Practice | Use simulated quotes to buy, mark and sell. Check shares, fees, cash and history. Export a backup, cancel a restore, then restore in a disposable profile. Confirm unreadable storage blocks new trades until recovery. |
+| Portfolio and backtests | Filter the journal and inspect its export. Change the historical universe and cost assumptions. Simulate a failed history request, restore access and retry without leaving the page. |
+
+A local test can verify fallback behavior and the request to start a download. Confirm provider availability and saved file contents separately. A delayed chart does not supply a practice fill.
+
 ## Model notes and safeguards
 
 The default explanations use actual signed contributions to the V6 rank and the separate V7 spread estimate. The probabilities are statistical estimates and can be poorly calibrated. V6 assigns up to three different sectors a share of each day's allocation and adjusts exposure with SPY volatility. The simulator rotates through 40 daily allocations, charges five basis points on both entry and exit, and halts new entries at the drawdown limit. A halt cannot guarantee a maximum loss.

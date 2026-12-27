@@ -373,6 +373,103 @@ test('Storage failures use session memory and reset waits for explicit confirmat
   assert.doesNotMatch(app.dashboard(), /Trade history/)
 })
 
+test('Reviewing a saved close, editing and switching sides preserve a deliberate quantity', (t) => {
+  const { app, state, el } = practice(t)
+  state.verified = false
+  state.saved = [{ ...buy, shares: 5 }]
+  app.ticket('AAPL')
+  el('#use-snapshot').onclick()
+  el('#order').onclick({ target: { dataset: { portion: '50' } } })
+  assert.equal(el('#shares').value, '47')
+  el('#shares').value = '3'
+  el('#order').onsubmit({ preventDefault() {} })
+  assert.match(state.html, /Confirm practice buy/)
+  el('#edit-practice').onclick()
+  assert.match(state.html, /id="order"/)
+  assert.match(state.html, /value="3"/)
+  el('#shares').value = '3'
+  el('#ticket-sell').onclick()
+  assert.match(state.html, /Review practice sell/)
+  assert.match(state.html, /max="5" value="3"/)
+  el('#order').onclick({ target: { dataset: { portion: '100' } } })
+  assert.equal(el('#shares').value, '5')
+  el('#order').onsubmit({ preventDefault() {} })
+  state.AAPL.price = 150
+  el('#edit-practice').onclick()
+  assert.doesNotMatch(state.html, /id="order"/)
+  assert.match(state.html, /id="use-snapshot"/)
+  el('#use-snapshot').onclick()
+  assert.match(state.html, /max="5" value="5"/)
+  assert.equal(state.saved.length, 1)
+})
+
+test('A changed price reopens the correct order for review, while an unreadable account offers recovery', (t) => {
+  const { app, state, el, review, confirm } = practice(t)
+  review()
+  state.AAPL.price = 112
+  confirm()
+  assert.equal(state.saved.length, 0)
+  el('#reopen-practice').onclick()
+  assert.match(state.html, /Review practice buy/)
+  assert.match(state.html, /value="2"/)
+  assert.match(state.html, /\$112\.00/)
+  state.saved = null
+  app.ticket('AAPL')
+  assert.doesNotMatch(state.html, /Reopen ticket/)
+  assert.match(state.html, /restore a backup or reset/)
+})
+
+test('Closing a pending quote connection aborts the request and ignores a late result', async (t) => {
+  const { createFeed } = await import('../v8/public/practice-feed.js')
+  const previous = globalThis.window
+  globalThis.window = {}
+  t.after(() => {
+    globalThis.window = previous
+  })
+  const at = Date.parse('2026-12-23T15:00Z')
+  const slow = Promise.withResolvers()
+  let signal,
+    calls = 0
+  const feed = createFeed({
+    now: () => at,
+    request: async (ticker, unused, options) => {
+      signal = options.signal
+      calls++
+      return slow.promise
+    },
+  })
+  const nodes = {}
+  const el = (id) => (nodes[id] ??= { isConnected: true, focus() {}, querySelector: el })
+  const app = createPractice({
+    get: () => [],
+    feed,
+    modal() {},
+    dlg: { open: true, querySelector: el },
+    monitor: {
+      begin() {
+        assert.fail('dismissed key cannot activate')
+      },
+    },
+  })
+  app.connect()
+  const submit = () => el('#feed-form').onsubmit({ preventDefault() {} })
+  el('#feed-key').value = 'not valid'
+  await submit()
+  assert.match(el('#feed-result').textContent, /valid personal/)
+  assert.equal(calls, 0)
+  el('#feed-key').value = 'only-a-test-fixture'
+  const request = submit()
+  await submit()
+  assert.equal(calls, 1)
+  assert.equal(el('#feed-key').value, '')
+  app.cancelConnection()
+  assert(signal.aborted)
+  slow.resolve({ ticker: 'AAPL', price: 130, asof: '2026-12-23', at })
+  await request
+  assert.equal(feed.connected(), false)
+  assert.equal(feed.quote('AAPL'), null)
+})
+
 test('A streamed ticket shows the latest price before review, holds it for 15 seconds, then expires', async (t) => {
   const { createFeed } = await import('../v8/public/practice-feed.js')
   let now = Date.parse('2026-12-23T15:00Z')

@@ -151,3 +151,113 @@ test('The quote strip only lists symbols being checked when a personal feed is c
   assert.match(strip.innerHTML, /data-intraday="NVDA"/)
   assert.doesNotMatch(strip.innerHTML, /AAPL|SPY|MSFT/)
 })
+
+test('Refresh prices checks the last free slot, explains cooldowns and reports inside the open dialog', async (t) => {
+  t.mock.method(Date, 'now', () => at)
+  const calls = []
+  const feed = createFeed({
+    request: async (ticker) => {
+      calls.push(ticker)
+      return { ticker, at, price: 99, asof: '2026-12-23' }
+    },
+  })
+  const messages = []
+  const control = { hidden: true },
+    quick = { hidden: true }
+  const result = {}
+  const doc = {
+    visibilityState: 'visible',
+    querySelector: (s) => (s === '#quote-result' ? result : null),
+    querySelectorAll: (s) => (s === '[data-minutes]' ? [control, quick] : []),
+  }
+  const dialog = { open: true, classList: { contains: (s) => s === 'monitor-report' } }
+  const win = { navigator: { onLine: true }, clearTimeout() {} }
+  const monitor = createMonitor({
+    feed,
+    doc,
+    win,
+    dialog,
+    getStock: () => stock,
+    selection: () => ({ focus: 'AAPL' }),
+    positions: () => [],
+    redraw() {},
+    notify: (s) => messages.push(s),
+  })
+  feed.connect('only-a-test-fixture')
+  await feed.cycle(['A', 'B', 'C', 'D', 'E'])
+  assert.equal(feed.info().available, 1)
+  const request = monitor.refresh(true, true)
+  assert.match(result.textContent, /Checking/)
+  await request
+  assert.match(result.textContent, /Checked 1/)
+  assert.equal(calls.at(-1), 'AAPL')
+  assert.equal(control.hidden, false)
+  assert.equal(quick.hidden, false)
+  await monitor.refresh(true, true)
+  assert.equal(calls.length, 6)
+  assert.match(result.textContent, /limit/i)
+  assert.deepEqual(messages, [])
+  dialog.open = false
+  win.navigator.onLine = false
+  await monitor.refresh(true, true)
+  assert.match(messages.at(-1), /Offline/)
+  monitor.disconnect()
+  assert.equal(control.hidden, true)
+  assert.equal(quick.hidden, true)
+})
+
+test('Refresh bars sends a new request without remounting and keeps a dated chart through temporary errors', async (t) => {
+  t.mock.method(Date, 'now', () => at)
+  const { minuteChart } = await import('../v8/public/minutes.js')
+  const prev = { window: globalThis.window, document: globalThis.document }
+  t.after(() => Object.assign(globalThis, prev))
+  const listeners = { addEventListener() {}, removeEventListener() {} }
+  globalThis.window = {
+    ...listeners,
+    navigator: { onLine: true },
+    setTimeout: () => 1,
+    clearTimeout() {},
+  }
+  globalThis.document = { ...listeners, visibilityState: 'visible' }
+  const nodes = {}
+  const el = (s) =>
+    s === '.chart' ? null : (nodes[s] ??= { isConnected: true, querySelector: el })
+  const args = []
+  let mounts = 0
+  const gate = Promise.withResolvers()
+  const feed = {
+    connected: () => true,
+    bars: async (ticker, force) => {
+      args.push([ticker, force])
+      return force ? gate.promise : [{ at: at - 60_000, price: 98 }]
+    },
+    history: () => [],
+    info: () => ({ retryAt: args.length === 2 ? at + 60_000 : null }),
+  }
+  const stop = minuteChart('AAPL', {
+    feed,
+    modal() {
+      mounts++
+    },
+    dlg: { open: true, querySelector: el },
+    monitor: { paint() {}, route() {} },
+  })
+  await new Promise(setImmediate)
+  const initial = el('#minute-result').innerHTML
+  assert.match(initial, /Completed minutes/)
+  const button = el('#reload-bars')
+  const next = button.onclick()
+  assert.equal(button.disabled, true)
+  assert.deepEqual(args, [
+    ['AAPL', false],
+    ['AAPL', true],
+  ])
+  gate.resolve([])
+  await next
+  assert.equal(button.disabled, false)
+  assert.equal(mounts, 1)
+  assert.equal(el('#minute-result').innerHTML, initial)
+  assert.match(el('#minute-check').textContent, /limit/)
+  stop()
+  assert.equal(button.onclick, null)
+})

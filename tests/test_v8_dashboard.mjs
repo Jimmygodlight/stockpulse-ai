@@ -100,7 +100,7 @@ globalThis.location = { hash: '#overview' }
 async function run(
   id,
   edit = () => {},
-  { remoteMarket, noMarket = false, noHistory = false } = {},
+  { remoteMarket, noMarket = false, noHistory = false, noInitial = false } = {},
 ) {
   widgetTimers.clear()
   timers.clear()
@@ -111,6 +111,7 @@ async function run(
   revision.stocks.find((s) => s.ticker === 'SPY').prices[252] = 999.93
   edit(revision)
   globalThis.fetch = async (url) => {
+    if (noInitial && url === 'data.json') return { ok: false }
     if (noHistory && url === 'history.json') return { ok: false }
     const published = url.startsWith('https:')
     if (url.endsWith('market.json')) {
@@ -1131,4 +1132,193 @@ test('Stock links resolve only known listings and retain their own ticker after 
     assert.match(main.innerHTML, /Market overview/)
     assert.doesNotMatch(main.innerHTML, /class="stock-page"/)
   }
+})
+
+test('Explicit sorting works across ticker matches until a new search', async () => {
+  await run('ticker-sort')
+  screener()
+  const search = (value) => element('#query').oninput({ target: { value } })
+  search('GOOG')
+  const ordered = () => tableRows().filter((t) => ['GOOG', 'GOOGL'].includes(t))
+  assert.deepEqual(ordered(), ['GOOG', 'GOOGL'])
+  assert.doesNotMatch(element('#table').innerHTML, /aria-sort=/)
+  click({ sort: 'price' })
+  assert.deepEqual(ordered(), ['GOOGL', 'GOOG'])
+  assert.match(element('#table').innerHTML, /aria-sort="descending"/)
+  click({ sort: 'price' })
+  assert.deepEqual(ordered(), ['GOOG', 'GOOGL'])
+  click({ sort: 'price' })
+  search('GOOGL')
+  search('GOOG')
+  assert.deepEqual(ordered(), ['GOOG', 'GOOGL'])
+})
+
+test('Chart alert and 1D stock theme follow the displayed ticker', async () => {
+  const main = await run('stock-theme')
+  assert.match(main.innerHTML, /data-action="chartAlert"/)
+  click({ action: 'chartAlert' })
+  assert.match(element('dialog').innerHTML, /SPY/)
+  click({ action: 'close' })
+  location.hash = '#stock/MSI'
+  window.onhashchange()
+  click({ period: '1D' })
+  await new Promise(setImmediate)
+  const host = element('[data-board="single"]')
+  const first = host.frame
+  click({ action: 'theme' })
+  await new Promise(setImmediate)
+  assert.notEqual(host.frame, first)
+  assert.match(decodeURIComponent(host.frame.src), /NYSE:MSI/)
+  assert.equal(
+    JSON.parse(decodeURIComponent(host.frame.src.split('#')[1])).theme,
+    document.documentElement.dataset.theme,
+  )
+  assert.equal(widgetTimers.size, 1)
+})
+
+test('Unreadable saved history blocks trading until explicit recovery', async (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const ledgerName = 'sp8.practice-v1'
+  let stored
+  const writes = []
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key) => (key === ledgerName ? stored : null),
+      setItem: (key) => writes.push(key),
+    },
+  })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+  })
+  for (const value of ['{broken', 'null']) {
+    stored = value
+    const main = await run('bad-account-' + value.length)
+    location.hash = '#practice'
+    window.onhashchange()
+    assert.match(main.innerHTML, /Saved practice trades could not be read/)
+    assert.match(main.innerHTML, /id="practice-backup"/)
+    click({ practice: 'AAPL' })
+    assert.match(element('dialog').innerHTML, /account could not be read/)
+    assert.doesNotMatch(element('dialog').innerHTML, /id="order"/)
+    click({ action: 'toPractice' })
+    assert(!element('dialog').open)
+    assert.match(main.innerHTML, /id="practice-backup"/)
+  }
+  assert(!writes.includes(ledgerName))
+})
+
+test('Corrections update an open quick quote, and manual check reports inside Quote status', async () => {
+  const remoteMarket = read('market.json')
+  await run('quick-revision', undefined, { remoteMarket })
+  click({ intraday: 'MSI' })
+  await new Promise(setImmediate)
+  const quote = remoteMarket.stocks.find((s) => s.ticker === 'MSI')
+  quote.price = quote.prices[quote.prices.length - 1] = 123.45
+  await window.pollFeeds()
+  const host = element('[data-board="single"]')
+  assert.match(host.dataset.fallback, /123\.45/)
+  assert.equal(widgetTimers.size, 1)
+  element('dialog').onclose()
+  assert.equal(widgetTimers.size, 1)
+  click({ action: 'close' })
+  assert.equal(widgetTimers.size, 0)
+  click({ action: 'quoteStatus' })
+  click({ action: 'sync' })
+  assert.match(element('#quote-result').textContent, /Checking closing prices/)
+  await new Promise(setImmediate)
+  assert.match(element('#quote-result').textContent, /No newer published closes/)
+})
+
+test('Downloads report a blocked browser action without changing account state', async (t) => {
+  t.mock.method(URL, 'createObjectURL', () => {
+    throw Error('blocked')
+  })
+  await run('blocked-files')
+  click({ action: 'download' })
+  assert.match(element('#toast').textContent, /journal.*download/i)
+  click({ action: 'receipts' })
+  assert.match(element('#toast').textContent, /practice.*download/i)
+})
+
+test('Failed startup and backtests support an in-page retry on the requested route', async () => {
+  const main = await run('load-retry', undefined, { noInitial: true, noHistory: true })
+  assert.match(main.innerHTML, /Market data unavailable/)
+  location.hash = '#backtests'
+  window.onhashchange()
+  globalThis.fetch = async (url) =>
+    url.startsWith('https:') || url === 'history.json' ? { ok: false } : Response.json(read(url))
+  await element('#retry-data').onclick()
+  assert.match(main.innerHTML, /Historical results unavailable/)
+  globalThis.fetch = async (url) => Response.json(read(url))
+  await element('#retry-history').onclick()
+  assert.match(main.innerHTML, /data-cohort=/)
+})
+
+test('Watch edits preserve listings across feed gaps, tab updates and unavailable storage', async (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  let saved = ['NEWCO', 'AAPL', 'AAPL', 'ABSENT', ['MSI'], 'not-valid']
+  let blocked = false
+  let onStorage
+  t.mock.method(window, 'addEventListener', (type, fn) => {
+    if (type === 'storage') onStorage = fn
+  })
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key) => (key === 'sp8.watch' ? JSON.stringify(saved) : null),
+      setItem(key, raw) {
+        if (blocked) throw Error('quota')
+        if (key === 'sp8.watch') saved = JSON.parse(raw)
+      },
+    },
+  })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+  })
+
+  const remoteMarket = read('market.json')
+  remoteMarket.stocks.find((s) => s.ticker === 'SOFI').ticker = 'NEWCO'
+  const main = await run('watch-publication', undefined, { remoteMarket })
+  const visible = (node = element('.watch')) =>
+    [...node.innerHTML.matchAll(/class="watch-row" href="#stock\/([^"]+)"/g)].map((m) => m[1])
+  assert.deepEqual(visible(main), ['NEWCO', 'AAPL'])
+  click({ star: 'MSI' })
+  assert.deepEqual(saved, ['MSI', 'NEWCO', 'AAPL', 'ABSENT'])
+  assert.deepEqual(visible(), ['MSI', 'NEWCO', 'AAPL'])
+
+  // An edit in a second tab can reach storage before the notification arrives.
+  saved.unshift('META')
+  click({ star: 'AAPL' })
+  assert.deepEqual(saved, ['META', 'MSI', 'NEWCO', 'ABSENT'])
+  saved = ['NVDA', 'ABSENT']
+  onStorage({ key: 'sp8.watch' })
+  assert.deepEqual(visible(), ['NVDA'])
+
+  blocked = true
+  click({ star: 'AAPL' })
+  click({ star: 'MSI' })
+  assert.deepEqual(saved, ['NVDA', 'ABSENT'])
+  assert.deepEqual(visible(), ['MSI', 'AAPL', 'NVDA'])
+  assert.match(element('#toast').textContent, /session/)
+})
+
+test('Show on main chart clears the previous watchlist return position', async (t) => {
+  const main = await run('chart-scroll')
+  const scroll = t.mock.method(window, 'scrollTo')
+  window.scrollY = 1450
+  t.after(() => {
+    delete window.scrollY
+  })
+  location.hash = '#stock/AAPL'
+  window.onhashchange()
+  click({ stock: 'MSI' })
+  click({ action: 'onChart' })
+  assert.equal(location.hash, 'overview')
+  location.hash = '#overview'
+  window.onhashchange()
+  assert.match(main.innerHTML, /currently MSI/)
+  assert.deepEqual(scroll.mock.calls.at(-1).arguments, [0, 0])
 })

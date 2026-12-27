@@ -221,6 +221,7 @@ export function createMonitor({
   function statusDialog() {
     modal(
       `<h2 id="title">Quote status</h2><div id="quote-report" data-connected="${feed.connected()}">${diagnostics()}</div>
+    <p id="quote-result" role="status"></p>
     <div class="ticket-controls">${feed.connected() ? '<button class="reload" data-action="disconnectQuotes">Disconnect</button><button class="practice-button" data-action="refreshPractice">Refresh prices</button>' : '<button data-action="sync" class="reload">Check closes</button><button class="practice-button" data-action="connectQuotes">Connect quotes</button>'}</div>`,
       'ticket monitor-report',
     )
@@ -228,8 +229,7 @@ export function createMonitor({
   function paint() {
     if (timer && !feed.connected()) end()
     rail()
-    const bars = doc.querySelector('[data-chart-feed]')
-    if (bars) bars.hidden = !feed.connected()
+    for (const bars of doc.querySelectorAll('[data-minutes]')) bars.hidden = !feed.connected()
     const readings = new Map()
     for (const node of doc.querySelectorAll('[data-spot]')) {
       const { spot: t, format } = node.dataset
@@ -286,15 +286,32 @@ export function createMonitor({
     paint()
     notify('Personal quotes disconnected')
   }
-  async function refresh(force = false) {
+  function feedback(message) {
+    // A modal covers the global toast. Keep the response beside its controls.
+    const result = dialog.open && doc.querySelector('#quote-result')
+    if (result) result.textContent = message
+    else notify(message)
+  }
+  async function refresh(force = false, manual = false) {
     const id = revision
     if (!feed.connected() || !online()) {
       paint()
+      if (manual)
+        feedback(
+          feed.connected()
+            ? 'Offline. Reconnect to update prices.'
+            : 'Connect your personal quotes first.',
+        )
       return
     }
     const tickers = scope()
-    if (tickers.length)
-      await feed.cycle(tickers, force, 1, { focus: selection().focus, holdings: positions() })
+    if (manual) feedback('Checking personal quotes…')
+    // Reserve one request for charts during automatic polling. A deliberate
+    // refresh can use that last credit, still within the shared rolling cap.
+    const count = await feed.cycle(tickers, force, manual ? 0 : 1, {
+      focus: selection().focus,
+      holdings: positions(),
+    })
     if (id !== revision) return
     if (!feed.connected()) end()
     else if (online()) {
@@ -302,6 +319,14 @@ export function createMonitor({
       stream.update(subscriptions)
     }
     paint()
+    if (manual) {
+      const { connected, retryAt } = feed.info()
+      if (!connected) feedback('Quote key rejected. Reconnect to update prices.')
+      else if (count)
+        feedback(`Checked ${count} of ${tickers.length} tracked prices. Quotes may be delayed.`)
+      else if (retryAt) feedback('Request limit reached. Try after ' + time(retryAt) + '.')
+      else feedback('No current provider quotes. Check coverage or use closing prices.')
+    }
   }
   function begin(key) {
     end()
