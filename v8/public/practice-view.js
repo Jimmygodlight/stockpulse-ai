@@ -1,6 +1,6 @@
 import { requestDownload } from './download.js'
 import { canRelay } from './quote-channel.js'
-import { createFeed } from './practice-feed.js'
+import { createFeed, manualQuote } from './practice-feed.js'
 import { validTicker } from './personal-quotes.js'
 import { holdingsBoard, mountIntraday } from './intraday.js'
 import { session } from './session.js'
@@ -15,7 +15,7 @@ import {
   startingCash,
   valueAccount,
 } from './practice.js'
-import { expectedClose } from './freshness.js'
+import { expectedClose, nextClose } from './freshness.js'
 
 const money = (cents) =>
   cents === null
@@ -32,6 +32,11 @@ function percent(amount, base) {
   return fraction.toFixed(fraction && Math.abs(fraction) < 0.005 ? 4 : 2) + '%'
 }
 export const practiceStorageKey = 'practice-v1'
+const bellTime = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York',
+  hour: 'numeric',
+  minute: '2-digit',
+})
 const hints = 'Whole shares · 0.05% fee each way · USD'
 const colors = ['var(--purple)', 'var(--blue)', '#25ac92', '#e89c39', '#d06ba2', '#6d93e1']
 function allocation(cash, values) {
@@ -64,6 +69,7 @@ export function createPractice({
   identity,
   quotes,
   verified,
+  closingStatus = () => ({ online: true }),
   source,
   icon,
   redraw,
@@ -120,12 +126,47 @@ export function createPractice({
       personal: q.stream ? 'Stream' : 'Twelve Data',
       manual: 'Manual',
     })[q.kind] || 'Close'
-  function feedNote() {
+  // Describe the marks actually used in the total. A connection alone says
+  // nothing about which symbols received a usable intraday quote.
+  function valueLabel(positions) {
+    if (!positions.length) return 'Cash only'
+    if (positions.some((p) => p.mark === null)) return 'Missing prices'
+    const q = positions[0].quote
+    if (positions.some((p) => p.quote.kind !== q.kind || p.quote.asof !== q.asof))
+      return 'Mixed prices'
+    if (q.kind === 'manual') return 'Manual price' + (positions.length > 1 ? 's' : '')
+    if (q.kind === 'personal') return 'Intraday quotes'
+    const label = q.kind === 'close' ? 'Daily close' : tag(q)
+    return label + ' · ' + dateLabel(q.asof, false)
+  }
+  function dailyNote(positions, status) {
+    if (!status.online) return 'Offline. Closing prices will be checked when you reconnect.'
+    if (status.checking) return 'Checking published closes…'
+    if (!positions.length) return 'Daily closing prices update automatically. No key needed.'
+    if (positions.every((p) => p.quote?.kind === 'manual'))
+      return 'Your account uses the prices you entered.'
+    const latest = expectedClose()
+    const pending =
+      latest &&
+      positions.some((p) => !p.quote || (p.quote.kind !== 'manual' && p.quote.asof < latest))
+    const bell = nextClose()
+    const label = pending
+      ? 'Waiting for the ' + dateLabel(latest, false) + ' close'
+      : bell
+        ? 'Next market close · ' +
+          dateLabel(bell.day, false) +
+          ' at ' +
+          bellTime.format(bell.closes) +
+          ' ET'
+        : 'Daily closing prices'
+    const check = status.checked ? ' Last check · ' + et(status.checked) + '.' : ''
+    return `<b>${label}</b>P&amp;L updates after publication. Checks every 5 min while visible.${check}`
+  }
+  function feedNote(positions, status) {
     const code = feed.status()
     if (code === 'auth') return 'Key rejected. Reconnect to use automatic prices.'
     if (code === 'limit') return 'Quote limit reached. Check the source on each position.'
-    if (!feed.connected())
-      return 'Use a dated close or enter a price from the delayed chart. Connect your data feed for automatic P&L.'
+    if (!feed.connected()) return dailyNote(positions, status)
     if (code === 'unavailable')
       return 'Some quotes are unavailable. Check each price source before trading.'
     if (!symbols().length)
@@ -139,6 +180,7 @@ export function createPractice({
     const marks = Object.fromEntries([...book.holdings.keys()].map((t) => [t, selected(t)]))
     const value = valueAccount(book, marks, expectedClose())
     const { equity, positions } = value
+    const status = closingStatus()
     const rows = positions
       .map((p) => {
         const s = byTicker[p.ticker],
@@ -146,7 +188,7 @@ export function createPractice({
         const change = p.basis && p.pnl !== null ? percent(p.pnl, p.basis) : ''
         return `<tr><td>${s ? `<button data-intraday="${p.ticker}" title="View ${p.ticker} intraday chart">${identity(s)}</button>` : p.ticker}</td>
         <td data-label="Shares">${p.shares.toLocaleString('en-US')}</td><td data-label="Avg cost">${dollars(p.basis / (p.shares * 100))}</td>
-        <td data-label="Price">${p.mark === null ? '—' : quotePrice(q.price)}${q ? `<small class="prior-date">${tag(q)} · ${stamp(q)}</small>` : ''}</td>
+        <td data-label="Price">${p.mark === null ? '—' : quotePrice(q.price)}${q ? `<small class="prior-date">${tag(q)} · ${stamp(q)}${q.kind === 'close' && s && source ? ' · ' + source(s) : ''}</small>` : ''}</td>
         <td data-label="Value">${money(p.mark)}</td>
         <td data-label="Open P&amp;L">${pnl(p.pnl)}<small class="prior-date">${change}</small></td>
         <td>${
@@ -163,22 +205,23 @@ export function createPractice({
       <p>Find a stock, pick your share count and review the cost. You can trade with virtual cash even when the market is closed.</p>
       <button class="practice-button" data-action="newTrade">${icon('search')}Find a stock</button></div>`
     return `<div class="practice-layout"><section class="card account-overview">
-    <div class="capital"><span>Account value</span><strong>${money(equity)}</strong>
+    <div class="capital"><span class="account-price"><span>Account value</span><small>${valueLabel(positions)}</small></span><strong>${money(equity)}</strong>
     <div>${pnl(value.pnl)} ${equity === null ? '' : `(${percent(value.pnl, startingCash)})`} <span>since start</span></div></div>
     <div class="balances"><div>Cash available<strong>${money(book.cash)}</strong></div>
     <div>Open P&amp;L<strong>${pnl(value.open)}</strong></div><div>Realized P&amp;L<strong>${pnl(book.realized)}</strong></div>
     <div>Fees paid<strong>${money(book.fees)}</strong></div></div></section>
     ${allocation(book.cash, value)}</div>
     <section class="card holdings"><div class="card-head"><h2>Holdings</h2><span class="badge">Simulated</span></div>
-    <div class="price-tools"><span role="status">${feedNote()}</span><div>
+    <div class="price-tools"><span role="status">${feedNote(positions, status)}</span><div>
     ${
       feed.connected()
         ? '<button class="reload" data-action="refreshPractice">Refresh prices</button><button class="reload" data-action="disconnectQuotes">Disconnect</button>'
-        : '<button class="reload" data-action="connectQuotes">Connect quotes</button>'
+        : `<button class="reload" data-action="sync" ${status.checking || !status.online ? 'disabled' : ''}>${status.checking ? 'Checking…' : 'Check closes'}</button>
+           <button class="reload" data-action="connectQuotes">Connect quotes</button>`
     }
     </div></div>
-    ${feed.connected() && positions.some((p) => p.quote?.kind === 'manual') ? '<p class="practice-warning hold-warning">Manual prices override automatic updates. Choose Set price → Clear manual price to resume them.</p>' : ''}
-    ${positions.some((p) => p.stale) ? '<p class="practice-warning hold-warning">Some prices are saved closes or last fills. Missing prices leave totals blank.</p>' : ''}
+    ${positions.some((p) => p.quote?.kind === 'manual') ? '<p class="practice-warning hold-warning">Manual prices override automatic updates. Choose Set price → Clear manual price to resume them.</p>' : ''}
+    ${positions.some((p) => p.stale) ? '<p class="practice-warning hold-warning">Saved closes and last fills may be out of date. Missing prices leave totals blank.</p>' : ''}
     ${portfolio}</section>`
   }
   function dashboard() {
@@ -268,7 +311,8 @@ export function createPractice({
     }
     modal(
       `<h2 id="title">Connect market data</h2>
-    <p>Use a personal <a href="https://twelvedata.com/pricing" target="_blank" rel="noopener noreferrer">Twelve Data</a> key for your watchlist, open charts, US leaders, holdings and open model positions. Your practice P&amp;L updates across this tab. Up to five automatic quotes per minute, plus one request for a 1D chart. Free plan limits and exchange delays apply.</p>
+    <p>Daily closes are free and automatic. For intraday updates, use a <a href="https://twelvedata.com/pricing" target="_blank" rel="noopener noreferrer">Twelve Data</a> plan that permits this use. Quotes can be delayed.</p>
+    <p>Each symbol costs one credit per check. A regular session uses about 390 credits per symbol at one check per minute. Other pages can add watchlist stocks. Charts and extra refreshes also use credits.</p>
     <form id="feed-form" autocomplete="off">
     <label for="feed-key">Twelve Data API key</label>
     <input type="password" id="feed-key" autocomplete="off" spellcheck="false" maxlength="128" required>
@@ -340,21 +384,42 @@ export function createPractice({
   function mark(name, side, shares = 1) {
     const s = quotes()[name]
     if (!s) return
-    const held = account()?.holdings.has(name)
+    const receipts = latest()
+    const book = ledger(receipts)
     const current = selected(name)
-    const use = side || (held ? '' : 'buy')
+    const use = side || (book?.holdings.has(name) ? '' : 'buy')
+    const before = use ? null : JSON.stringify(receipts)
     modal(
       `<h2 id="title">Set practice price</h2>
       <div class="ticket-symbol">${identity(s)}<div><b>${quotePrice(s.price)}</b><small>${dateLabel(s.asof)} close</small></div></div>
       <form id="mark-form" autocomplete="off"><label for="mark-price">Price per share in USD</label>
-      <input type="text" inputmode="decimal" maxlength="17" id="mark-price" required placeholder="Enter a price">
-      <p>Enter the price you see on the delayed chart or test your own scenario. This manual price applies to ${name} in this tab until you clear it, a new close arrives or the New York day ends.</p>
+      <input type="text" inputmode="decimal" maxlength="17" id="mark-price" required placeholder="Enter a price" aria-describedby="mark-hint mark-error">
+      ${use ? '' : '<div id="mark-preview" role="status" aria-atomic="true"></div>'}
+      <p id="mark-hint">${use ? 'Enter the price you see on the delayed chart or test your own scenario.' : 'Preview only. Select <b>Update holding and P&amp;L</b> to apply this price.'} This manual price applies to ${name} in this tab until you clear it, a new close arrives or the New York day ends.</p>
       <p id="mark-error" class="ticket-error" role="status"></p>
       <button type="submit" class="practice-button">${use ? 'Use for practice ' + use : 'Update holding and P&L'}</button></form>
       <div class="ticket-controls mark-tools">${current?.kind === 'manual' ? '<button id="clear-mark" class="reload">Clear manual price</button>' : ''}<button class="reload" data-intraday="${name}">View 1D chart</button></div>`,
       'ticket',
     )
     const input = dlg.querySelector('#mark-price')
+    if (!use) {
+      const preview = dlg.querySelector('#mark-preview')
+      input.oninput = () => {
+        dlg.querySelector('#mark-error').textContent = ''
+        preview.innerHTML = ''
+        const candidate = manualQuote(name, input.value.trim(), Date.now())
+        if (!candidate) return
+        const marks = Object.fromEntries(
+          [...book.holdings.keys()].map((t) => [t, t === name ? candidate : selected(t)]),
+        )
+        const value = valueAccount(book, marks, expectedClose())
+        const position = value.positions.find((p) => p.ticker === name)
+        if (position.quote !== candidate) return
+        preview.innerHTML = `<div class="ticket-line">${name} value<b>${money(position.mark)}</b></div>
+          <div class="ticket-line">${name} open P&amp;L<b>${pnl(position.pnl)}</b></div>
+          <div class="ticket-line">Account value<b>${money(value.equity)}</b></div>`
+      }
+    }
     input.focus()
     const done = () => {
       repaint()
@@ -371,6 +436,11 @@ export function createPractice({
       }
     dlg.querySelector('#mark-form').onsubmit = (e) => {
       e.preventDefault()
+      if (!use && before !== JSON.stringify(latest())) {
+        dlg.querySelector('#mark-error').textContent =
+          'Your holdings changed. Reopen Set price to review the new values.'
+        return
+      }
       if (!feed.manual(name, input.value.trim())) {
         dlg.querySelector('#mark-error').textContent =
           'Enter a positive USD amount with up to eight decimal places.'

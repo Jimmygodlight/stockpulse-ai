@@ -1481,6 +1481,7 @@ const practice = createPractice({
   identity,
   quotes: () => byTicker,
   verified: verifiedQuote,
+  closingStatus: () => ({ checking, checked, online: window.navigator.onLine !== false }),
   source: quoteSource,
   icon: ic,
   redraw: showPractice,
@@ -1490,6 +1491,9 @@ const practice = createPractice({
 window.addEventListener('pagehide', () => {
   practice.leave()
   if (dlg.open) dlg.close()
+})
+window.addEventListener('offline', () => {
+  if (page === 'practice') practice.repaint()
 })
 window.addEventListener('storage', (e) => {
   if (!sessionWatch && (e.key === 'sp8.watch' || e.key === null)) {
@@ -1833,6 +1837,7 @@ async function refreshFeeds(manual = false) {
   if (manual) syncFeedback('Checking closing prices…')
   updateClock()
   try {
+    if (page === 'practice') practice.repaint()
     const live = (url) =>
       json(url, {
         cache: 'no-cache',

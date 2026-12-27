@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { expectedClose, watchFeeds } from '../v8/public/freshness.js'
+import { expectedClose, nextClose, watchFeeds } from '../v8/public/freshness.js'
 
 test('Daily updates target the last completed US session at the bell, even after a DST change', () => {
   for (const [bell, previous] of [
@@ -131,4 +131,17 @@ test('Network flaps coalesce while a request runs, and stopping prevents later r
   await new Promise(setImmediate)
   assert.equal(calls, 2)
   assert(!ui.pending())
+})
+
+test('The next closing bell considers early closes, holidays, DST and calendar limits', () => {
+  for (const [at, expected] of [
+    ['2026-12-24T17:59:00Z', '2026-12-24T18:00:00Z'],
+    ['2026-12-24T18:00:00Z', '2026-12-28T21:00:00Z'],
+    ['2026-12-27T09:02:00Z', '2026-12-28T21:00:00Z'],
+    ['2027-03-14T04:59:00Z', '2027-03-15T20:00:00Z'],
+    ['2027-11-07T04:30:00Z', '2027-11-08T21:00:00Z'],
+  ])
+    assert.equal(nextClose(Date.parse(at))?.closes, Date.parse(expected))
+  assert.equal(nextClose(Date.parse('2028-12-31T21:00:00Z')), null)
+  assert.equal(nextClose(NaN), null)
 })
