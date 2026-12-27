@@ -190,11 +190,19 @@ export function createAlerts({
           .join('') || '<p role="status">No matches. Try another ticker or company.</p>'
     }
     input.onkeydown = (e) => {
-      if (e.key === 'Enter') results.querySelector('button')?.click()
-      if (e.key === 'ArrowDown') {
-        e.preventDefault()
-        results.querySelector('button')?.focus()
-      }
+      if (e.isComposing || !['Enter', 'ArrowDown'].includes(e.key)) return
+      const first = results.querySelector('button')
+      if (!first) return
+      e.preventDefault()
+      if (e.key === 'Enter') first.click()
+      else first.focus()
+    }
+    results.onkeydown = (e) => {
+      if (e.isComposing || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
+      e.preventDefault()
+      const button = e.target
+      if (e.key === 'ArrowDown') button.nextElementSibling?.focus()
+      else (button.previousElementSibling || input).focus()
     }
     $('.alerts-center').onclick = (e) => {
       const d = e.target.closest('button')?.dataset
@@ -272,7 +280,10 @@ export function createAlerts({
     form.onclick = (e) => {
       const d = e.target.closest('button')?.dataset
       if (!d) return
-      if (d.center) return center()
+      if (d.center) {
+        sync()
+        return center()
+      }
       if (!d.side && !d.step) return
       if (d.step) input.value = offset(Number(d.step))
       side = d.side || (Number(d.step) > 0 ? 'above' : 'below')

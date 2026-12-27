@@ -13,7 +13,7 @@ const files = {
   'text/css; charset=utf-8':
     'alerts.css app.css heatmap.css monitor.css practice.css screens.css studies.css widget.css workspace.css',
   'text/javascript; charset=utf-8':
-    'alerts.js app.js charts.js feed-validation.js forecast.js freshness.js heatmap.js intraday.js market.js minutes.js monitor.js personal-quotes.js practice-feed.js practice-view.js practice.js quote-channel.js refresh-clock.js screens.js session.js stream.js studies.js widget.js',
+    'alerts.js app.js charts.js download.js feed-validation.js forecast.js freshness.js heatmap.js intraday.js market.js minutes.js monitor.js personal-quotes.js practice-feed.js practice-view.js practice.js quote-channel.js refresh-clock.js screens.js session.js stream.js studies.js widget.js',
   'application/json; charset=utf-8': 'data.json history.json market.json venues.json',
   'image/svg+xml': 'icons.svg mark.svg',
   'text/plain; charset=utf-8': 'licenses.txt',

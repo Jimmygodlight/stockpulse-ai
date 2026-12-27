@@ -550,6 +550,35 @@ test('Chart calls respect a full budget and unusable chart data preserves valid 
   assert.equal(feed.info().available, 0)
   assert.equal(feed.status(), 'limit')
 })
+
+test('Manual bar refresh bypasses the minute cache, coalesces requests and honors quota', async () => {
+  let count = 0
+  const feed = createFeed({
+    now: () => noon,
+    barRequest: async () => {
+      count++
+      return chartReply()
+    },
+  })
+  feed.connect(key)
+  await feed.bars('ABC')
+  await feed.bars('ABC')
+  assert.equal(count, 1)
+  await Promise.all([feed.bars('ABC', true), feed.bars('ABC', true)])
+  assert.equal(count, 2)
+  for (let i = 0; i < 4; i++) await feed.bars('ABC', true)
+  assert.equal(feed.info().available, 0)
+  assert.deepEqual(await feed.bars('ABC', true), [])
+  assert.equal(count, 6)
+})
+
+test('Unsupported tickers cannot consume all five slots or starve a supported quote', async () => {
+  const feed = createFeed({ now: () => noon, request: async (t) => tick(t, noon) })
+  feed.connect(key)
+  await feed.cycle(['LONGA1', 'LONGB2', 'LONGC3', 'LONGD4', 'LONGE5', 'ABC'], false, 1)
+  assert.equal(feed.quote('ABC')?.price, 104)
+  assert.equal(feed.info().available, 5)
+})
 test('Disconnect aborts unfinished chart requests and keeps late results out of cache', async () => {
   const slow = Promise.withResolvers()
   let signal,

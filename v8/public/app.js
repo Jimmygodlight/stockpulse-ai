@@ -1,3 +1,4 @@
+import { requestDownload } from './download.js'
 import { readJson, validHistory, validModel } from './feed-validation.js'
 import { session } from './session.js'
 import { startClock } from './refresh-clock.js'
@@ -67,10 +68,20 @@ const metric = (label, value) =>
 const chartBox = (label) =>
   `<div class="chart" role="group" tabindex="0" aria-label="${label}. Hover, tap or use arrow keys to inspect each close."></div>`
 const get = (key, other) => {
+  let raw
   try {
-    return JSON.parse(localStorage.getItem('sp8.' + key)) ?? other
+    raw = localStorage.getItem('sp8.' + key)
   } catch {
     return other
+  }
+  if (raw == null) return other
+  // A damaged ledger is different from a new account. Keep the stored
+  // history untouched until the user explicitly restores or resets it.
+  try {
+    const value = JSON.parse(raw)
+    return key === practiceStorageKey ? value : (value ?? other)
+  } catch {
+    return key === practiceStorageKey ? null : other
   }
 }
 const save = (key, val) => {
@@ -88,7 +99,18 @@ let stopBoard,
   stopQuote,
   useWatch = false
 let data, byTicker, stocks, sectors, historyData, page, toastTimeout
-let watch = get('watch', ['AAPL', 'NVDA', 'TSLA', 'META', 'GOOGL'])
+// A new listing can be missing from the bundled or temporarily stale directory.
+// Keep valid saved symbols independent of the quotes available for display.
+function readWatch() {
+  const items = get('watch', ['AAPL', 'NVDA', 'TSLA', 'META', 'GOOGL'])
+  return Array.isArray(items)
+    ? [...new Set(items.filter((t) => typeof t === 'string' && /^[A-Z][A-Z0-9-]{0,10}$/.test(t)))]
+    : []
+}
+let savedWatch = readWatch()
+let sessionWatch = false
+let watch = []
+const visibleWatch = () => savedWatch.filter((t) => Object.hasOwn(byTicker, t))
 let cohort = 'expanded',
   symbol = 'SPY',
   compareTo = '',
@@ -171,6 +193,7 @@ const star = (t) =>
   `<button class="iconbtn star" data-star="${t}" aria-label="Watch ${t}" title="Toggle ${t} on watchlist" aria-pressed="${watch.includes(t)}">${ic('star')}</button>`
 const pick = (t) => data.picks.find((p) => p.ticker === t)
 let checking = false
+let reportCheck = false
 let checked = null
 let failed = false
 let marketVerified = false
@@ -319,6 +342,7 @@ function priceView(s, period, isDetail = false, other = null, pair = null, stand
     : (s.ticker === 'SPY'
         ? ''
         : '<button class="back-spy" data-chart="SPY" title="Return to SPY">SPY</button>') +
+      action('chartAlert', 'Set a closing price alert for ' + s.ticker, 'bell') +
       action('details', 'View ' + s.ticker + ' details', 'maximize-2')
   const head = `<div class="quote-head"><div class="quote-name">${logo(s.ticker)}
     ${name}<span class="company" title="${escape(s.name)}">${escape(s.name)}</span>${star(s.ticker)}${tools}
@@ -427,6 +451,7 @@ function refreshChart() {
     )
 }
 function selectChart(t, period = range, other = '') {
+  returnToWatch = null
   if (dlg.open) dlg.close()
   mapActive = false
   symbol = t
@@ -588,10 +613,11 @@ function screener() {
     `<section class="card">
     <div class="filters">${choices(['All stocks', 'Gainers', 'Losers', 'Forecasts', 'Paper picks', 'Watchlist'], screen.mode, 'mode')}
     <label class="input">${ic('search')}<input id="query" type="search" aria-label="Filter by stock" placeholder="Ticker or company"></label>
-    <label class="select"><select id="sector" aria-label="Filter by sector"><option value="">All sectors</option>${sectors.map((v) => `<option ${v === screen.sector ? 'selected' : ''}>${escape(v)}</option>`).join('')}</select>${ic('chevron-down')}</label></div>
+    <label class="select"><select id="sector" aria-label="Filter by sector"><option value="">All sectors</option>${screen.sector && !sectors.includes(screen.sector) ? `<option selected disabled>${escape(screen.sector)} (unavailable)</option>` : ''}${sectors.map((v) => `<option ${v === screen.sector ? 'selected' : ''}>${escape(v)}</option>`).join('')}</select>${ic('chevron-down')}</label></div>
     <div id="screen-tools"></div>
     <div class="table-key">Forecasts · ${windowLabel()} · Cutoff ${dateLabel(data.asof)}${['Forecasts', 'Paper picks'].includes(screen.mode) ? '<br>Ranges illustrate risk and have no assigned probability.' : ''}
       <details><summary>How to read the columns</summary>
+        Search shows the closest matches first. Select a column to sort all matches.
         Rank reflects trend, revenue growth and financial quality. Gain chance and net return are estimates after costs. Volatility measures recent daily swings scaled to a year.
       </details>
     </div>
@@ -599,6 +625,7 @@ function screener() {
   $('#query').value = screen.term
   $('#query').oninput = (e) => {
     screen.term = e.target.value
+    screen.columnSort = false
     screen.page = 1
     table()
   }
@@ -683,8 +710,11 @@ function table(scrollLeft = 0) {
     if (screen.sort === 'month') return change(s, 21)
     return s[screen.sort]
   }
+  // Rank a fresh search by relevance until a column is explicitly selected.
+  const byMatch = screen.term.trim() && !screen.columnSort
+  const activeSort = byMatch ? null : screen.sort
   rows.sort((a, b) => {
-    if (screen.term.trim()) {
+    if (byMatch) {
       const rank = relevance(a, screen.term) - relevance(b, screen.term)
       if (rank) return rank
     }
@@ -718,7 +748,7 @@ function table(scrollLeft = 0) {
       .map(([key, name]) =>
         key === 'range'
           ? `<th>${name}</th>`
-          : `<th ${screen.sort === key ? 'aria-sort="' + (screen.desc ? 'descending' : 'ascending') + '"' : ''}><button data-sort="${key}">${name}${screen.sort === key ? ic(screen.desc ? 'chevron-down' : 'chevron-up') : ''}</button></th>`,
+          : `<th ${activeSort === key ? 'aria-sort="' + (screen.desc ? 'descending' : 'ascending') + '"' : ''}><button data-sort="${key}">${name}${activeSort === key ? ic(screen.desc ? 'chevron-down' : 'chevron-up') : ''}</button></th>`,
       )
       .join('')}</tr></thead><tbody>
     ${rows
@@ -783,7 +813,18 @@ function backtests() {
   if (!historyData) {
     main.innerHTML =
       title() +
-      '<p class="empty" role="alert">Historical results unavailable. The backtest file could not be verified.</p>'
+      '<p class="empty" role="alert">Historical results unavailable. The backtest file could not be verified. <button class="reload" id="retry-history">Try again</button></p>'
+    const retry = $('#retry-history')
+    retry.onclick = async () => {
+      retry.disabled = true
+      retry.textContent = 'Checking results…'
+      const h = await json('history.json', { cache: 'no-cache' }).catch(() => null)
+      if (validHistory(h)) historyData = h
+      if (page === 'backtests' && retry.isConnected) {
+        backtests()
+        if (!historyData) $('#retry-history').focus()
+      }
+    }
     return
   }
   const h = historyData[cohort]
@@ -884,13 +925,11 @@ function download() {
         .join(','),
     ),
   ].join('\r\n')
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([content], { type: 'text/csv' }))
-  a.download = 'stockpulse-journal-' + data.asof + '.csv'
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  if (!requestDownload('stockpulse-journal-' + data.asof + '.csv', content, 'text/csv'))
+    notify('Could not export the journal. Check your browser’s download settings.')
 }
 function modal(html, kind) {
+  practice.cancelConnection()
   stopQuote?.()
   stopQuote = null
   dlg.className = kind
@@ -1337,8 +1376,22 @@ function render() {
   monitor.route()
 }
 function toggleStar(t) {
-  watch = watch.includes(t) ? watch.filter((x) => x !== t) : [t, ...watch]
-  save('watch', watch)
+  // Apply the intent shown on this tab to the latest list, even if another
+  // tab's storage event is still queued. Keep session-only edits together.
+  const remove = watch.includes(t)
+  const others = (sessionWatch ? savedWatch : readWatch()).filter((x) => x !== t)
+  savedWatch = remove ? others : [t, ...others]
+  if (!sessionWatch) sessionWatch = !save('watch', savedWatch)
+  updateWatch()
+  notify(
+    t +
+      (remove ? ' removed from' : ' added to') +
+      ' watchlist' +
+      (sessionWatch ? ' · This session only' : ''),
+  )
+}
+function updateWatch() {
+  watch = visibleWatch()
   if (page === 'overview') $('.watch').innerHTML = watchlist()
   if (page === 'intraday' && useWatch) board()
   if (page === 'screener' && screen.mode === 'Watchlist') table()
@@ -1346,7 +1399,6 @@ function toggleStar(t) {
     .querySelectorAll('button.star')
     .forEach((b) => b.setAttribute('aria-pressed', String(watch.includes(b.dataset.star))))
   monitor.route()
-  notify(t + (watch.includes(t) ? ' added to' : ' removed from') + ' watchlist')
 }
 function verifiedQuote(s) {
   if ((s.listed || s.benchmark) && s.asof === marketFeed?.asof) return marketVerified
@@ -1440,6 +1492,10 @@ window.addEventListener('pagehide', () => {
   if (dlg.open) dlg.close()
 })
 window.addEventListener('storage', (e) => {
+  if (!sessionWatch && (e.key === 'sp8.watch' || e.key === null)) {
+    savedWatch = readWatch()
+    if (data) updateWatch()
+  }
   if (e.key === 'sp8.' + practiceStorageKey && page === 'practice') render()
 })
 const actions = {
@@ -1448,7 +1504,6 @@ const actions = {
   chartAlert: () => alerts.open(symbol),
   stockAlert: () => alerts.open(stockSymbol),
   stockChart() {
-    returnToWatch = null
     studies = stockStudies
     selectChart(stockSymbol, stockRange)
   },
@@ -1456,11 +1511,16 @@ const actions = {
   connectQuotes: practice.connect,
   quoteStatus: monitor.statusDialog,
   disconnectQuotes: monitor.disconnect,
-  refreshPractice: () => monitor.refresh(true),
+  refreshPractice: () => monitor.refresh(true, true),
   resetAccount: practice.reset,
   receipts: practice.exportLog,
   toPractice: showPractice,
   sync: () => {
+    if (checking) {
+      reportCheck = true
+      syncFeedback('Checking closing prices…')
+      return
+    }
     refreshFeeds(true)
     if (feed.connected()) monitor.refresh(true)
   },
@@ -1468,9 +1528,10 @@ const actions = {
     const value = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'
     theme(value)
     save('theme', value)
-    if (page === 'intraday') board()
+    if (page === 'intraday' && (tables ? tables === 'provider' : session()?.open)) board()
     if (page === 'practice') render()
-    if (page === 'overview' && range === '1D') refreshChart()
+    if (page === 'overview' && !mapActive && range === '1D') refreshChart()
+    if (page === 'stock' && stockRange === '1D') stockPage()
   },
   forecasts() {
     screen = { term: '', sector: '', mode: 'Forecasts', sort: 'score', desc: true, page: 1 }
@@ -1612,6 +1673,7 @@ document.addEventListener('click', (e) => {
     if (e.detail === 0) $('.daily [data-signal][aria-pressed="true"]')?.focus()
   } else if (d.mode) {
     screen.mode = d.mode
+    screen.columnSort = false
     screen.sort =
       d.mode === 'Gainers' || d.mode === 'Losers'
         ? 'day'
@@ -1633,7 +1695,9 @@ document.addEventListener('click', (e) => {
     }
     location.hash = 'screener'
   } else if (d.sort) {
-    screen.desc = screen.sort === d.sort ? !screen.desc : d.sort !== 'ticker'
+    const same = screen.sort === d.sort && (!screen.term.trim() || screen.columnSort)
+    screen.desc = same ? !screen.desc : d.sort !== 'ticker'
+    screen.columnSort = true
     screen.sort = d.sort
     screen.page = 1
     table($('#table .scroll').scrollLeft)
@@ -1669,9 +1733,12 @@ document.addEventListener('keydown', (e) => {
   }
 })
 dlg.onclose = () => {
+  // A close event is queued. A new quote or ticket may already be open.
+  if (dlg.open) return
+  practice.cancelConnection()
   stopQuote?.()
   stopQuote = null
-  if (!dlg.open) dlg.replaceChildren()
+  dlg.replaceChildren()
   clearCharts()
   if (data) monitor.route()
 }
@@ -1700,6 +1767,7 @@ async function json(url, options) {
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
     redirect: 'error',
+    signal: AbortSignal.timeout(30000),
     ...options,
   })
   if (!res.ok) throw Error('Unavailable data')
@@ -1712,13 +1780,17 @@ function mount(feed) {
   allQuotes = mergeQuotes(data, marketFeed)
   byTicker = Object.fromEntries(allQuotes.map((s) => [s.ticker, s]))
   stocks = allQuotes.filter((s) => s.ticker !== 'SPY')
-  watch = Array.isArray(watch)
-    ? [...new Set(watch.filter((t) => typeof t === 'string' && Object.hasOwn(byTicker, t)))]
-    : []
+  watch = visibleWatch()
   sectors = [...new Set(stocks.map((s) => s.sector))].sort()
   render()
 }
 async function start() {
+  const controls = document.querySelectorAll(
+    'button[data-action="search"],button[data-action="alerts"],button[data-action="method"]',
+  )
+  controls.forEach((button) => {
+    button.disabled = true
+  })
   try {
     const [initial, h, market] = await Promise.all([
       json('data.json'),
@@ -1729,19 +1801,36 @@ async function start() {
     historyData = validHistory(h) ? h : null
     if (validMarket(market)) marketFeed = market
     mount(initial)
+    controls.forEach((button) => {
+      button.disabled = false
+    })
   } catch {
     $('.daily-health').textContent = 'Saved data unavailable'
     main.innerHTML =
-      '<p class="empty" role="alert">Market data unavailable. Reload the page to try again.</p>'
+      '<p class="empty" role="alert">Market data unavailable. <button class="reload" id="retry-data">Try again</button></p>'
+    const retry = $('#retry-data')
+    retry.onclick = () => {
+      retry.disabled = true
+      retry.textContent = 'Checking market data…'
+      return start()
+    }
     return
   }
   await refreshFeeds()
   watchFeeds(refreshFeeds)
 }
 
+function syncFeedback(message) {
+  const output = dlg.open && dlg.querySelector('#quote-result')
+  if (output) output.textContent = message
+  else notify(message)
+}
+
 async function refreshFeeds(manual = false) {
   if (checking) return
   checking = true
+  reportCheck = manual
+  if (manual) syncFeedback('Checking closing prices…')
   updateClock()
   try {
     const live = (url) =>
@@ -1787,7 +1876,13 @@ async function refreshFeeds(manual = false) {
         $('#query').setSelectionRange(input.selectionStart, input.selectionEnd)
       }
       if (scroll && $('.watch-rows')) $('.watch-rows').scrollTop = scroll
-      if (dlg.open && dlg.classList.contains('detail')) stock(detail)
+      if (dlg.open && ['detail', 'quick-quote'].includes(dlg.className)) {
+        const top = dlg.scrollTop
+        if (!Object.hasOwn(byTicker, detail)) dlg.close()
+        else if (dlg.className === 'detail') stock(detail)
+        else showNow(detail)
+        if (dlg.open) dlg.scrollTop = top
+      }
       if (dlg.open && dlg.classList.contains('finder')) $('#find').oninput()
     }
     if (dlg.open && dlg.classList.contains('method')) {
@@ -1799,10 +1894,14 @@ async function refreshFeeds(manual = false) {
       })
       dlg.scrollTop = scroll
     }
-    if (manual) {
-      if (failed) notify('Some feeds were unavailable. Kept the latest verified closes.')
-      else
-        notify(refreshModel || refreshMarket ? 'Daily data updated' : 'No newer published closes')
+    if (reportCheck) {
+      syncFeedback(
+        failed
+          ? 'Some feeds were unavailable. Kept the latest verified closes.'
+          : refreshModel || refreshMarket
+            ? 'Daily data updated'
+            : 'No newer published closes',
+      )
     }
   } finally {
     checking = false

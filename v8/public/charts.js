@@ -148,7 +148,9 @@ function draw(el, m) {
   const step = power * [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((s) => power * s >= rough)
   const lo = min - span * 0.1,
     hi = max + span * 0.1
-  const x = (i) => round(3 + ((w - 4) * i) / Math.max(1, dates.length - 1))
+  // At the first minute of a session, anchor the only sample to the price tag.
+  // Its marker, date and inspection crosshair must all share one x coordinate.
+  const x = (i) => (dates.length === 1 ? w : round(3 + ((w - 4) * i) / (dates.length - 1)))
   const y = (v) => round(4 + ((h - 6) * (hi - v)) / (hi - lo))
   const axis = new Intl.NumberFormat('en-US', {
     signDisplay: percent ? 'exceptZero' : 'auto',
@@ -196,7 +198,7 @@ function draw(el, m) {
       : date.toLocaleDateString('en-US', { timeZone: 'UTC', ...opts })
     grid +=
       '<text class="date-tick" text-anchor="' +
-      (i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle') +
+      (i === n - 1 ? 'end' : i === 0 ? 'start' : 'middle') +
       '" x="' +
       x(j) +
       '" y="' +
@@ -209,6 +211,7 @@ function draw(el, m) {
     const segments = paths(s.values, x, y)
     for (const c of segments) {
       if (c.a === c.b) {
+        if (s === main && showTag && dates.length === 1) continue
         art +=
           '<circle fill="' +
           s.color +
@@ -286,14 +289,16 @@ function draw(el, m) {
   })
   let idx = dates.length - 1
   function hide() {
+    m.selected = undefined
     inspection.hidden = true
     cursor.replaceChildren()
     for (const { node } of ticks) node.style.visibility = ''
   }
-  function point(i) {
+  function point(i, redraw = false) {
     const next = Math.max(0, Math.min(i, dates.length - 1))
-    if (next === idx && !inspection.hidden) return
+    if (!redraw && next === idx && !inspection.hidden) return
     idx = next
+    m.selected = idx
     const left = x(idx)
     cursor.innerHTML =
       '<path stroke="var(--muted)" stroke-dasharray="4 4" d="M' +
@@ -348,8 +353,9 @@ function draw(el, m) {
   function inspect(e) {
     if (e.isPrimary === false) return
     const bounds = el.getBoundingClientRect()
+    if (!bounds.width || !Number.isFinite(e.clientX)) return
     const offset = (e.clientX - bounds.left) * (width / bounds.width)
-    point(Math.round(((offset - 3) / (w - 4)) * (dates.length - 1)))
+    point(Math.round(((offset - 3) / Math.max(1, w - 4)) * (dates.length - 1)))
   }
   el.onpointerenter = el.onpointermove = inspect
   el.onpointerdown = (e) => {
@@ -378,4 +384,5 @@ function draw(el, m) {
       )
     }
   }
+  if (m.selected !== undefined) point(m.selected, true)
 }

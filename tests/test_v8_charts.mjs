@@ -168,6 +168,41 @@ test('Default charts still report paper balances in dollars', () => {
   clearCharts()
 })
 
+test('A single completed minute shows one marker at the selected time', () => {
+  const el = canvas()
+  const stamp = Date.parse('2026-12-24T14:30:00Z')
+  chart(el, [stamp], [{ name: 'ABC', color: 'blue', values: [99] }], { minutes: true })
+  assert.match(el.inspect('Home'), /ABC +\$99\.00/)
+  assert.equal(el.day.dateTime, '2026-12-24T14:30:00.000Z')
+  const marker = el.cursor.innerHTML.match(/cx="([^"]+)"/)[1]
+  const plotted = [...el.innerHTML.matchAll(/<circle [^>]*cx="([^"]+)"/g)].map((m) => m[1])
+  assert.ok(plotted.length > 0)
+  assert.deepEqual([...new Set(plotted)], [marker])
+  assert.match(el.innerHTML, /class="date-tick" text-anchor="end"/)
+  el.isConnected = false
+  clearCharts()
+})
+
+test('A screen resize keeps the selected session and the next arrow advances from that session', () => {
+  const el = canvas()
+  chart(el, dates, [{ name: 'ABC', color: 'blue', values: stock.prices }])
+  el.onpointerdown({ clientX: 135, pointerType: 'touch' })
+  assert.equal(el.day.dateTime, dates[2])
+  const marker = el.cursor.innerHTML
+  el.clientWidth = 610
+  resize([{ target: el }])
+  assert.equal(el.day.dateTime, dates[2])
+  assert.notEqual(el.cursor.innerHTML, marker)
+  el.inspect('ArrowRight')
+  assert.equal(el.day.dateTime, dates[3])
+  el.inspect('Escape')
+  el.clientWidth = 270
+  resize([{ target: el }])
+  assert.equal(el.inspection.hidden, true)
+  el.isConnected = false
+  clearCharts()
+})
+
 const { minuteSeries, minuteChart } = await import('../v8/public/minutes.js')
 test('Plot complete minutes at their New York times, without filling a halt or including after hours', () => {
   const at = Date.parse('2026-12-24T14:30:00Z')

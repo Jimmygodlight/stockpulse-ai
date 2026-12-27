@@ -173,7 +173,7 @@ test('Intraday practice controls stay outside of the third-party chart', () => {
   assert.doesNotMatch(holdingsBoard(), /gainers|losers|leaders/)
 })
 
-test('Only the holding tickers reach the sandboxed board. Trading links follow the original symbol.', async (t) => {
+function boardFixture(t) {
   const el = () => ({
     dataset: {},
     classList: { toggle() {} },
@@ -222,6 +222,19 @@ test('Only the holding tickers reach the sandboxed board. Trading links follow t
   t.mock.method(globalThis, 'fetch', async () =>
     Response.json({ AAPL: 'NASDAQ:AAPL', 'BRK-B': 'NYSE:BRK.B' }),
   )
+  return {
+    root,
+    querySelector,
+    elements,
+    tick() {
+      now += 60000
+      clockTick()
+    },
+  }
+}
+
+test('Only the holding tickers reach the sandboxed board. Trading links follow the original symbol.', async (t) => {
+  const { root, querySelector, elements, tick } = boardFixture(t)
   let cleanup = mountIntraday(root, {
     holdings: ['AAPL', 'AAPL', 'BRK-B'],
     watch: ['SPY'],
@@ -229,8 +242,7 @@ test('Only the holding tickers reach the sandboxed board. Trading links follow t
   })
   await new Promise(setImmediate)
   const { frame } = querySelector('[data-board="prices"]')
-  now += 60000
-  clockTick()
+  tick()
   await new Promise(setImmediate)
   assert.equal(querySelector('[data-board="prices"]').frame, frame)
   querySelector('[data-reload]').onclick()
@@ -275,6 +287,89 @@ test('Only the holding tickers reach the sandboxed board. Trading links follow t
   await new Promise(setImmediate)
   assert.match(querySelector('[data-board="prices"]').frame.textContent, /Open a practice position/)
   cleanup()
+})
+
+test('Unverified listings retain local chart and buy controls without reaching the delayed table', async (t) => {
+  const { root, querySelector } = boardFixture(t)
+  const watch = ['AAPL', 'IDXG']
+  const closes = Object.fromEntries(watch.map((t) => [t, { price: 25, asof: '2026-12-24' }]))
+  assert.match(intradayPage(true, true, closes, watch), /data-practice="IDXG"/)
+  const stop = mountIntraday(root, { watch, useWatch: true, closes })
+  await new Promise(setImmediate)
+  const controls = querySelector('.quote-shortcuts').innerHTML
+  assert.match(controls, /data-stock="IDXG"/)
+  assert.match(controls, /data-practice="IDXG"/)
+  assert.match(controls, /data-stock="AAPL"/)
+  const request = decodeURIComponent(querySelector('[data-board="prices"]').frame.src)
+  assert.match(request, /NASDAQ:AAPL/)
+  assert.doesNotMatch(request, /IDXG/)
+  assert.match(querySelector('.quote-pages').innerHTML, /1 without verified/)
+  stop()
+})
+
+test('Refresh retries a failed or malformed venue directory and restores the exact requested chart', async (t) => {
+  const { root, querySelector } = boardFixture(t)
+  const { mountIntraday } = await import('../v8/public/intraday.js?retry-directory')
+  let calls = 0
+  globalThis.fetch.mock.mockImplementation(async () => {
+    calls++
+    if (calls === 1) return new Response(null, { status: 503 })
+    if (calls === 2) return Response.json({ error: 'Please try again' })
+    return Response.json({ MSI: 'NYSE:MSI' })
+  })
+  const stop = mountIntraday(root, { ticker: 'MSI', fallback: 'MSI · Dec 24 close · $568.70' })
+  const host = querySelector('[data-board="single"]')
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await new Promise(setImmediate)
+    assert.match(host.frame.textContent, /Refresh to retry/)
+    assert.match(host.frame.textContent, /Dec 24 close/)
+    querySelector('[data-reload]').onclick()
+  }
+  await new Promise(setImmediate)
+  assert.equal(calls, 3)
+  assert.match(decodeURIComponent(host.frame.src), /NYSE:MSI/)
+  assert.match(querySelector('[data-chart-external]').href, /NYSE%3AMSI/)
+  stop()
+})
+
+test('Paging changes only the current prices and keeps keyboard focus on a usable direction', async (t) => {
+  const { root, querySelector } = boardFixture(t)
+  const watch = ['AAPL', ...Array.from({ length: 7 }, (_, i) => 'T' + i), 'BRK-B']
+  const closes = Object.fromEntries(watch.map((t) => [t, { price: 25, asof: '2026-12-24' }]))
+  const stop = mountIntraday(root, { watch, useWatch: true, closes })
+  await new Promise(setImmediate)
+  const pager = querySelector('.quote-pages')
+  const controls = querySelector('.quote-shortcuts')
+  const list = querySelector('[data-board="prices"]')
+  const board = querySelector('[data-board="gainers"]')
+  const rankings = board.frame
+  const first = list.frame
+  let focus
+  pager.querySelector = (selector) => ({
+    focus() {
+      focus = selector
+    },
+  })
+  const step = async (step) => {
+    pager.onclick({ target: { closest: () => ({ dataset: { step } }) }, detail: 0 })
+    await new Promise(setImmediate)
+  }
+  assert.match(pager.innerHTML, /1 \/ 2/)
+  assert.doesNotMatch(controls.innerHTML, /BRK-B/)
+  await step('1')
+  assert.match(controls.innerHTML, /data-stock="BRK-B"/)
+  assert.doesNotMatch(controls.innerHTML, /AAPL/)
+  assert.match(decodeURIComponent(list.frame.src), /NYSE:BRK.B/)
+  assert(first.removed)
+  assert.equal(board.frame, rankings)
+  assert.match(focus, /data-step="-1"/)
+  await step('-1')
+  assert.match(controls.innerHTML, /data-stock="AAPL"/)
+  assert.match(focus, /data-step="1"/)
+  assert.equal(board.frame, rankings)
+  stop()
+  assert.equal(pager.onclick, null)
+  assert(rankings.removed)
 })
 
 test('Closed-session controls work without a widget or venue request and restrict the watchlist to known stocks', () => {

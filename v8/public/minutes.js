@@ -1,5 +1,6 @@
 import { chart, dateLabel } from './charts.js'
 import { session } from './session.js'
+import { chartSession } from './personal-quotes.js'
 import { startClock } from './refresh-clock.js'
 
 const minute = 60000
@@ -45,24 +46,33 @@ export function minuteChart(ticker, { feed, modal, dlg, monitor }) {
   <div class="intraday-actions order-links">
     <button class="practice-button" data-practice="${ticker}">Buy</button>
     <button class="practice-button subtle" data-practice="${ticker}" data-side="sell">Sell</button>
-    <button class="reload" data-minutes="${ticker}">Refresh bars</button>
+    <button class="reload" id="reload-bars">Refresh bars</button>
     <button class="reload" data-intraday="${ticker}">TradingView</button>
   </div>
+  <p class="order-note" id="minute-check" role="status"></p>
   <p class="order-note">Twelve Data · US Eastern time · May be delayed. The chart checks once a minute during market hours while open. Practice orders use a separate quote.</p>`,
     'minute-chart',
   )
   const result = dlg.querySelector('#minute-result')
+  const check = dlg.querySelector('#minute-check')
+  const button = dlg.querySelector('#reload-bars')
   let stopped = false,
     busy = false,
+    offline = false,
+    completedDay,
     signature = ''
-  async function refresh() {
-    if (busy || stopped) return
+  async function refresh(force = false) {
+    if (busy || stopped || offline) return
     busy = true
-    const bars = await feed.bars(ticker)
+    button.disabled = true
+    check.textContent = force ? 'Checking completed minutes…' : ''
+    const bars = await feed.bars(ticker, force)
     busy = false
     if (stopped || !dlg.open || !result.isConnected) return
     monitor.paint()
     const connected = feed.connected()
+    button.disabled = !connected || offline
+    if (offline) return
     const info = feed.info()
     const series = connected && minuteSeries(bars.length ? bars : feed.history(ticker))
     const unavailable = !connected
@@ -70,9 +80,22 @@ export function minuteChart(ticker, { feed, modal, dlg, monitor }) {
       : info.retryAt
         ? 'Request limit reached. Try again after ' + local.format(info.retryAt) + ' ET.'
         : 'No completed minutes available for this stock. Check coverage or try TradingView.'
+    // Preserve a usable chart during a temporary provider failure, never
+    // across a session boundary or after the key has been disconnected.
+    if (
+      !bars.length &&
+      connected &&
+      completedDay &&
+      completedDay === chartSession(Date.now())?.day
+    ) {
+      check.textContent = 'Kept the previous chart. ' + unavailable
+      return
+    }
+    check.textContent = ''
     if (!series) {
       result.textContent = unavailable
       signature = ''
+      completedDay = null
       return
     }
     const { day, dates, values } = series
@@ -80,6 +103,9 @@ export function minuteChart(ticker, { feed, modal, dlg, monitor }) {
       ? 'Completed minutes · Start times'
       : 'Observed quotes only · One sample per minute'
     const next = JSON.stringify([series, label, bars.length ? '' : unavailable])
+    completedDay = bars.length ? day : null
+    if (force && bars.length)
+      check.textContent = next === signature ? 'No newer completed minutes.' : 'Chart updated.'
     if (next === signature) return
     signature = next
     result.innerHTML = `<p class="meta">${dateLabel(day)} · ${local.format(dates[0])} – ${local.format(dates.at(-1))} ET</p>
@@ -96,12 +122,17 @@ export function minuteChart(ticker, { feed, modal, dlg, monitor }) {
   const clock = startClock({
     refresh,
     status({ online }) {
-      if (!online && !signature) result.textContent = 'Offline. Chart checks resume on reconnect.'
+      offline = !online
+      button.disabled = busy || offline || !feed.connected()
+      if (offline) check.textContent = 'Offline. Chart checks resume on reconnect.'
+      if (offline && !signature) result.textContent = ''
     },
   })
+  button.onclick = () => refresh(true)
   monitor.route()
   return () => {
     stopped = true
+    button.onclick = null
     clock.stop()
   }
 }

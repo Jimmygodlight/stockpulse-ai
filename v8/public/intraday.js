@@ -14,23 +14,28 @@ const time = new Intl.DateTimeFormat('en-US', {
 })
 const liquid = ['SPY', 'AAPL', 'NVDA', 'MSFT', 'AMZN', 'GOOGL', 'META', 'TSLA']
 const pageSize = 8
+async function loadVenues() {
+  const response = await fetch('venues.json', {
+    signal: AbortSignal.timeout(8000),
+    cache: 'no-cache',
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
+  })
+  if (!response.ok) throw Error('Venue directory unavailable')
+  const map = await readJson(response, 1024 * 1024)
+  if (!map || typeof map !== 'object' || !Object.keys(map).some((t) => resolveVenue(t, map)))
+    throw Error('Invalid venue directory')
+  return map
+}
 let directory
-async function venues() {
-  if (!directory)
-    directory = fetch('venues.json', {
-      signal: AbortSignal.timeout(8000),
-      credentials: 'omit',
-      redirect: 'error',
-      referrerPolicy: 'no-referrer',
-    })
-      .then((r) => {
-        if (!r.ok) throw Error('Venue directory unavailable')
-        return readJson(r, 1024 * 1024)
-      })
-      .catch(() => {
-        directory = null
-        return {}
-      })
+function venues() {
+  // Share a successful listing request. Never cache an error response as an
+  // empty directory, otherwise every future Refresh fails until a full reload.
+  directory ??= loadVenues().catch(() => {
+    directory = null
+    return null
+  })
   return directory
 }
 export function resolveVenue(ticker, map) {
@@ -44,17 +49,24 @@ export function resolveVenue(ticker, map) {
     : null
 }
 
-export function watchPage(symbols, map, index = 0) {
-  const unique = [...new Set(symbols)]
-  const supported = unique.map((t) => resolveVenue(t, map)).filter(Boolean)
-  const count = Math.max(1, Math.ceil(supported.length / pageSize))
+function slicePage(symbols, index) {
+  const count = Math.max(1, Math.ceil(symbols.length / pageSize))
   const page = Math.max(0, Math.min(count - 1, index))
   return {
-    symbols: supported.slice(page * pageSize, (page + 1) * pageSize),
-    missing: unique.length - supported.length,
+    symbols: symbols.slice(page * pageSize, (page + 1) * pageSize),
     page,
     count,
   }
+}
+
+export function watchPage(symbols, map, index = 0) {
+  const unique = [...new Set(symbols)]
+  const supported = unique.map((t) => resolveVenue(t, map)).filter(Boolean)
+  return { ...slicePage(supported, index), missing: unique.length - supported.length }
+}
+
+function trackedSymbols(useWatch, watch, closes) {
+  return [...new Set(useWatch ? watch : liquid)].filter((t) => Object.hasOwn(closes || {}, t))
 }
 
 export function stageText({ market, visible, online, last }) {
@@ -113,7 +125,7 @@ export function intradayPage(useWatch, delayed = true, closes, watch = []) {
       <button data-prices="watch" aria-pressed="${useWatch}">My watchlist</button>
     </div></div>
     `
-  const tracked = (useWatch ? watch : liquid).filter((t) => Object.hasOwn(closes || {}, t))
+  const tracked = trackedSymbols(useWatch, watch, closes)
   if (!delayed)
     return (
       head +
@@ -123,7 +135,7 @@ export function intradayPage(useWatch, delayed = true, closes, watch = []) {
     )
   return (
     head +
-    `<div class="quote-shortcuts" role="group" aria-label="Open intraday chart or buy virtual shares"></div>
+    `<div class="quote-shortcuts" role="group" aria-label="Open intraday chart or buy virtual shares">${shortcuts(tracked.slice(0, pageSize), closes)}</div>
     <div class="board-source">Delayed prices · TradingView</div>
     <div data-board="prices" class="provider prices"></div>
     <div class="quote-pages" hidden></div>
@@ -274,12 +286,18 @@ export function mountIntraday(
   const badge = find('.delayed')
   const quotes = find(ticker ? '[data-board="single"]' : '[data-board="prices"]')
   if (fallback) quotes.dataset.fallback = fallback
-  const widgets = []
+  const widgets = new Map()
+  const tracked = ticker || positions ? [] : trackedSymbols(useWatch, watch, closes)
   let mounted = false
   function disconnect() {
     generation++
     mounted = false
-    for (const stop of widgets.splice(0)) stop()
+    for (const stop of widgets.values()) stop()
+    widgets.clear()
+    if (pageBar) {
+      pageBar.hidden = true
+      pageBar.onclick = null
+    }
   }
   function showCloses(reason) {
     badge.textContent = 'Daily close'
@@ -300,7 +318,8 @@ export function mountIntraday(
         else message(host, 'Delayed prices unavailable. Try Refresh or use the daily close.')
       }
       try {
-        widgets.push(
+        widgets.set(
+          host,
           mountWidget(host, config, {
             onReady(frame) {
               if (!active()) return
@@ -333,7 +352,9 @@ export function mountIntraday(
       if (ticker) {
         const symbol = resolveVenue(ticker, map)
         if (!symbol) {
-          showCloses('No verified intraday listing.')
+          showCloses(
+            map ? 'No verified intraday listing.' : 'Listings unavailable · Refresh to retry',
+          )
           return
         }
         const externalChart = find('[data-chart-external]')
@@ -345,25 +366,49 @@ export function mountIntraday(
         display(quotes, dayWidget(symbol))
         return
       }
-      const group = watchPage(positions ? holdings : useWatch ? watch : liquid, map, index)
+      showPage(map)
+    })
+    function showPage(map, direction) {
+      // Keep local chart and practice controls even for stocks that cannot be
+      // sent to the provider. Only verified symbols go into the delayed table.
+      const page = slicePage(tracked, index)
+      const group = positions
+        ? watchPage(holdings, map, index)
+        : { ...watchPage(page.symbols, map), page: page.page, count: page.count }
       if (!positions) {
         const links = find('.quote-shortcuts')
-        const html = shortcuts(group.symbols, closes)
+        const html = shortcuts(page.symbols, closes)
         if (links.innerHTML !== html) links.innerHTML = html
         onReady?.()
       }
       index = group.page
-      pageBar.hidden = group.count <= 1 && !group.missing
-      pageBar.innerHTML = `${group.missing ? `<span>${group.missing} without verified listings</span>` : ''}
+      pageBar.hidden = group.count <= 1 && (!map || !group.missing)
+      pageBar.innerHTML = `${map && group.missing ? `<span>${group.missing} without verified listings</span>` : ''}
     ${group.count > 1 ? `<button class="reload" data-step="-1" ${!index ? 'disabled' : ''}>Previous</button> ${index + 1} / ${group.count} <button class="reload" data-step="1" ${index + 1 === group.count ? 'disabled' : ''}>Next</button>` : ''}`
+      pageBar.onclick = (e) => {
+        const step = Number(e.target.closest('button')?.dataset.step)
+        if (!active() || Math.abs(step) !== 1 || index + step < 0 || index + step >= group.count)
+          return
+        index += step
+        showPage(map, e.detail === 0 ? step : undefined)
+      }
+      if (direction) {
+        const next = !index ? 1 : index + 1 === group.count ? -1 : direction
+        pageBar.querySelector(`[data-step="${next}"]`)?.focus({ preventScroll: true })
+      }
+      // Paging the watchlist must not restart both independent ranking tables.
+      widgets.get(quotes)?.()
+      widgets.delete(quotes)
       if (!group.symbols.length) {
         message(
           quotes,
-          useWatch && !watch.length
+          useWatch && !tracked.length && !positions
             ? 'Star a stock in search to add it to your watchlist.'
             : positions && !holdings.length
               ? 'Open a practice position to follow its price here.'
-              : 'Intraday listings unavailable. Use the daily close.',
+              : map
+                ? 'Intraday listings unavailable. Use the daily close.'
+                : 'Listings unavailable. Refresh to retry.',
         )
         return
       }
@@ -372,7 +417,7 @@ export function mountIntraday(
         quotes,
         pricesWidget(positions ? 'Stocks' : useWatch ? 'Watchlist' : 'US leaders', group.symbols),
       )
-    })
+    }
   }
   let loaded = null
   const clock = startClock({
@@ -405,19 +450,10 @@ export function mountIntraday(
     clock.request()
   }
   button.onclick = reload
-  if (pageBar)
-    pageBar.onclick = (e) => {
-      const change = Number(e.target.closest('button')?.dataset.step)
-      if (Math.abs(change) === 1) {
-        index += change
-        reload()
-      }
-    }
   return () => {
     stopped = true
     disconnect()
     clock.stop()
     button.onclick = null
-    if (pageBar) pageBar.onclick = null
   }
 }

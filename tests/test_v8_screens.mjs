@@ -106,6 +106,11 @@ test('Saved screen rules reject corrupted values and keep only known filters and
     { ...rule, page: 3, quotes: [quote] },
   ]
   assert.deepEqual(readScreens(raw), [rule])
+  const sorted = { ...rule, columnSort: true }
+  assert.deepEqual(readScreens([sorted]), [sorted])
+  for (const columnSort of [false, undefined, 'true', 1]) {
+    assert.deepEqual(readScreens([{ ...rule, columnSort }]), [rule])
+  }
   assert.equal(readScreens(Array(23).fill(rule)).length, 20)
   assert.deepEqual(readScreens('bad'), [])
 })
@@ -183,7 +188,7 @@ test('Filtering, saving, reloading and confirming deletion do not restore cached
       preventDefault() {},
     })
   }
-  render({ ...rule, page: 3 })
+  render({ ...rule, page: 3, columnSort: true })
   assert.match(root.innerHTML, /1 match</)
   click('filters')
   assert.equal(panel.hidden, false)
@@ -201,6 +206,7 @@ test('Filtering, saving, reloading and confirming deletion do not restore cached
   assert.equal(stored.length, 1)
   assert.ok(!('page' in stored[0]))
   assert.equal(stored[0].sort, 'score')
+  assert.equal(stored[0].columnSort, true)
   click('save')
   submit('save', { title: unsafe })
   assert.match(node('[role="alert"]').textContent, /already in use/)
@@ -214,9 +220,11 @@ test('Filtering, saving, reloading and confirming deletion do not restore cached
   assert.equal(changed.term, rule.term)
   assert.equal(changed.sector, rule.sector)
   assert.equal(changed.mode, rule.mode)
+  assert.equal(changed.columnSort, true)
   click('preset', { choice: '2' })
   assert.deepEqual(changed.limits, { net: 1, win: 55 })
   assert.equal(changed.term, '')
+  assert.equal(changed.columnSort, undefined)
   const button = click('remove', { choice: '0' })
   assert.equal(stored.length, 1)
   assert.equal(button.dataset.tool, 'delete')
@@ -224,4 +232,73 @@ test('Filtering, saving, reloading and confirming deletion do not restore cached
   assert.equal(stored.length, 0)
   click('clear')
   assert.deepEqual(changed.limits, {})
+})
+
+test('A saved screen changed elsewhere must be reviewed before loading or deleting it', () => {
+  let list = [rule]
+  let message
+  const nodes = {}
+  const element = (key) =>
+    (nodes[key] ??= { querySelector: element, focus() {}, setAttribute() {} })
+  const root = element('tools')
+  mountScreens(root, {
+    screen: rule,
+    rows: [quote],
+    marketDate: day,
+    cutoff: prior,
+    get: () => list,
+    save: () => assert.fail('Stale list must not replace current screens'),
+    notify: (text) => {
+      message = text
+    },
+    onChange: () => assert.fail('Outdated screen must not be applied'),
+  })
+  const click = (tool) =>
+    root.onclick({ target: { closest: () => ({ dataset: { tool, choice: '0' } }) } })
+  click('save')
+  assert.match(element('#screen-panel').innerHTML, /search relevance/i)
+  click('library')
+  list = [{ ...rule, name: 'Changed' }, rule]
+  click('load')
+  assert.match(message, /changed/i)
+  assert.match(element('#screen-panel').innerHTML, /Changed/)
+  assert.match(element('[data-tool="library"]').innerHTML, /Saved \(2\)/)
+  list = []
+  click('delete')
+  assert.match(element('#screen-panel').innerHTML, /Choose filters/)
+  assert.doesNotMatch(element('[data-tool="library"]').innerHTML, /\(2\)/)
+})
+
+test('Export skips disabled clicks and reports a blocked download without losing the screen', (t) => {
+  const previous = globalThis.document
+  t.after(() => {
+    globalThis.document = previous
+  })
+  let attempts = 0
+  let message
+  globalThis.document = {
+    createElement() {
+      attempts++
+      throw Error('Blocked')
+    },
+  }
+  const root = { querySelector() {} }
+  mountScreens(root, {
+    screen: rule,
+    rows: [quote],
+    marketDate: day,
+    cutoff: prior,
+    get: () => [],
+    notify: (text) => {
+      message = text
+    },
+    onChange: () => assert.fail('Export must not change filters'),
+  })
+  const click = (disabled) =>
+    root.onclick({ target: { closest: () => ({ disabled, dataset: { tool: 'export' } }) } })
+  click(true)
+  assert.equal(attempts, 0)
+  click(false)
+  assert.equal(attempts, 1)
+  assert.match(message, /Could not export/)
 })

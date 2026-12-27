@@ -84,6 +84,7 @@ function harness(store = new Map()) {
   const quote = { ...close, asof: day, price: 100 }
   const nodes = {}
   const element = (selector) => (nodes[selector] ??= { focus() {}, querySelectorAll: () => [] })
+  let viewed
   const ctl = createAlerts({
     get: (k, d) => store.get(k) ?? d,
     save: (k, v) => store.set(k, structuredClone(v)),
@@ -91,6 +92,9 @@ function harness(store = new Map()) {
     modal: (s) => (html = s),
     dlg: { open: true, classList: { contains: () => true }, querySelector: element },
     identity: (s) => s.ticker,
+    stock: (ticker) => {
+      viewed = ticker
+    },
     quotes: () => ({ AAPL: quote }),
     quoteSource: () => 'Nasdaq',
     verified: () => verified,
@@ -110,7 +114,7 @@ function harness(store = new Map()) {
       verified = confirmed
       ctl.check()
     },
-    status: () => ({ html, badge, toast }),
+    status: () => ({ html, badge, toast, viewed }),
   }
 }
 
@@ -165,4 +169,45 @@ test('Invalid input, duplicates, quick steps, editing and cross-tab changes are 
   other.update(date, 125)
   assert.deepEqual(other.settings(), [])
   assert.equal(other.status().badge, 0)
+})
+
+test('Alert search supports both arrow directions and ignores Enter during text composition', () => {
+  const app = harness()
+  app.open()
+  const input = app.element('#alert-search')
+  const results = app.element('.alert-results')
+  const actions = []
+  const first = { focus: () => actions.push('first'), click: () => actions.push('open') }
+  const last = { focus: () => actions.push('last'), previousElementSibling: first }
+  first.nextElementSibling = last
+  input.focus = () => actions.push('search')
+  results.querySelector = () => first
+  const press = (key, button, isComposing = false) => {
+    const event = { key, target: button || input, isComposing, preventDefault() {} }
+    if (button) results.onkeydown(event)
+    else input.onkeydown(event)
+  }
+  press('Enter', null, true)
+  press('ArrowDown')
+  press('ArrowDown', first)
+  press('ArrowDown', last)
+  press('ArrowUp', last)
+  press('ArrowUp', first)
+  press('Enter')
+  assert.deepEqual(actions, ['first', 'last', 'first', 'search', 'open'])
+})
+
+test('All alerts refreshes changed rules and the ticker opens the corresponding stock', () => {
+  const app = harness()
+  app.open('AAPL')
+  app.store.set('closingAlerts', [rule])
+  app.click('.alert-edit', { center: '1' })
+  assert.match(app.status().html, /At or above \$105\.00/)
+  app.click('.alerts-center', { view: '0' })
+  assert.equal(app.status().viewed, 'AAPL')
+  app.click('.alerts-center', { edit: '0' })
+  app.click('.alert-edit', { side: 'below' })
+  app.element('#alert-target').value = '97.3412'
+  app.submit()
+  assert.deepEqual(app.settings(), [{ ...rule, side: 'below', target: 97.3412 }])
 })
