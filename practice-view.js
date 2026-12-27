@@ -301,6 +301,9 @@ export function createPractice({
   // Cancel a pending key check immediately when its dialog is replaced or
   // dismissed. A later response must not activate the connection in this tab.
   function cancelConnection() {
+    // Also clear an unsubmitted key before detaching or replacing its form.
+    const input = dlg.querySelector('#feed-key')
+    if (input) input.value = ''
     if (!connecting) return
     connecting = false
     attempt++
@@ -308,8 +311,6 @@ export function createPractice({
   }
   function leave() {
     cancelConnection()
-    const input = dlg.querySelector('#feed-key')
-    if (input) input.value = ''
     if (feed.connected()) monitor.disconnect()
   }
   function connect() {
@@ -327,7 +328,8 @@ export function createPractice({
     <form id="feed-form" autocomplete="off">
     <label for="feed-key">Twelve Data API key</label>
     <input type="password" id="feed-key" autocomplete="off" spellcheck="false" maxlength="128" required>
-    <p>Minute updates go directly to Twelve Data. This tab keeps your key in memory until disconnect or reload. The app may check AAPL for coverage. Never enter brokerage credentials.</p>
+    <p>Use a separate, limited key. Your browser and extensions with access to this page can read it. Never enter brokerage credentials.</p>
+    <p>Minute updates send your key and requested symbols directly to Twelve Data. These may include holdings, watchlist stocks, selected stocks and AAPL for coverage. This tab keeps your key in memory until disconnect or reload. <a href="privacy.html#twelvedata" target="_blank" rel="noopener noreferrer">Privacy policy</a></p>
     ${
       canRelay()
         ? `<label class="socket-opt"><input id="with-stream" type="checkbox" autocomplete="off"> Enable streaming where supported</label>
@@ -493,7 +495,7 @@ export function createPractice({
     const json = practiceBackup(current)
     modal(
       `<h2 id="title">Practice backups</h2>
-      <p>Keep this file private. It contains only simulated trades, with no keys or settings. StockPulse reads it on this device.</p>
+      <p>Keep this file private. It contains only simulated trades, with no keys or settings. StockPulse reads it on this device. <a href="privacy.html#controls" target="_blank" rel="noopener noreferrer">Privacy and data controls</a></p>
       ${json ? '<button class="reload" id="save-backup">Download JSON backup</button><span id="backup-result" role="status"></span>' : book?.trades.length ? '<p>Too many trades for a backup. Export the history as CSV for your records.</p>' : book ? '<p>No trades to back up yet.</p>' : '<p>The saved trade history is unreadable. You can restore a trusted backup below.</p>'}
       ${
         volatile
@@ -529,7 +531,7 @@ export function createPractice({
         <div class="ticket-line">Last trade<b id="restore-date"></b></div>
         <div class="ticket-line">Open positions<b id="restore-open"></b></div>
         <div class="ticket-line">Practice cash<b id="restore-cash"></b></div>
-        <p>Temporary manual prices will be cleared. Watchlists and alerts stay unchanged. Price services may receive restored symbols when displaying quotes.</p>
+        <p>Temporary manual prices will be cleared. Watchlists and alerts stay unchanged. Enabled price services may receive restored ticker symbols.</p>
         <div class="ticket-controls"><button data-action="close" class="reload" id="cancel-restore">Cancel</button>
         <button class="practice-button" id="restore-confirm">Replace practice trades</button></div>`,
         'ticket',
@@ -730,6 +732,7 @@ export function createPractice({
     if (s.kind === 'personal') monitor?.route?.()
     form.onsubmit = (e) => {
       e.preventDefault()
+      if (!dlg.open || !form.isConnected || dlg.querySelector('#order') !== form) return
       refreshTicket?.()
       const { order, totals, fill } = update()
       if (fill.error) return
@@ -746,8 +749,17 @@ export function createPractice({
       )
       dlg.querySelector('#edit-practice').onclick = () => edit(side, order.shares)
       dlg.querySelector('#edit-practice').focus()
-      dlg.querySelector('#fill-practice').onclick = (e) => {
-        e.currentTarget.disabled = true
+      const confirm = dlg.querySelector('#fill-practice')
+      confirm.disabled = false
+      confirm.onclick = () => {
+        if (
+          !dlg.open ||
+          !confirm.isConnected ||
+          confirm.disabled ||
+          dlg.querySelector('#fill-practice') !== confirm
+        )
+          return
+        confirm.disabled = true
         const q = selected(name)
         const validLock =
           s.stream &&

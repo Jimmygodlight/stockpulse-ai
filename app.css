@@ -321,6 +321,7 @@ footer {
 .date:hover,
 button.meta:hover,
 footer button:hover,
+footer .privacy-link:hover,
 .empty button,
 .caption a,
 .method a {
@@ -2643,7 +2644,8 @@ footer {
   margin-top: 28px !important;
   padding-block: 20px;
 }
-footer button {
+footer button,
+footer .privacy-link {
   white-space: nowrap;
   font-weight: 550;
   color: var(--sub);

@@ -86,10 +86,40 @@ export function stageText({ market, visible, online, last }) {
   }
 }
 
-function timerBar() {
+// Keep permission scoped to this document and this kind of display. A user
+// can have two charts open (the dashboard and a dialog), so revoking in
+// either place must immediately tear down both connections.
+const enabled = new Set()
+const choices = new EventTarget()
+const disclosures = {
+  chart: 'For delayed 1D charts, TradingView receives each chart’s ticker',
+  leaders: 'For delayed US leaders and market movers, TradingView receives the leaders’ tickers',
+  watchlist:
+    'For delayed watchlist prices and market movers, TradingView receives your watchlist tickers',
+  holdings: 'For delayed prices, TradingView receives your practice holdings’ tickers',
+}
+function revokeAll() {
+  for (const scope of enabled) {
+    enabled.delete(scope)
+    choices.dispatchEvent(new Event(scope))
+  }
+}
+function toggle(scope) {
+  if (!enabled.delete(scope)) {
+    enabled.add(scope)
+    window.addEventListener('pagehide', revokeAll, { once: true })
+  }
+  choices.dispatchEvent(new Event(scope))
+}
+
+function timerBar(scope = 'chart') {
   return `<div class="clock-line">
     <div class="trading-state"><span class="session-state"></span><span class="delayed">Delayed quotes</span></div>
     <div class="clock-tools"><span class="request-time"></span><button class="reload" type="button" data-reload><svg class="icon" aria-hidden="true"><use href="icons.svg#repeat"/></svg>Refresh</button></div>
+    <div class="widget-choice">
+      <p><span>${disclosures[scope]}, your IP address and browser details. </span>This tab only, until reload. <a href="privacy.html#tradingview" target="_blank" rel="noopener noreferrer">Privacy policy</a></p>
+      <button class="reload" type="button" data-tradingview="${scope}" aria-pressed="false">Enable TradingView</button>
+    </div>
   </div>`
 }
 const external =
@@ -99,10 +129,10 @@ const note = `<p class="intraday-note">TradingView updates delayed US prices ind
 export function holdingsBoard() {
   return `<section class="card intraday holdings-board" aria-label="Intraday prices for holdings">
     <div class="card-head"><h2>Intraday prices</h2><button class="reload" data-action="newTrade">Practice trade</button></div>
-    ${timerBar()}
-    <div data-board="prices" class="provider prices"></div>
+    ${timerBar('holdings')}
+    <div data-board="prices" class="provider prices" hidden></div>
     <div class="quote-pages" hidden></div>
-    <p class="intraday-note">TradingView displays delayed prices for your holdings and receives only their tickers. Refresh reloads the display. They do not set your practice prices or P&amp;L.</p>
+    <p class="intraday-note">Share counts, balances and trade history stay in your browser. Delayed quotes are for reference. They do not set your practice prices or P&amp;L.</p>
     </section>`
 }
 
@@ -119,7 +149,7 @@ export function intradayPage(useWatch, delayed = true, closes, watch = []) {
     </div>
     <span>${delayed ? 'TradingView · Use Last close if the display stalls' : 'Closing movers · Select Delayed tables for TradingView'}</span>
     </div>
-    ${delayed ? timerBar() : ''}
+    ${delayed ? timerBar(useWatch ? 'watchlist' : 'leaders') : ''}
     <div class="card-head"><h2>Practice trading</h2><div class="switch">
       <button data-prices="leaders" aria-pressed="${!useWatch}">US leaders</button>
       <button data-prices="watch" aria-pressed="${useWatch}">My watchlist</button>
@@ -137,11 +167,11 @@ export function intradayPage(useWatch, delayed = true, closes, watch = []) {
     head +
     `<div class="quote-shortcuts" role="group" aria-label="Open intraday chart or buy virtual shares">${shortcuts(tracked.slice(0, pageSize), closes)}</div>
     <div class="board-source">Delayed prices · TradingView</div>
-    <div data-board="prices" class="provider prices"></div>
+    <div data-board="prices" class="provider prices" hidden></div>
     <div class="quote-pages" hidden></div>
     <p class="pan-hint">Swipe across the tables for more columns.</p>
     </section>
-    <div class="scans">
+    <div data-tv-movers hidden><div class="scans">
     ${['gainers', 'losers']
       .map(
         (side, i) => `<section class="card">
@@ -152,7 +182,7 @@ export function intradayPage(useWatch, delayed = true, closes, watch = []) {
       )
       .join('')}
     </div>
-    ${note}<p class="intraday-note">TradingView ranks its own US universe and provides the technical ratings in these tables. The <a href="#overview">daily rankings</a>, 40-session forecasts and paper portfolio use completed sessions. Viewing a symbol or watchlist here sends its tickers to TradingView.</p>`
+    ${note}<p class="intraday-note">TradingView ranks its own US universe and provides the technical ratings in these tables. The <a href="#overview">daily rankings</a>, 40-session forecasts and paper portfolio use completed sessions.</p></div>`
   )
 }
 const chartLink = `<a data-chart-external hidden target="_blank" rel="noopener noreferrer" class="venue-link">Open on TradingView ${external}</a>`
@@ -275,11 +305,14 @@ export function mountIntraday(
   } = {},
 ) {
   const positions = Array.isArray(holdings)
+  const scope = ticker ? 'chart' : positions ? 'holdings' : useWatch ? 'watchlist' : 'leaders'
+  const permitted = () => enabled.has(scope)
   let generation = 0,
     index = 0,
     stopped = false
   const find = (selector) => root.querySelector(selector)
   const button = find('[data-reload]')
+  const consent = find('[data-tradingview]')
   const pageBar = find('.quote-pages')
   const state = find('.session-state')
   const stamp = find('.request-time')
@@ -306,11 +339,12 @@ export function mountIntraday(
   function refresh() {
     // A connected TradingView widget owns its updates. Replacing the iframe
     // on every clock tick drops the connection and resets chart interaction.
-    if (mounted) return
+    if (mounted || !permitted() || stopped || !root.isConnected) return
     mounted = true
     const id = ++generation
-    const active = () => !stopped && id === generation && root.isConnected
+    const active = () => !stopped && id === generation && root.isConnected && permitted()
     function display(host, config) {
+      if (!active()) return
       if (!ticker) message(host, 'Loading delayed prices…')
       function onError() {
         if (!active()) return
@@ -420,6 +454,31 @@ export function mountIntraday(
     }
   }
   let loaded = null
+  function updateChoice() {
+    const allowed = permitted()
+    consent.textContent = allowed ? 'Turn off TradingView' : 'Enable TradingView'
+    consent.setAttribute('aria-pressed', String(allowed))
+    find('.clock-line').dataset.sharing = String(allowed)
+    if (!ticker) {
+      quotes.hidden = !allowed
+      if (!positions) {
+        find('[data-tv-movers]').hidden = !allowed
+        // Every stock keeps its local price and practice controls while the
+        // paged third-party table is off, including stocks beyond page one.
+        if (!allowed) {
+          find('.quote-shortcuts').innerHTML = shortcuts(tracked, closes)
+          onReady?.()
+        }
+      }
+    } else if (!allowed) {
+      const link = find('[data-chart-external]')
+      if (link) {
+        link.hidden = true
+        link.removeAttribute('href')
+      }
+    }
+  }
+  updateChoice()
   const clock = startClock({
     refresh,
     status(s) {
@@ -427,6 +486,12 @@ export function mountIntraday(
       onSession?.(s.market?.open)
       state.textContent = label
       state.classList.toggle('open', active)
+      if (!permitted()) {
+        stamp.textContent = ''
+        button.disabled = true
+        if (ticker) showCloses(s.online ? '1D chart off' : 'Intraday chart offline.')
+        return
+      }
       if (!mounted && s.visible && s.online) loaded = s.last
       stamp.textContent =
         loaded == null
@@ -446,14 +511,24 @@ export function mountIntraday(
     },
   })
   function reload() {
+    if (stopped) return
     disconnect()
+    if (!root.isConnected) return
+    loaded = null
+    updateChoice()
     clock.request()
+  }
+  choices.addEventListener(scope, reload)
+  consent.onclick = () => {
+    if (!stopped && root.isConnected) toggle(scope)
   }
   button.onclick = reload
   return () => {
     stopped = true
     disconnect()
     clock.stop()
+    choices.removeEventListener(scope, reload)
+    consent.onclick = null
     button.onclick = null
   }
 }
