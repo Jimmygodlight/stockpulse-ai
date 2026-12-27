@@ -42,7 +42,13 @@ The app checks each receipt and recalculates all balances locally. The limit is 
 
 ### Automatic practice prices
 
-Choose **Connect quotes** on any page and enter a personal [Twelve Data](https://twelvedata.com/pricing) key. Keep the tab visible and online. The same feed follows your holdings across pages. It also updates tracked symbols in the 1D watchlist, search, Intraday, screener and open model positions. Daily rankings, studies, forecasts and the model journal continue to use completed sessions.
+**No subscription is required for daily updates.** The label beside account value shows whether the total uses closing prices, your own prices, a connected feed or a mixture. The next US market close is a calendar time. Prices arrive later, after publication. A visible, online tab checks for updates every five minutes. Choose **Check closes** to check immediately. The delayed chart updates separately.
+
+For a no-cost scenario, choose **Set price** beside a holding. Enter a price to preview the position value, open profit or loss and total account value. Close the dialog to discard the preview. **Update holding and P&L** applies a temporary price in this tab. To return to automatic pricing, choose **Set price** and **Clear manual price**.
+
+For intraday updates, check your provider's [data usage rights and limits](https://twelvedata.com/pricing). Twelve Data Basic is for internal testing and evaluation. It does not cover serving public quotes or production use. Each [quote](https://twelvedata.com/docs/market-data/quote) uses one credit per symbol. At one check per minute over 390 minutes, a single symbol uses about 390 credits before additional checks. Five symbols use about 1,950. Other tabs, chart requests and manual refreshes also consume credits.
+
+With an eligible plan, choose **Connect quotes** on any page and enter a personal [Twelve Data](https://twelvedata.com/pricing) key. Keep the tab visible and online. The same feed follows your holdings across pages. It also updates tracked symbols in the 1D watchlist, search, Intraday, screener and open model positions. Daily rankings, studies, forecasts and the model journal continue to use completed sessions.
 
 - **Minute updates** rotate through up to five automatic quote requests per minute during regular US hours, leaving room for a chart request. The tab shares a six-request REST limit across quotes, chart requests, tickets and manual refreshes. Larger lists take longer to cycle. **Quote status** shows coverage, the last check and available requests.
 - **Enable streaming where supported** opts in to updates for up to six supported symbols. The app can fall back to minute checks. Coverage, delays and quotas depend on your plan and the exchange.

@@ -7,6 +7,20 @@ export function expectedClose(ms = Date.now()) {
   return market.tradingDay && ms >= market.closes ? market.day : market.previous
 }
 
+// A closing bell is a calendar event, not a promised data publication time.
+export function nextClose(ms = Date.now()) {
+  const today = session(ms)
+  if (!today) return null
+  if (today.tradingDay && ms < today.closes) return today
+  // Sample local midday, avoiding the repeated and skipped hours around DST.
+  const anchor = Date.parse(today.day + 'T17:00:00Z')
+  for (let i = 1; i <= 7; i++) {
+    const next = session(anchor + i * 86400000)
+    if (next?.tradingDay) return next
+  }
+  return null
+}
+
 // Start after the first fetch. Keep checking outside market hours because
 // published closes, revisions and model decisions can arrive overnight.
 export function watchFeeds(refresh, { win = window, doc = document } = {}) {

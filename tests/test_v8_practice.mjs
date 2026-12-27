@@ -533,3 +533,70 @@ test('A streamed ticket shows the latest price before review, holds it for 15 se
   assert.match(html, /Reopen the ticket/)
   assert.equal(saved.length, 1)
 })
+
+test('Set price previews the selected holding and whole account without changing them', (t) => {
+  const { app, state, el } = practice(t)
+  const other = { ...buy, ticker: 'MSFT', shares: 1 }
+  state.saved = [buy, other]
+  state.MSFT = { ...close, ticker: 'MSFT', price: 110 }
+  const before = app.dashboard()
+  app.mark('AAPL')
+  assert.match(state.html, /id="mark-preview" role="status"/)
+  assert.match(state.html, /Preview only/)
+  const price = el('#mark-price')
+  const preview = el('#mark-preview')
+  price.value = '110.0025'
+  price.oninput()
+  // Round the full position once and include both holdings' purchase fees.
+  assert.match(preview.innerHTML, /AAPL value.*\$220\.01/)
+  assert.match(preview.innerHTML, /AAPL open P&amp;L.*\+\$19\.91/)
+  assert.match(preview.innerHTML, /Account value.*\$10,029\.86/)
+  assert.equal(app.dashboard(), before)
+  for (const bad of ['', '0', '1e6', '10.123456789', '<b>bad</b>']) {
+    price.value = bad
+    price.oninput()
+    assert.equal(preview.innerHTML, '')
+  }
+  assert.equal(app.dashboard(), before)
+  price.value = '90'
+  price.oninput()
+  assert.match(preview.innerHTML, /-\$20\.10/)
+  assert.match(preview.innerHTML, /\$9,989\.85/)
+  assert.equal(app.dashboard(), before)
+  el('#mark-form').onsubmit({ preventDefault() {} })
+  assert.match(app.dashboard(), /\$9,989\.85/)
+  assert.deepEqual(state.saved, [buy, other])
+})
+
+test('Set price preserves an existing mark on cancel and skips totals with missing prices', (t) => {
+  const { app, state, el } = practice(t)
+  state.saved = [buy, { ...buy, ticker: 'MSFT' }]
+  app.mark('AAPL')
+  el('#mark-price').value = '115'
+  el('#mark-form').onsubmit({ preventDefault() {} })
+  const prior = app.dashboard()
+  assert.match(prior, /\$230\.00/)
+  app.mark('AAPL')
+  el('#mark-price').value = '110'
+  el('#mark-price').oninput()
+  assert.match(el('#mark-preview').innerHTML, /AAPL value.*\$220\.00/)
+  assert.match(el('#mark-preview').innerHTML, /Account value.*—/)
+  for (const side of ['buy', 'sell']) {
+    app.mark('AAPL', side)
+    assert.doesNotMatch(state.html, /mark-preview/)
+  }
+  assert.equal(app.dashboard(), prior)
+})
+
+test('A price preview cannot be applied to holdings that changed in another tab', (t) => {
+  const { app, state, el } = practice(t)
+  state.saved = [buy]
+  app.mark('AAPL')
+  el('#mark-price').value = '125'
+  el('#mark-price').oninput()
+  assert.match(el('#mark-preview').innerHTML, /\$250\.00/)
+  state.saved = [{ ...buy, shares: 3 }]
+  el('#mark-form').onsubmit({ preventDefault() {} })
+  assert.match(el('#mark-error').textContent, /holdings changed/)
+  assert.doesNotMatch(app.dashboard(), /Manual · /)
+})

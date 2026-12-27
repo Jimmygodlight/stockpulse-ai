@@ -1322,3 +1322,72 @@ test('Show on main chart clears the previous watchlist return position', async (
   assert.match(main.innerHTML, /currently MSI/)
   assert.deepEqual(scroll.mock.calls.at(-1).arguments, [0, 0])
 })
+
+test('Without a provider key, holdings show the price date and revalue when a new close arrives', async (t) => {
+  let now = Date.parse('2026-12-19T13:00:00Z')
+  t.mock.method(Date, 'now', () => now)
+  const ledgerName = 'sp8.practice-v1'
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const receipt = { ticker: 'SPY', side: 'buy', shares: 10, price: 678.5066, date: '2026-12-17' }
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key) => (key === ledgerName ? JSON.stringify([receipt]) : null),
+    },
+  })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+  })
+  const main = await run(
+    'practice-published-closes',
+    (feed) => {
+      feed.stocks.find((s) => s.ticker === 'SPY').prices[252] = 740.23
+    },
+    { remoteMarket: read('market.json') },
+  )
+  location.hash = '#practice'
+  window.onhashchange()
+  const panel = element('#practice-values')
+  assert.match(main.innerHTML, /\$10,613\.84/)
+  assert.match(main.innerHTML, /Daily close · Dec 18/)
+  assert.match(main.innerHTML, /Next market close · Dec 21 at 4:00 PM ET/)
+  assert.match(main.innerHTML, /Check closes/)
+  assert.match(main.innerHTML, /Close · Dec 18 · Yahoo Finance/)
+  now = Date.parse('2026-12-21T21:05:00Z')
+  await window.pollFeeds()
+  assert.match(panel.innerHTML, /Waiting for the Dec 21 close/)
+  assert.match(panel.innerHTML, /Saved close · Dec 18/)
+  assert.match(panel.innerHTML, /\$10,613\.84/)
+  const previous = globalThis.fetch
+  let calls = 0
+  globalThis.fetch = async (url, options) => {
+    calls++
+    const res = await previous(url, options)
+    if (!url.endsWith('/data.json')) return res
+    const d = await res.json()
+    d.asof = d.paper.asof = d.dates[252] = '2026-12-21'
+    d.stocks.find((s) => s.ticker === 'SPY').prices[252] = 741.23
+    return Response.json(d)
+  }
+  click({ action: 'sync' })
+  assert.match(panel.innerHTML, /Checking published closes/)
+  click({ action: 'sync' })
+  await new Promise(setImmediate)
+  assert.equal(calls, 2)
+  assert.match(main.innerHTML, /\$10,623\.84/)
+  assert.match(main.innerHTML, /\+\$623\.84/)
+  assert.match(panel.innerHTML, /Next market close · Dec 22 at 4:00 PM ET/)
+  assert.match(panel.innerHTML, /Last check/)
+  click({ mark: 'SPY' })
+  element('#mark-price').value = '750'
+  element('#mark-form').onsubmit({ preventDefault() {} })
+  assert.match(main.innerHTML, /Manual price/)
+  assert.match(main.innerHTML, /Clear manual price/)
+  assert.doesNotMatch(main.innerHTML, /Next market close/)
+  assert.match(main.innerHTML, /\$10,711\.54/)
+  click({ mark: 'SPY' })
+  element('#clear-mark').onclick()
+  assert.match(main.innerHTML, /\$10,623\.84/)
+  assert.doesNotMatch(main.innerHTML, /Manual prices override/)
+})
