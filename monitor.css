@@ -325,6 +325,8 @@ dialog.minute-chart {
 .own-bars {
   margin-block: 8px;
 }
-button[data-chart-feed][hidden] {
+button[data-minutes][hidden],
+#minute-check:empty,
+#quote-result:empty {
   display: none;
 }

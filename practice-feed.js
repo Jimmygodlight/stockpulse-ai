@@ -145,7 +145,7 @@ export function createFeed({ now = Date.now, request = fetchQuote, barRequest } 
 
   // Only the explicit chart action may request minute bars. Keep chart data
   // separate from tradable quotes, observed ticks and practice valuations.
-  async function bars(ticker) {
+  async function bars(ticker, force = false) {
     if (!key || !validTicker(ticker)) return []
     const at = now()
     const market = chartSession(at)
@@ -154,7 +154,8 @@ export function createFeed({ now = Date.now, request = fetchQuote, barRequest } 
       if (entry.day !== market.day || at < entry.started || at - entry.started >= minute)
         charts.delete(name)
     }
-    const points = charts.get(ticker)?.points ?? (await lookup(ticker, true))
+    const cached = force ? null : charts.get(ticker)?.points
+    const points = cached ?? (await lookup(ticker, true))
     return points?.slice() ?? []
   }
 
@@ -249,10 +250,13 @@ export function createFeed({ now = Date.now, request = fetchQuote, barRequest } 
   }
 
   async function cycle(tickers, force = false, reserve = 0, { focus, holdings = [] } = {}) {
-    if (!key || !tickers.length) return
+    if (!key || !tickers.length) return 0
     // Spend credits on new or least recently attempted symbols first, even
     // when the user changes screens or one ticker is repeatedly unavailable.
-    const unique = [...new Set(tickers)]
+    // StockPulse covers more ticker formats than the personal quote endpoint.
+    // Unsupported names never get an attempt timestamp, so filter them before
+    // assigning scarce slots or they will keep winning the next rotation.
+    const unique = [...new Set(tickers)].filter(validTicker)
     const inflight = unique.filter((t) => pending.has(t))
     const rows = unique
       .filter((t) => !pending.has(t) && (force || !recent(t)))
@@ -273,11 +277,12 @@ export function createFeed({ now = Date.now, request = fetchQuote, barRequest } 
     const ready = [...new Set([...priority, ...rows])].slice(0, capacity)
     if (rows.length && !remaining) status = 'limit'
     const selected = [...inflight, ...ready]
-    if (!selected.length) return
+    if (!selected.length) return 0
     const token = generation
     const results = await Promise.all(selected.map((ticker) => load(ticker, force)))
     if (token === generation && results.some((q) => !q) && status !== 'limit')
       status = 'unavailable'
+    return results.filter(Boolean).length
   }
 
   function manual(ticker, text) {

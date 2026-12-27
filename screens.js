@@ -1,3 +1,4 @@
+import { requestDownload } from './download.js'
 import { change } from './market.js'
 import { scenarioRange } from './forecast.js'
 
@@ -99,7 +100,7 @@ export function readScreens(raw) {
         validLimits(r.limits),
     )
     .slice(0, maximum)
-    .map(({ name, mode, term, sector, sort, desc, limits }) => ({
+    .map(({ name, mode, term, sector, sort, desc, limits, columnSort }) => ({
       name,
       mode,
       term,
@@ -107,6 +108,7 @@ export function readScreens(raw) {
       sort,
       desc,
       limits: { ...limits },
+      ...(columnSort === true ? { columnSort: true } : {}),
     }))
 }
 
@@ -200,10 +202,11 @@ function limitsForm(limits) {
 }
 
 function saveForm(screen) {
+  const relevance = screen.term.trim() && !screen.columnSort
   return `<form data-form="save">
     <label>Screen name<input type="text" name="title" maxlength="40" required autocomplete="off" placeholder="e.g. Large-cap tech"></label>
     <button class="apply-screen" type="submit">Save on this device</button>
-    <p>${esc(describe({ ...screen, limits: screen.limits || {} }))} · Sorted by ${esc(screen.sort)} (${screen.desc ? 'descending' : 'ascending'})</p>
+    <p>${esc(describe({ ...screen, limits: screen.limits || {} }))} · Sorted by ${relevance ? 'search relevance, then ' : ''}${esc(screen.sort)} (${screen.desc ? 'descending' : 'ascending'})</p>
     <p role="alert"></p>
   </form>`
 }
@@ -216,18 +219,6 @@ function library(saved) {
   return `<div class="screen-library"><h3>Saved on this device</h3>
     ${saved.map((r, i) => entry(r, i, true)).join('') || '<p>Choose filters and select Save screen to keep them here.</p>'}
     <h3>Starter screens</h3>${presets.map((r, i) => entry(r, i, false)).join('')}</div>`
-}
-
-function exportRows(rows, cutoff, date) {
-  if (!rows.length) return
-  const link = document.createElement('a')
-  const url = URL.createObjectURL(
-    new Blob(['\uFEFF', screenCsv(rows, cutoff)], { type: 'text/csv;charset=utf-8' }),
-  )
-  link.href = url
-  link.download = 'stockpulse-screen-' + date + '.csv'
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export function mountScreens(
@@ -256,6 +247,11 @@ export function mountScreens(
   <div id="screen-panel" hidden></div>`
   const panel = root.querySelector('#screen-panel')
   const control = (id) => root.querySelector(`[data-tool="${id}"]`)
+  function refreshLibrary(entries) {
+    saved = entries
+    control('library').innerHTML =
+      icon('bookmark') + 'Saved' + (saved.length ? ' (' + saved.length + ')' : '')
+  }
   let open
   function show(name) {
     const previous = open
@@ -273,7 +269,7 @@ export function mountScreens(
     if (open === 'filters') panel.innerHTML = limitsForm(limits)
     if (open === 'save') panel.innerHTML = saveForm(screen)
     if (open === 'library') {
-      saved = read()
+      refreshLibrary(read())
       panel.innerHTML = library(saved)
     }
     panel.querySelector('input,button')?.focus()
@@ -289,9 +285,7 @@ export function mountScreens(
       notify('Could not save changes. Check storage permissions for this browser.')
       return
     }
-    saved = updated
-    control('library').innerHTML =
-      icon('bookmark') + 'Saved' + (saved.length ? ' (' + saved.length + ')' : '')
+    refreshLibrary(updated)
     notify(message)
     show()
   }
@@ -310,15 +304,31 @@ export function mountScreens(
   }
   root.onclick = (e) => {
     const b = e.target.closest('button[data-tool]')
-    if (!b) return
+    if (!b || b.disabled) return
     const { tool, limit, choice } = b.dataset
     if (['filters', 'save', 'library'].includes(tool)) show(open === tool ? '' : tool)
-    if (tool === 'export') exportRows(rows, cutoff, marketDate)
+    if (tool === 'export' && rows.length) {
+      const requested = requestDownload(
+        'stockpulse-screen-' + marketDate + '.csv',
+        '\uFEFF' + screenCsv(rows, cutoff),
+        'text/csv;charset=utf-8',
+      )
+      if (!requested)
+        notify('Could not export this screen. Check your browser’s download settings.')
+    }
     if (tool === 'clear') apply({ ...screen, limits: {} })
     if (tool === 'drop') {
       const next = { ...limits }
       delete next[limit]
       apply({ ...screen, limits: next })
+    }
+    if (
+      ['load', 'remove', 'delete'].includes(tool) &&
+      JSON.stringify(read()) !== JSON.stringify(saved)
+    ) {
+      show('library')
+      notify('Saved screens changed. Please check the list again.')
+      return
     }
     if (tool === 'preset' || tool === 'load') {
       const item = (tool === 'preset' ? presets : saved)[+choice]
@@ -333,11 +343,6 @@ export function mountScreens(
       b.setAttribute('aria-label', 'Confirm delete ' + saved[+choice].name)
     }
     if (tool === 'delete') {
-      if (JSON.stringify(read()) !== JSON.stringify(saved)) {
-        show('library')
-        notify('Saved screens changed. Please check the list again.')
-        return
-      }
       persist(
         saved.filter((_, i) => i !== +choice),
         'Screen deleted',
