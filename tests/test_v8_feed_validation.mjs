@@ -35,12 +35,25 @@ test('A model cannot set directory-only metadata or replace typed indicators wit
     { roa: '1' },
     { volatility: {} },
     { note: ['test'] },
+    { name: 'Issuer\u202eName' },
+    { sector: 'Stock\nLabel' },
+    { explanation: 'x'.repeat(513) },
+    { note: 'Missing source' },
+    { noteProvider: 'Unverified', note: 'Example text' },
+    { noteProvider: 'Gemini', note: '<b>Example text</b>' },
+    { stream: true },
+    { kind: 'personal' },
+    { price: 1 },
     { day: 1 },
     { benchmark: true },
     { cap: 10 },
     { listed: true },
   ]) {
     assert.equal(validModel({ ...model, stocks: [{ ...stock, ...change }, ...other] }), false)
+  }
+  for (const noteProvider of ['OpenAI', 'Gemini', 'Research']) {
+    const noted = { ...stock, noteProvider, note: 'Annualized return on assets was 5.0%.' }
+    assert(validModel({ ...model, stocks: [noted, ...other] }))
   }
   assert.equal(
     validModel({ ...model, market: { ...model.market, regime: { toString: null } } }),
@@ -58,6 +71,8 @@ test('Require a typed publication flag, numeric ledger and known order statuses'
     { winRate: 1.01 },
     { curve: [{ ...p.curve[0], spy: '100' }] },
     { signals: [{ ...p.signals[0], status: 'unknown' }] },
+    { signals: [{ ...p.signals[0], entryPrice: 0 }] },
+    { signals: [{ ...p.signals[0], mark: -1 }] },
     { signals: [{ ...p.signals[0], entryDate: p.signals[0].date }] },
   ]) {
     assert.equal(validModel({ ...model, paper: { ...p, ...change } }), false)

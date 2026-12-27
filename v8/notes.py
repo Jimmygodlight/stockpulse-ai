@@ -5,6 +5,7 @@ facts leave the machine. Provider prose never reaches the published dashboard.
 """
 
 import json
+import math
 import os
 import re
 import sys
@@ -18,17 +19,36 @@ PROVIDERS = {
     "gemini": ("Gemini", "gemini-3.5-flash"),
 }
 HISTORY = {"growth", "roa", "return63"}
+MAX_RESPONSE_BYTES = 65536
+
+
+def _number(value):
+    # Reject booleans, numeric strings and values that overflow percent formatting.
+    return type(value) in (int, float) and math.isfinite(value * 100.0)
 
 
 def _facts(row):
+    for name in ("growth", "roa", "volatility", "beat"):
+        if row.get(name) is not None and not _number(row[name]):
+            raise ValueError("Invalid numeric fact")
+    if row.get("beat") is not None and not 0 <= row["beat"] <= 1:
+        raise ValueError("Invalid probability")
+    if row.get("volatility") is not None and row["volatility"] < 0:
+        raise ValueError("Invalid volatility")
     options = {}
     if row.get("growth") is not None:
         options["growth"] = f"Year-over-year revenue growth was {row['growth']:+.1%}."
     if row.get("roa") is not None:
         options["roa"] = f"Annualized return on assets was {row['roa']:.1%}."
     prices = row.get("prices", [])
-    if len(prices) >= 64 and prices[-64] and prices[-1]:
+    if not isinstance(prices, list):
+        raise TypeError("Invalid price history")
+    if len(prices) >= 64 and prices[-64] is not None and prices[-1] is not None:
+        if not all(_number(p) and p > 0 for p in (prices[-64], prices[-1])):
+            raise ValueError("Invalid price")
         change = prices[-1] / prices[-64] - 1
+        if not _number(change):
+            raise ValueError("Invalid return")
         options["return63"] = f"The stock returned {change:+.1%} over 63 sessions."
     if row.get("volatility") is not None:
         options["volatility"] = (
@@ -47,6 +67,13 @@ class _NoRedirect(HTTPRedirectHandler):
 
     def redirect_request(self, *args):
         return None
+
+
+def _unique_fields(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Ambiguous JSON response")
+    return result
 
 
 def _ask(provider, model, key, facts):
@@ -83,10 +110,15 @@ def _ask(provider, model, key, facts):
         }
     request = Request(url, data=json.dumps(body).encode(), headers=headers)
     with build_opener(_NoRedirect).open(request, timeout=20) as response:
-        result = json.loads(response.read(65536))
+        raw = response.read(MAX_RESPONSE_BYTES + 1)
+    if len(raw) > MAX_RESPONSE_BYTES:
+        raise ValueError("Response too large")
+    result = json.loads(raw, object_pairs_hook=_unique_fields)
     if provider == "openai":
-        return json.loads(result["choices"][0]["message"]["content"])
-    return json.loads(result["candidates"][0]["content"]["parts"][-1]["text"])
+        content = result["choices"][0]["message"]["content"]
+    else:
+        content = result["candidates"][0]["content"]["parts"][-1]["text"]
+    return json.loads(content, object_pairs_hook=_unique_fields)
 
 
 def enhance(output: Path, provider: str) -> int:
@@ -112,12 +144,12 @@ def enhance(output: Path, provider: str) -> int:
         for row in feed["stocks"]
         if row["ticker"] in picks and not row.get("note")
     }
-    facts = {ticker: _facts(row) for ticker, row in rows.items()}
-    if not facts or any(
-        HISTORY.isdisjoint(f) or not (f.keys() - HISTORY) for f in facts.values()
-    ):
-        return 0
     try:
+        facts = {ticker: _facts(row) for ticker, row in rows.items()}
+        if not facts or any(
+            HISTORY.isdisjoint(f) or not (f.keys() - HISTORY) for f in facts.values()
+        ):
+            return 0
         result = _ask(provider, model, key, facts)
         if not isinstance(result, dict) or result.keys() != facts.keys():
             raise ValueError("Unexpected tickers")
@@ -125,6 +157,7 @@ def enhance(output: Path, provider: str) -> int:
             if (
                 not isinstance(ids, list)
                 or len(ids) != 2
+                or not all(isinstance(i, str) and i in facts[ticker] for i in ids)
                 or sum(i in HISTORY for i in ids) != 1
             ):
                 raise ValueError("Expected one historical fact and one comparison")
@@ -140,7 +173,15 @@ def enhance(output: Path, provider: str) -> int:
                 encoding="utf-8",
             )
             tmp.replace(output)
-    except (OSError, HTTPException, ValueError, TypeError, LookupError, RecursionError):
+    except (
+        OSError,
+        HTTPException,
+        ValueError,
+        TypeError,
+        LookupError,
+        RecursionError,
+        OverflowError,
+    ):
         print(
             f"{label} notes unavailable. Keeping local explanations.", file=sys.stderr
         )

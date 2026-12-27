@@ -33,6 +33,9 @@ function element(key) {
       setAttribute(name, value) {
         this[name] = value
       },
+      removeAttribute(name) {
+        delete this[name]
+      },
       append(node) {
         this.frame = node
       },
@@ -75,11 +78,12 @@ globalThis.document = {
 }
 const timers = new Set()
 const widgetTimers = new Set()
+let browserEvents = new EventTarget()
 globalThis.window = {
   location: new URL('https://stockpulse.test/'),
   scrollTo() {},
-  addEventListener() {},
-  removeEventListener() {},
+  addEventListener: (...args) => browserEvents.addEventListener(...args),
+  removeEventListener: (...args) => browserEvents.removeEventListener(...args),
   navigator: { onLine: true },
   setTimeout(fn, delay) {
     if (delay === 300000) {
@@ -108,6 +112,8 @@ async function run(
     noPublished = false,
   } = {},
 ) {
+  browserEvents.dispatchEvent(new Event('pagehide'))
+  browserEvents = new EventTarget()
   widgetTimers.clear()
   timers.clear()
   nodes.clear()
@@ -442,6 +448,10 @@ test('The MSI quick quote retains a correctly labeled daily chart on timeout, re
   assert.match(host.plot['aria-label'], /MSI daily closes/)
   assert.equal(element('.delayed').textContent, 'Daily close')
   await new Promise(setImmediate)
+  assert.equal(host.frame, undefined)
+  assert.equal(widgetTimers.size, 0)
+  element('[data-tradingview]').onclick()
+  await new Promise(setImmediate)
   const initial = host.frame
   assert.match(decodeURIComponent(initial.src), /NYSE:MSI/)
   assert.doesNotMatch(decodeURIComponent(initial.src), /prices|fallback|close ·/)
@@ -456,6 +466,12 @@ test('The MSI quick quote retains a correctly labeled daily chart on timeout, re
   await new Promise(setImmediate)
   assert.notEqual(host.frame, initial)
   assert.equal(widgetTimers.size, 1)
+  element('[data-tradingview]').onclick()
+  assert.equal(widgetTimers.size, 0)
+  assert.match(host.plot['aria-label'], /MSI daily closes/)
+  element('[data-tradingview]').onclick()
+  await new Promise(setImmediate)
+  assert.equal(widgetTimers.size, 1)
   click({ action: 'close' })
   assert.equal(widgetTimers.size, 0)
 })
@@ -467,12 +483,14 @@ test('An unverified short-history listing retains its close and a 1D fallback in
   assert.match(dlg.innerHTML, /data-period="Close" aria-pressed="true"/)
   assert.doesNotMatch(dlg.innerHTML, /data-period="1W"/)
   click({ period: '1D' })
+  element('[data-tradingview]').onclick()
   await new Promise(setImmediate)
   assert.match(dlg.innerHTML, /data-board="single"/)
   assert.equal(timers.size, 1)
   const message = element('[data-board="single"]').child.textContent
   assert.match(message, /No verified intraday listing/)
   assert.match(message, /IDXG .* close · \$/)
+  element('[data-tradingview]').onclick()
   click({ period: 'Close' })
   assert.match(dlg.innerHTML, /Closing date/)
   assert.equal(timers.size, 0)
@@ -1129,6 +1147,8 @@ test('Stock links resolve only known listings and retain their own ticker after 
   window.onhashchange()
   assert.match(main.innerHTML, /currently AAPL/)
   for (const fragment of [
+    '#admin',
+    '#practice/another-user',
     '#stock/no-such-symbol',
     '#stock/constructor',
     '#stock/AAPL/extra',
@@ -1169,6 +1189,7 @@ test('Chart alert and 1D stock theme follow the displayed ticker', async () => {
   location.hash = '#stock/MSI'
   window.onhashchange()
   click({ period: '1D' })
+  element('[data-tradingview]').onclick()
   await new Promise(setImmediate)
   const host = element('[data-board="single"]')
   const first = host.frame
@@ -1181,6 +1202,8 @@ test('Chart alert and 1D stock theme follow the displayed ticker', async () => {
     document.documentElement.dataset.theme,
   )
   assert.equal(widgetTimers.size, 1)
+  element('[data-tradingview]').onclick()
+  click({ period: '1W' })
 })
 
 test('Unreadable saved history blocks trading until explicit recovery', async (t) => {
@@ -1220,6 +1243,7 @@ test('Corrections update an open quick quote, and manual check reports inside Qu
   const remoteMarket = read('market.json')
   await run('quick-revision', undefined, { remoteMarket })
   click({ intraday: 'MSI' })
+  element('[data-tradingview]').onclick()
   await new Promise(setImmediate)
   const quote = remoteMarket.stocks.find((s) => s.ticker === 'MSI')
   quote.price = quote.prices[quote.prices.length - 1] = 123.45
@@ -1449,4 +1473,22 @@ test('A reload during an outage retains corrected closes with a saved label', as
   const broken = await run('corrupt-cache', undefined, { noPublished: true })
   assert.doesNotMatch(broken.innerHTML, /\$999\.93|Market data unavailable/)
   assert.match(broken.innerHTML, /SPY/)
+})
+
+test('Dismissing, replacing or leaving a quote dialog clears even an unsubmitted key', async () => {
+  await run('dismiss-key')
+  const dialog = element('dialog')
+  const key = element('#feed-key')
+  for (const dismiss of [
+    () => dialog.close(),
+    () => click({ action: 'connectQuotes' }),
+    () => browserEvents.dispatchEvent(new Event('pagehide')),
+  ]) {
+    click({ action: 'connectQuotes' })
+    assert.match(dialog.innerHTML, /separate, limited key/)
+    key.value = 'unsent-local-test-value'
+    dismiss()
+    assert.equal(key.value, '')
+    assert.doesNotMatch(dialog.innerHTML, /unsent-local-test-value/)
+  }
 })

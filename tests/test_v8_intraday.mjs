@@ -181,6 +181,9 @@ function boardFixture(t) {
     setAttribute(k, v) {
       this[k] = v
     },
+    removeAttribute(k) {
+      delete this[k]
+    },
     append(frame) {
       this.frame = frame
     },
@@ -209,8 +212,12 @@ function boardFixture(t) {
   let clockTick,
     now = Date.parse('2026-12-28T15:12:00Z')
   t.mock.method(Date, 'now', () => now)
+  const events = new EventTarget()
+  t.after(() => events.dispatchEvent(new Event('pagehide')))
   globalThis.window = {
-    ...listeners,
+    addEventListener: events.addEventListener.bind(events),
+    removeEventListener: events.removeEventListener.bind(events),
+    dispatchEvent: events.dispatchEvent.bind(events),
     navigator: { onLine: true },
     location: new URL('https://stockpulse.test/'),
     setTimeout(fn, delay) {
@@ -240,6 +247,7 @@ test('Only the holding tickers reach the sandboxed board. Trading links follow t
     watch: ['SPY'],
     useWatch: true,
   })
+  querySelector('[data-tradingview]').onclick()
   await new Promise(setImmediate)
   const { frame } = querySelector('[data-board="prices"]')
   tick()
@@ -276,6 +284,7 @@ test('Only the holding tickers reach the sandboxed board. Trading links follow t
   assert.match(html, /-1\.23%/)
   cleanup()
   cleanup = mountIntraday(root, { ticker: 'BRK-B' })
+  querySelector('[data-tradingview]').onclick()
   await new Promise(setImmediate)
   assert.equal(
     querySelector('[data-chart-external]').href,
@@ -295,6 +304,7 @@ test('Unverified listings retain local chart and buy controls without reaching t
   const closes = Object.fromEntries(watch.map((t) => [t, { price: 25, asof: '2026-12-24' }]))
   assert.match(intradayPage(true, true, closes, watch), /data-practice="IDXG"/)
   const stop = mountIntraday(root, { watch, useWatch: true, closes })
+  querySelector('[data-tradingview]').onclick()
   await new Promise(setImmediate)
   const controls = querySelector('.quote-shortcuts').innerHTML
   assert.match(controls, /data-stock="IDXG"/)
@@ -318,6 +328,7 @@ test('Refresh retries a failed or malformed venue directory and restores the exa
     return Response.json({ MSI: 'NYSE:MSI' })
   })
   const stop = mountIntraday(root, { ticker: 'MSI', fallback: 'MSI · Dec 24 close · $568.70' })
+  querySelector('[data-tradingview]').onclick()
   const host = querySelector('[data-board="single"]')
   for (let attempt = 0; attempt < 2; attempt++) {
     await new Promise(setImmediate)
@@ -337,6 +348,7 @@ test('Paging changes only the current prices and keeps keyboard focus on a usabl
   const watch = ['AAPL', ...Array.from({ length: 7 }, (_, i) => 'T' + i), 'BRK-B']
   const closes = Object.fromEntries(watch.map((t) => [t, { price: 25, asof: '2026-12-24' }]))
   const stop = mountIntraday(root, { watch, useWatch: true, closes })
+  querySelector('[data-tradingview]').onclick()
   await new Promise(setImmediate)
   const pager = querySelector('.quote-pages')
   const controls = querySelector('.quote-shortcuts')
@@ -386,4 +398,125 @@ test('Closed-session controls work without a widget or venue request and restric
   assert.match(intradayPage(false, false, closes), /data-stock="TSLA"/)
   assert.match(intradayPage(true, false, closes, []), /Star a stock/)
   assert.match(intradayQuote('AAPL', closes.AAPL, true), /data-minutes="AAPL"/)
+})
+
+test('Every delayed display asks before sharing its scope and links to the policy', () => {
+  for (const [scope, html, data] of [
+    ['chart', dayChart(), /chart/i],
+    ['chart', intradayQuote('AAPL'), /chart/i],
+    ['leaders', intradayPage(false), /US leaders/i],
+    ['watchlist', intradayPage(true), /watchlist/i],
+    ['holdings', holdingsBoard(), /holdings/i],
+  ]) {
+    assert.match(html, new RegExp('data-tradingview="' + scope + '"'))
+    assert.match(html, /Enable TradingView/)
+    assert.match(html, /IP address/)
+    assert.match(html, /tickers?/)
+    assert.match(html, /privacy\.html#tradingview" target="_blank" rel="noopener noreferrer"/)
+    assert.match(html, data)
+    assert.doesNotMatch(html, /<iframe/)
+  }
+})
+
+test('Opening, refreshing or returning to any board does not opt in. Grants are scoped and end on pagehide.', async (t) => {
+  const { root, querySelector, tick } = boardFixture(t)
+  const chart = { ticker: 'AAPL', fallback: 'AAPL close' }
+  const closes = { AAPL: { price: 100, asof: '2026-12-24' } }
+  const consent = () => querySelector('[data-tradingview]')
+  const table = querySelector('[data-board="prices"]')
+  for (const options of [
+    chart,
+    { closes },
+    { closes, useWatch: true, watch: ['AAPL'] },
+    { holdings: ['AAPL'] },
+  ]) {
+    const stop = mountIntraday(root, options)
+    assert.equal(consent()['aria-pressed'], 'false')
+    querySelector('[data-reload]').onclick()
+    tick()
+    await new Promise(setImmediate)
+    assert.equal(table.frame?.src, undefined)
+    assert.equal(querySelector('[data-board="gainers"]').frame?.src, undefined)
+    assert.equal(querySelector('[data-board="single"]').frame?.src, undefined)
+    assert.equal(globalThis.fetch.mock.callCount(), 0)
+    if (options.useWatch)
+      assert.match(querySelector('.quote-shortcuts').innerHTML, /data-practice="AAPL"/)
+    stop()
+    assert.equal(consent().onclick, null)
+  }
+  let stop = mountIntraday(root, chart)
+  consent().onclick()
+  await new Promise(setImmediate)
+  assert.equal(consent()['aria-pressed'], 'true')
+  assert.match(querySelector('[data-board="single"]').frame.src, /advanced-chart/)
+  stop()
+  for (const options of [
+    { closes },
+    { closes, useWatch: true, watch: ['AAPL'] },
+    { holdings: ['AAPL'] },
+  ]) {
+    stop = mountIntraday(root, options)
+    assert.equal(consent()['aria-pressed'], 'false')
+    consent().onclick()
+    await new Promise(setImmediate)
+    assert.match(table.frame.src, /market-quotes/)
+    stop()
+  }
+  stop = mountIntraday(root, chart)
+  assert.equal(consent()['aria-pressed'], 'true')
+  await new Promise(setImmediate)
+  const frame = querySelector('[data-board="single"]').frame
+  window.dispatchEvent(new Event('pagehide'))
+  assert(frame.removed)
+  assert.equal(consent()['aria-pressed'], 'false')
+  assert.match(querySelector('[data-board="single"]').frame.textContent, /AAPL close/)
+  stop()
+  stop = mountIntraday(root, { holdings: ['AAPL'] })
+  assert.equal(consent()['aria-pressed'], 'false')
+  stop()
+})
+
+test('Revoking from a dialog also stops the open dashboard chart', async (t) => {
+  const { root, querySelector } = boardFixture(t)
+  const modal = { isConnected: true, querySelector: (s) => querySelector('dialog ' + s) }
+  const stopHero = mountIntraday(root, { ticker: 'AAPL' })
+  const stopModal = mountIntraday(modal, { ticker: 'BRK-B' })
+  querySelector('[data-tradingview]').onclick()
+  await new Promise(setImmediate)
+  const frames = [root, modal].map((view) => view.querySelector('[data-board="single"]').frame)
+  assert(frames.every((frame) => frame.src && !frame.removed))
+  modal.querySelector('[data-tradingview]').onclick()
+  assert(frames.every((frame) => frame.removed))
+  assert.equal(querySelector('[data-tradingview]')['aria-pressed'], 'false')
+  assert.equal(querySelector('[data-chart-external]').href, undefined)
+  stopHero()
+  stopModal()
+})
+
+test('Turning off TradingView cancels all active frames and ignores an unfinished directory lookup', async (t) => {
+  const { root, querySelector, tick } = boardFixture(t)
+  const { mountIntraday } = await import('../v8/public/intraday.js?late-directory')
+  let release
+  globalThis.fetch.mock.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        release = resolve
+      }),
+  )
+  const stop = mountIntraday(root, { closes: { AAPL: { price: 200, asof: '2026-12-24' } } })
+  const consent = querySelector('[data-tradingview]')
+  consent.onclick()
+  const ranks = ['gainers', 'losers'].map(
+    (side) => querySelector('[data-board="' + side + '"]').frame,
+  )
+  assert(ranks.every((frame) => frame.src && !frame.removed))
+  consent.onclick()
+  assert(ranks.every((frame) => frame.removed))
+  release(Response.json({ AAPL: 'NASDAQ:AAPL' }))
+  await new Promise(setImmediate)
+  tick()
+  await new Promise(setImmediate)
+  assert.equal(querySelector('[data-board="prices"]').frame?.src, undefined)
+  assert.equal(consent['aria-pressed'], 'false')
+  stop()
 })

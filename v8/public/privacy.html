@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="referrer" content="no-referrer" />
+    <meta http-equiv="x-dns-prefetch-control" content="off" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; worker-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'"
+    />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="What StockPulse saves in your browser, when quote providers receive ticker symbols and how to control or delete your data."
+    />
+    <title>Privacy policy · StockPulse</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="privacy.css" />
+  </head>
+  <body>
+    <header id="top">
+      <a class="brand" href="./"><img src="mark.svg" width="31" height="28" alt="" />StockPulse</a>
+      <a href="./">Open dashboard <span aria-hidden="true">↗</span></a>
+    </header>
+    <main>
+      <div class="intro">
+        <p class="date">Updated <time datetime="2026-12-27">December 27, 2026</time></p>
+        <h1>Privacy policy</h1>
+        <p>
+          StockPulse works without an account. Your practice trades stay in your browser. Optional
+          price services can see which stocks you follow when you enable them.
+        </p>
+      </div>
+      <div class="layout">
+        <nav aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#storage">Browser storage</a>
+          <a href="#requests">Daily updates</a>
+          <a href="#tradingview">TradingView</a>
+          <a href="#twelvedata">Twelve Data</a>
+          <a href="#controls">Your controls</a>
+          <a href="#contact">Privacy questions</a>
+        </nav>
+        <article>
+          <section id="storage">
+            <h2>What stays in your browser</h2>
+            <p>
+              This policy covers the StockPulse dashboard on ChatGPT Sites and its GitHub Pages
+              mirror. Each site keeps its own data. StockPulse has no account database, advertising
+              pixels or analytics scripts. The app sets no tracking cookies and does not sell your
+              data.
+            </p>
+            <dl>
+              <dt>Preferences and research</dt>
+              <dd>
+                Local storage remembers your theme, watchlist, saved screens (including filters and
+                search terms), closing price alerts and triggered alerts. Searches run locally.
+              </dd>
+              <dt>Practice account</dt>
+              <dd>
+                Trade receipts include symbols, quantities, prices, sources and dates. StockPulse
+                calculates balances and returns in your browser. A manual price is temporary unless
+                you use it for a trade. Your trade history is separate from the public model
+                portfolio.
+              </dd>
+              <dt>Public prices and forecasts</dt>
+              <dd>
+                When available, browser Cache Storage keeps the latest validated copy of each public
+                feed for use during outages. These copies exclude your practice account and personal
+                quote key.
+              </dd>
+            </dl>
+            <p>
+              Saved records have no automatic expiry. They remain until you change or remove them,
+              clear site data or the browser removes them. People using your browser profile and
+              other code running on the same web origin may be able to read them. Stock links can
+              also reveal tickers in your history or when shared.
+            </p>
+          </section>
+          <section id="requests">
+            <h2>What happens on a visit</h2>
+            <p>
+              Your browser requests the site from its host. The dashboard also downloads public
+              market and forecast files from GitHub on startup, on manual refresh, on return or
+              reconnect, and every five minutes while visible and online. Those file requests
+              contain no watchlist, search text, API key or practice trades.
+            </p>
+            <p>
+              StockPulse builds its public data separately from market prices and SEC filings. The
+              scheduled job uses the maintainer’s contact information for SEC requests. It does not
+              use visitors’ portfolios to train the model.
+            </p>
+            <p>
+              Hosts and data providers can receive your IP address, browser information, requested
+              URLs and request times to deliver and protect their services. They may keep logs,
+              process data in other countries or use cookies under their own policies. StockPulse
+              does not control their retention periods. External links open under the destination’s
+              policy.
+            </p>
+            <p class="links">
+              <a href="https://openai.com/policies/privacy-policy/" rel="noreferrer"
+                >OpenAI privacy policy</a
+              >
+              <a
+                href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"
+                rel="noreferrer"
+                >GitHub privacy statement</a
+              >
+            </p>
+          </section>
+          <section id="tradingview">
+            <h2>Delayed charts and tables</h2>
+            <p>
+              <strong>TradingView is off by default.</strong> You can enable individual stock
+              charts, US leaders, watchlist tables and holdings tables separately. Each choice
+              applies to that category in this tab until you turn it off or reload. Daily closes and
+              practice trading work with all four off.
+            </p>
+            <p>
+              When enabled, the embedded display connects to TradingView. It receives the symbols
+              displayed, the site hostname, display settings such as theme and regular connection
+              information. Later changes to that view can send new symbols. This can reveal which
+              stocks interest you. StockPulse does not send your share counts, trade receipts,
+              account balance or API key to TradingView.
+            </p>
+            <p>
+              Embedded content may use cookies or browser storage subject to your browser settings.
+              Following a direct TradingView link also takes you to that provider, even when embeds
+              are off.
+            </p>
+            <a href="https://www.tradingview.com/privacy-policy/" rel="noreferrer"
+              >TradingView privacy policy</a
+            >
+          </section>
+          <section id="twelvedata">
+            <h2>Personal quotes and streaming</h2>
+            <p>
+              <strong>Connecting Twelve Data is optional.</strong> If you connect, your browser
+              sends your API key in a request header and ticker symbols in quote and chart requests
+              directly to Twelve Data. This can include holdings, watchlist stocks, selected stocks,
+              market leaders, model picks and an AAPL coverage check. Checks can continue across
+              dashboard views while connected.
+            </p>
+            <p>
+              Streaming requires a separate choice on the hosted dashboard. The StockPulse server
+              then receives the key and up to six symbols per connection and forwards them to Twelve
+              Data. The relay can reconnect. GitHub Pages has no streaming relay.
+            </p>
+            <p>
+              Use a separate, limited key. Your browser and extensions with access to this page can
+              read it. The app keeps the key in tab memory and clears it on disconnect or reload.
+              The relay does not save it or write it to application logs. Hosting and provider
+              infrastructure can process request headers. Never use a brokerage password or share
+              logs containing keys.
+            </p>
+            <a href="https://twelvedata.com/privacy" rel="noreferrer">Twelve Data privacy policy</a>
+          </section>
+          <section id="controls">
+            <h2>How to control or delete data</h2>
+            <ul>
+              <li>
+                <strong>Stop optional connections.</strong> Choose <b>Turn off TradingView</b> in
+                the relevant view and <b>Disconnect</b> for personal quotes. Reloading resets both
+                in that tab. Revoke a key with Twelve Data if it may have been exposed.
+              </li>
+              <li>
+                <strong>Keep a copy.</strong> Use <b>Practice → Back up or restore</b> before
+                deleting trades. The app reads backups on your device. Enabled quote services can
+                receive restored tickers. JSON backups and CSV exports are unencrypted. Store or
+                delete downloaded files separately.
+              </li>
+              <li>
+                <strong>Remove individual items.</strong> Unstar watchlist stocks, remove alerts
+                from the bell menu or delete saved screens in the screener.
+                <b>Practice → Reset account</b> removes practice trades and temporary prices while
+                keeping your other settings.
+              </li>
+              <li>
+                <strong>Clear everything locally.</strong> Close all StockPulse tabs and clear the
+                site’s storage in your browser, including cached data. Repeat on each site, browser
+                or device you used. Clearing a shared GitHub Pages origin may also remove data for
+                other projects there. Clear browser history separately.
+              </li>
+            </ul>
+            <p>
+              Clearing this browser cannot erase requests a provider has already received. Use that
+              provider’s privacy contact for questions about its records.
+            </p>
+          </section>
+          <section id="contact">
+            <h2>Privacy questions</h2>
+            <p>
+              For general questions, contact the StockPulse maintainer through
+              <a href="https://github.com/Jimmygodlight/stockpulse-ai/issues" rel="noreferrer"
+                >GitHub Issues</a
+              >. Issues are public. If you need a private reply, ask for a private contact method
+              first. Never post personal information, API keys, backups or account details.
+            </p>
+            <p>We will update the date on this page when this policy changes.</p>
+          </section>
+          <a class="back" href="#top">Back to top ↑</a>
+        </article>
+      </div>
+    </main>
+  </body>
+</html>

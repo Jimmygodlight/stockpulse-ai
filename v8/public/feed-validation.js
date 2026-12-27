@@ -5,7 +5,13 @@ const count = (n) => Number.isSafeInteger(n) && n >= 0
 const price = (n) => finite(n) && n > 0
 const probability = (n) => finite(n) && n >= 0 && n <= 1
 const optional = (value, check) => value == null || check(value)
-const text = (s) => typeof s === 'string' && s.trim().length > 0
+// The dashboard displays short, single-line labels. Reject control characters
+// and directional overrides that could disguise a name or the sign of a value.
+const text = (s) =>
+  typeof s === 'string' &&
+  s.length <= 512 &&
+  s.trim().length > 0 &&
+  !/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u.test(s)
 
 export function validDate(day) {
   return (
@@ -37,7 +43,26 @@ export function validIssuer(s) {
 
 // The directory and price monitor own these fields. A forecast must never
 // supply a displayed one-day move, company valuation or verification flag.
-const quoteFields = ['day', 'volume', 'cap', 'capAsOf', 'listed', 'benchmark']
+const quoteFields = [
+  'day',
+  'volume',
+  'cap',
+  'capAsOf',
+  'listed',
+  'benchmark',
+  'price',
+  'kind',
+  'stream',
+  'at',
+]
+function validNote(s) {
+  if (s.note == null) return s.noteProvider == null
+  return (
+    ['OpenAI', 'Gemini', 'Research'].includes(s.noteProvider) &&
+    text(s.note) &&
+    !/[<>]/.test(s.note)
+  )
+}
 function validStock(s) {
   return (
     validIssuer(s) &&
@@ -48,7 +73,8 @@ function validStock(s) {
     [s.net, s.excess].every((n) => (s.eligible ? finite(n) : n === null)) &&
     optional(s.filed, validDate) &&
     optional(s.cik, (value) => typeof value === 'string' && /^\d{1,10}$/.test(value)) &&
-    [s.explanation, s.note, s.noteProvider].every((v) => v == null || typeof v === 'string') &&
+    optional(s.explanation, text) &&
+    validNote(s) &&
     Array.isArray(s.prices) &&
     s.prices.length === 253 &&
     s.prices.every((v) => v === null || price(v)) &&
@@ -94,7 +120,9 @@ function validJournal(paper, pick) {
         s.entryDate > s.date &&
         validDate(s.exitDate) &&
         s.exitDate > s.entryDate &&
-        [s.entryPrice, s.mark, s.net, s.pnl].every((n) => optional(n, finite)),
+        optional(s.entryPrice, price) &&
+        optional(s.mark, (n) => finite(n) && n >= 0) &&
+        [s.net, s.pnl].every((n) => optional(n, finite)),
     )
   )
 }

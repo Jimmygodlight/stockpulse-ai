@@ -299,15 +299,29 @@ function practice(t) {
   t.mock.method(Date, 'now', () => Date.parse('2026-12-21T23:00:00Z'))
   const state = { AAPL: { ...close }, saved: [], verified: true, persist: true }
   const nodes = {}
-  const el = (key) => (nodes[key] ??= { focus() {} })
+  const el = (key) => (nodes[key] ??= { isConnected: true, focus() {} })
+  const dlg = {
+    open: false,
+    querySelector: el,
+    close() {
+      this.open = false
+    },
+  }
   const app = createPractice({
     get: () => structuredClone(state.saved),
     save: (key, receipts) => {
       if (state.persist) state.saved = structuredClone(receipts)
       return state.persist
     },
-    modal: (html) => (state.html = html),
-    dlg: { querySelector: el, close() {} },
+    modal(html) {
+      state.html = html
+      dlg.open = true
+      for (const id of ['#order', '#fill-practice']) {
+        if (nodes[id]) nodes[id].isConnected = false
+        delete nodes[id]
+      }
+    },
+    dlg,
     identity: (s) => s.ticker,
     source: () => 'Nasdaq',
     quotes: () => state,
@@ -326,7 +340,8 @@ function practice(t) {
     app,
     state,
     review,
-    confirm: () => el('#fill-practice').onclick({ currentTarget: {} }),
+    dlg,
+    confirm: () => el('#fill-practice').onclick(),
     el,
   }
 }
@@ -628,4 +643,97 @@ test('A price preview cannot be applied to holdings that changed in another tab'
   el('#mark-form').onsubmit({ preventDefault() {} })
   assert.match(el('#mark-error').textContent, /holdings changed/)
   assert.doesNotMatch(app.dashboard(), /Manual · /)
+})
+
+test('Trade math rejects invalid order sizes, unsafe prices and malformed cash amounts', () => {
+  for (const price of [-1, 0, '1', Number.MAX_VALUE, Infinity, NaN]) {
+    assert.equal(cost(price, 1), null)
+    assert.equal(maxBuy(price, startingCash), 0)
+    assert.equal(executable({ ...close, price }, day, true), false)
+    assert.equal(ledger([{ ...buy, price }]), null)
+  }
+  for (const shares of [-1, 0, 0.5, '1', 1_000_000_001, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(cost(0.000001, shares), null)
+    assert.ok(previewTrade(ledger([]), { ...buy, shares, price: 0.000001 }).error)
+  }
+  for (const cash of ['100000', -1, 20.5, Infinity, NaN, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(maxBuy(1, cash), 0)
+  }
+  assert.equal(ledger([Object.create(buy)]), null)
+  assert.equal(maxBuy(0.000001, startingCash), 1_000_000_000)
+  assert.equal(ledger([{ ...buy, shares: 1_000_000_000, price: 0.000001 }]).cash, 899950)
+})
+
+test('An unsafe total is suppressed even when individual marks are representable', () => {
+  const account = ledger([buy, { ...buy, ticker: 'MSFT' }])
+  const price = 25_000_000_000_000
+  const values = valueAccount(
+    account,
+    { AAPL: { ...close, price }, MSFT: { ...close, ticker: 'MSFT', price } },
+    day,
+  )
+  assert.ok(values.positions.every(({ mark }) => Number.isSafeInteger(mark)))
+  for (const field of ['invested', 'equity', 'pnl', 'open']) assert.equal(values[field], null)
+})
+
+test('The ledger refuses gains beyond safe cent precision even when the cash balance still fits', () => {
+  const first = { ...buy, ticker: 'MSFT', shares: 1, price: 1 }
+  const firstSale = { ...first, side: 'sell', price: 60_000_000_000_000 }
+  const reinvest = { ...first, ticker: 'TSLA', price: 50_000_000_000_000 }
+  const secondSale = { ...buy, side: 'sell', shares: 1, price: 40_000_000_000_000 }
+  const history = [buy, first, firstSale, reinvest]
+  const book = ledger(history)
+  const { gross, fee } = cost(secondSale.price, secondSale.shares)
+  assert.ok(Number.isSafeInteger(book.cash + gross - fee))
+  assert.ok(previewTrade(book, secondSale).error)
+  assert.equal(ledger([...history, secondSale]), null)
+})
+
+test('Legacy receipts remain valid before timed fills and cannot reset the placement clock', () => {
+  assert.ok(ledger([buy, buy, trade]))
+  assert.equal(ledger([trade, buy]), null)
+  assert.equal(ledger([trade, buy, { ...trade, placed: trade.placed - 1 }]), null)
+})
+
+test('CSV exports replay typed receipts and discard untrusted computed fields', () => {
+  const book = ledger([buy, sell])
+  const original = receiptCSV(book)
+  book.trades[1].fee = 'bad fee'
+  book.trades[1].pnl = 'bad profit'
+  book.trades[1].balance = -1
+  assert.equal(receiptCSV(book), original)
+  book.trades[1].ticker = 'Bad,Header'
+  assert.equal(receiptCSV(book), null)
+})
+
+test('Closed, superseded and repeated tickets cannot submit a simulated trade', (t) => {
+  const { app, dlg, el, review, state } = practice(t)
+  app.ticket('AAPL')
+  const firstForm = el('#order')
+  el('#shares').value = '2'
+  dlg.close()
+  firstForm.onsubmit({ preventDefault() {} })
+  assert.doesNotMatch(state.html, /Confirm practice buy/)
+  review()
+  const before = state.html
+  firstForm.onsubmit({ preventDefault() {} })
+  assert.equal(state.html, before)
+  const old = el('#fill-practice')
+  dlg.close()
+  old.onclick()
+  assert.deepEqual(state.saved, [])
+  review()
+  old.onclick()
+  assert.deepEqual(state.saved, [])
+  const active = el('#fill-practice')
+  active.onclick()
+  assert.equal(active.disabled, true)
+  assert.equal(state.saved.length, 1)
+  const notice = state.message
+  active.onclick()
+  assert.equal(state.saved.length, 1)
+  assert.equal(state.message, notice)
+  review()
+  el('#fill-practice').onclick()
+  assert.equal(state.saved.length, 2)
 })

@@ -1,6 +1,6 @@
 # StockPulse security and privacy
 
-See the [v8.1.1 security review and recovery procedure](security/v8.1.1.md) for scope, evidence and remaining risks.
+Read the [privacy policy](https://stockpulse-v8.elated-basil-3696.chatgpt.site/privacy.html) for storage, optional data sharing, retention and deletion controls. The [dashboard security review](security/dashboard-review.md) covers 14 checks, evidence and remaining risks. See the [recovery procedure](security/v8.1.1.md#release-and-recovery) for rollback steps.
 
 ## Using the dashboard
 
@@ -10,7 +10,7 @@ When supported, Cache Storage keeps a copy of each public daily feed under `stoc
 
 | Quote mode | Who receives a personal Twelve Data key? |
 | --- | --- |
-| Closing prices and delayed widgets | No key required. TradingView hosts its own content in a sandboxed frame. |
+| Closing prices and delayed widgets | No key required. TradingView embeds are off by default. After you enable a view, TradingView receives its symbols, display settings, host and connection details. Charts, leaders, watchlists and practice holdings have separate choices in each tab. |
 | Personal minute updates | The tab sends the key directly to Twelve Data in a request header. The app may request AAPL to check coverage. |
 | Optional streaming on the [hosted dashboard](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday) | The StockPulse server also receives the key and up to six symbols to connect to Twelve Data. Leave the box unchecked to use only the direct connection. |
 

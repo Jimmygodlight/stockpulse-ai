@@ -67,10 +67,29 @@ test('Static and hosted pages restrict TradingView to the three cross-origin fra
   }
 })
 
-test('The retired wrapper and all unpublished paths deny scripts and framing', async () => {
-  for (const path of ['/widget.html', '/unpublished']) {
+test('Only public assets and the quote relay are routed, with no authenticated fallback', async (t) => {
+  const upstream = t.mock.method(
+    globalThis,
+    'fetch',
+    async () => new Response(null, { status: 403 }),
+  )
+  for (const path of [
+    '/widget.html',
+    '/unpublished',
+    '/admin',
+    '/api/accounts/1',
+    '/api/accounts/2',
+    '/api/quotes/other',
+    '/.env',
+    '/.git/config',
+    '/stockpulse-practice.json',
+  ]) {
     const response = await call(path)
     assert.equal(response.status, 404)
+    assert.equal(await response.text(), '')
+    assert.equal(response.headers.get('Cache-Control'), 'no-store')
+    assert.equal(response.headers.has('Access-Control-Allow-Origin'), false)
+    assert.equal(response.headers.has('Set-Cookie'), false)
     assert.equal(response.headers.get('X-Frame-Options'), 'DENY')
     assert.equal(response.headers.get('Cross-Origin-Resource-Policy'), 'same-origin')
     const policy = response.headers.get('Content-Security-Policy')
@@ -78,6 +97,22 @@ test('The retired wrapper and all unpublished paths deny scripts and framing', a
     assert.match(policy, /frame-ancestors 'none'/)
     assert.doesNotMatch(policy, /script-src|frame-src|tradingview/)
   }
+  for (const path of [
+    '/admin',
+    '/api/signup',
+    '/api/orders',
+    '/api/upload',
+    '/api/payment',
+    '/api/redeem',
+    '/api/sql',
+    '/api/ai',
+  ]) {
+    const response = await call(path, { method: 'POST', body: '{}' })
+    assert.equal(response.status, 405)
+    assert.equal(await response.text(), '')
+    assert.equal(response.headers.get('Allow'), 'GET, HEAD')
+  }
+  assert.equal(upstream.mock.callCount(), 0)
 })
 
 test('Unauthenticated local fixture does not reach the provider or get cached', async () => {
@@ -179,4 +214,51 @@ test('Relay errors never display provider messages or headers', async () => {
     await channel.subscribe('local-fixture-secret', ['ABC'])
     assert.deepEqual(events, [[]])
   }
+})
+
+test('Privacy policy works without scripts, market feeds, third-party assets or an account', async () => {
+  const policy = await call('/privacy.html')
+  assert.equal(policy.status, 200)
+  assert.match(policy.headers.get('Content-Type'), /^text\/html/)
+  assert.equal(policy.headers.get('Referrer-Policy'), 'no-referrer')
+  assert.equal(policy.headers.get('X-DNS-Prefetch-Control'), 'off')
+  assert.equal(policy.headers.get('Cache-Control'), 'no-store')
+  assert.equal(policy.headers.get('Set-Cookie'), null)
+  const page = await policy.text()
+  assert.match(page, /<h1>Privacy policy<\/h1>/)
+  assert.doesNotMatch(page, /<(script|iframe|form|embed|object)\b|stockpulse-stream/i)
+  const meta = page.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/)[1]
+  const hosted = policy.headers.get('Content-Security-Policy').split('; ')
+  assert.ok(hosted.includes("frame-ancestors 'none'"))
+  assert.deepEqual(
+    hosted.filter((rule) => !rule.startsWith('frame-ancestors')).sort(),
+    meta.split('; ').sort(),
+  )
+  assert.match(meta, /default-src 'none'/)
+  assert.doesNotMatch(meta, /https?:|script-src|connect-src|frame-src|unsafe-inline/)
+  const media = Array.from(
+    page.matchAll(/<(?:img|link)\s[^>]*(?:href|src)="([^"]+)"/g),
+    (m) => m[1],
+  )
+  assert.deepEqual([...new Set(media)].sort(), ['mark.svg', 'privacy.css'])
+  const css = await call('/privacy.css')
+  assert.match(css.headers.get('Content-Type'), /^text\/css/)
+  assert.doesNotMatch(await css.text(), /@import|https?:|url\(['"]?\/\//)
+  const ids = new Set(Array.from(page.matchAll(/\bid="([^"]+)"/g), (m) => m[1]))
+  for (const [, anchor] of page.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.has(anchor), anchor)
+  for (const key of ['storage', 'requests', 'tradingview', 'twelvedata', 'controls', 'contact'])
+    assert.ok(ids.has(key), key)
+})
+
+test('The privacy notice is accessible before startup and from entry points that use sensitive data', async () => {
+  const index = await (await call('/')).text()
+  assert.match(
+    index,
+    /<footer[^>]*>[\s\S]*href="privacy\.html"[^>]*>Privacy policy<\/a>[\s\S]*<\/footer>/,
+  )
+  const practice = await (await call('/practice-view.js')).text()
+  assert.match(practice, /href="privacy\.html#twelvedata"/)
+  assert.match(practice, /href="privacy\.html#controls"/)
+  assert.match(await (await call('/app.js')).text(), /href="privacy\.html"/)
+  assert.match(await (await call('/intraday.js')).text(), /href="privacy\.html#tradingview"/)
 })

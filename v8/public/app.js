@@ -1075,7 +1075,7 @@ function modelPanel(s, p) {
       <p>Annual volatility measures the size of daily moves over the last 63 sessions, scaled to a year. The ranking factors help select stocks. They do not explain an exact future return.</p>
       ${history ? `<p>In the year ending ${dateLabel(data.asof)}, the middle 80% of ${history.count} overlapping 40-session price changes ran from ${intervalText(history)}. These historical moves use closing prices before costs.</p>` : ''}
       ${note ? `<p>${escape(raw.noteProvider)} summary · ${escape(raw.note)}</p>` : ''}
-      <p>${escape(s.sector)} · ${s.filed ? 'Filed ' + dateLabel(s.filed) + ' · ' : ''}${s.cik ? `<a href="https://www.sec.gov/edgar/browse/?CIK=${s.cik}" target="_blank" rel="noopener">SEC filings</a>` : ''}</p>
+      <p>${escape(s.sector)} · ${s.filed ? 'Filed ' + dateLabel(s.filed) + ' · ' : ''}${s.cik ? `<a href="https://www.sec.gov/edgar/browse/?CIK=${s.cik}" target="_blank" rel="noopener noreferrer">SEC filings</a>` : ''}</p>
     </details>
   </section>`
 }
@@ -1301,15 +1301,15 @@ function method() {
     <details><summary>Prices, market indicators &amp; privacy</summary>
     <p>Nasdaq supplies US listings. If its close is late, we check Yahoo Finance. Backup quotes have no volume. Older quotes and unverified changes stay out of daily movers. Prices are in USD. Charts can combine Yahoo Finance history with newer Nasdaq closes. Gaps restart the series. Comparisons use shared dates.</p>
     <p>Sector returns are equal-weighted averages. Breadth is the share of eligible stocks above their 100-day average. The market regime combines breadth with the S&amp;P 500 fund’s 200-day trend. SPY volatility uses 21 sessions, scaled to a year.</p>
-    <p>TradingView supplies <a href="https://www.tradingview.com/widget-docs/faq/data/" target="_blank" rel="noopener">delayed intraday quotes</a>. The chart maintains its own connection. Its load time differs from the trade time. Connect a personal Twelve Data key for minute updates and optional streaming. Daily studies and screen rankings use closing prices. These prices do not enter forecasts or paper results.</p>
-    <p>Watchlists stay in your browser. Opening a 1D chart or Intraday sends the selected tickers to TradingView. StockPulse sends no orders.</p></details>
+    <p>TradingView supplies <a href="https://www.tradingview.com/widget-docs/faq/data/" target="_blank" rel="noopener noreferrer">delayed intraday quotes</a>. The chart maintains its own connection. Its load time differs from the trade time. Connect a personal Twelve Data key for minute updates and optional streaming. Daily studies and screen rankings use closing prices. These prices do not enter forecasts or paper results.</p>
+    <p>StockPulse saves watchlists and practice trades in this browser. TradingView displays are off by default. When enabled, they can share displayed tickers with TradingView. Connected personal feeds separately send symbols to Twelve Data. StockPulse sends no orders. <a href="privacy.html" target="_blank" rel="noopener noreferrer">Privacy policy and data controls</a></p></details>
     <details class="changes"><summary>Model changelog</summary>
       <p><b>V6 · Current strategy.</b> The strategy reduces new exposure when market volatility rises. It remains the rule used for paper picks and the headline backtest.</p>
       <p><b>V7 · Benchmark research.</b> We added estimates of beating SPY and tested investing some idle cash in SPY. ${h ? `In the ${h.equities}-stock test from ${dateLabel(h.dates[0])} to ${dateLabel(h.dates.at(-1))}, return rose from ${pct(c.v6.total_return)} to ${pct(c.v7.total_return)} but the largest drop worsened from ${pct(c.v6.drawdown)} to ${pct(c.v7.drawdown)}. Both trailed SPY. We kept the original cash rules.` : 'The comparison data is unavailable.'}</p>
       <p><b>V8 · Data and tracking.</b> Dated daily forecasts, market prices and a paper journal let you track decisions after publication. The selection rule is unchanged.</p>
-      <p><a href="${repo}/tree/main/evaluation/v7" target="_blank" rel="noopener">Read the comparison study</a></p>
+      <p><a href="${repo}/tree/main/evaluation/v7" target="_blank" rel="noopener noreferrer">Read the comparison study</a></p>
     </details>
-    <p><a href="${repo}/tree/main/v8" target="_blank" rel="noopener">Source and methodology</a> · <a href="${repo}/tree/v8-data" target="_blank" rel="noopener">Published feed</a> · <a href="licenses.txt" target="_blank" rel="noopener">Licenses</a></p>`,
+    <p><a href="${repo}/tree/main/v8" target="_blank" rel="noopener noreferrer">Source and methodology</a> · <a href="${repo}/tree/v8-data" target="_blank" rel="noopener noreferrer">Published feed</a> · <a href="licenses.txt" target="_blank" rel="noopener noreferrer">Licenses</a></p>`,
     'method',
   )
 }

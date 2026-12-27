@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { resolveObjectURL } from 'node:buffer'
 import test from 'node:test'
+import { requestDownload } from '../v8/public/download.js'
 import { createFeed } from '../v8/public/practice-feed.js'
 import { ledger, practiceBackup, readPracticeBackup } from '../v8/public/practice.js'
 
@@ -237,4 +238,70 @@ test('Backup download errors stay visible in the dialog and leave trades intact'
   assert.match(el('#backup-result').textContent, /download/i)
   assert.deepEqual(state.saved, [buy])
   assert.equal(state.writes, 0)
+})
+
+test('Only the supported report names and output formats can create a download', (t) => {
+  const prior = globalThis.document
+  t.after(() => {
+    if (prior) globalThis.document = prior
+    else delete globalThis.document
+  })
+  let created = 0
+  globalThis.document = {
+    createElement: () => {
+      created++
+      return { click() {} }
+    },
+  }
+  t.mock.method(globalThis, 'setTimeout', (callback) => callback())
+  for (const args of [
+    ['stockpulse-practice.json', '{}', 'text/csv'],
+    ['stockpulse-practice.csv', 42, 'text/csv'],
+    ['stockpulse-practice.csv', null, 'text/csv'],
+    ['stockpulse-practice.csv', '', 'text/csv'],
+    ['stockpulse-practice.html', 'x', 'text/html'],
+    ['folder/stockpulse-practice.csv', 'x', 'text/csv'],
+    ['stockpulse-practice.json', '{}', 'text/html'],
+  ])
+    assert.equal(requestDownload(...args), false)
+  assert.equal(created, 0)
+  for (const args of [
+    ['stockpulse-practice.json', '{}', 'application/json'],
+    ['stockpulse-practice.csv', 'date,ticker', 'text/csv'],
+    ['stockpulse-screen-2026-12-23.csv', 'date,ticker', 'text/csv;charset=utf-8'],
+    ['stockpulse-journal-2026-12-23.csv', 'date,ticker', 'text/csv'],
+  ])
+    assert.equal(requestDownload(...args), true)
+  assert.equal(created, 4)
+})
+
+test('Restore validates actual byte length, the exact size boundary and count before applying anything', async (t) => {
+  const { state, select } = fixture(t)
+  const saved = practiceBackup([buy, sell])
+  const limit = 2 * 1024 * 1024
+  assert.deepEqual(await readPracticeBackup(file(saved.padEnd(limit)), now), [buy, sell])
+  const atCapacity = Array(10_000).fill({ ...buy, shares: 1, price: 0.01 })
+  const restored = await readPracticeBackup(file(practiceBackup(atCapacity)), now)
+  assert.equal(restored.length, atCapacity.length)
+  const bytes = new TextEncoder().encode(saved)
+  for (const bad of [
+    file(saved.padEnd(limit + 1)),
+    { name: 'practice.json', size: bytes.length - 1, arrayBuffer: async () => bytes.buffer },
+    { name: 'practice.json', size: bytes.length, arrayBuffer: async () => bytes },
+    file(
+      JSON.stringify({
+        ...JSON.parse(saved),
+        trades: Array(10001).fill({ ...buy, shares: 1, price: 0.01 }),
+      }),
+    ),
+    file(JSON.stringify({ ...JSON.parse(saved), trades: [{ ...buy, shares: -1 }] })),
+    file(JSON.stringify({ ...JSON.parse(saved), trades: [{ ...buy, price: -1 }] })),
+    file(JSON.stringify({ ...JSON.parse(saved), trades: [{ ...buy, preferences: {} }] })),
+  ]) {
+    await select(bad)
+    assert.doesNotMatch(state.html, /Restore practice trades\?/)
+    assert.deepEqual(state.saved, [buy])
+    assert.equal(state.writes, 0)
+  }
+  assert.equal(practiceBackup([buy, sell, { ...buy, date: sell.date }]), null)
 })

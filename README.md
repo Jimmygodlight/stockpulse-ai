@@ -19,7 +19,7 @@
 
 ## What’s new in StockPulse
 
-**[Security and privacy](SECURITY.md)** · Read the [v8.1.1 review](security/v8.1.1.md) for the checks, limits and recovery procedure.
+**[Privacy policy](https://stockpulse-v8.elated-basil-3696.chatgpt.site/privacy.html)** · **[Report a security concern](SECURITY.md#reporting-a-concern)** · [14 security checks and remaining risks](security/dashboard-review.md)
 
 | Explore | Try it |
 | :--- | :--- |
@@ -32,7 +32,7 @@
 | [Daily picks](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Open **Why this signal?** to see the ranking factors, estimated return after costs and chance of a gain over 40 trading sessions. **Risk, costs & evidence** explains the illustrative range. |
 | [Paper portfolio](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio) · [Backtests](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests) | Follow the model’s simulated trades separately from your own. Compare its historical returns and drawdowns with SPY over the same dates. |
 
-**Your practice trades, saved screens, alerts and watchlist stay in this browser.** Practice trading requires no key and simulates a 0.05% fee per side. TradingView’s delayed charts are for reference. Only the optional personal feed updates practice values automatically during the session. Alerts check the latest confirmed close when the site refreshes. They can miss sessions while you’re away. StockPulse sends no real orders or push notifications.
+**Your practice trades, saved screens, alerts and watchlist stay in this browser.** Practice trading requires no key and simulates a 0.05% fee per side. TradingView embeds start off. Enable a chart or table to share the displayed tickers with TradingView for delayed quotes. Only the optional personal feed updates practice values automatically during the session. Alerts check the latest confirmed close when the site refreshes. They can miss sessions while you’re away. StockPulse sends no real orders or push notifications.
 
 [Dashboard guide](v8/README.md#use-the-dashboard) · [Practice rules](v8/README.md#personal-practice-account) · [Release checks](v8/README.md#release-checks)
 
@@ -52,7 +52,7 @@ The quote strip shows market hours and a time or closing date for each price. Se
 | :--- | :--- | :--- |
 | US closing prices and movers | Nasdaq, with Yahoo Finance as a fallback | Mon–Fri at 22:40 UTC, with a second check Tue–Sat at 05:35 UTC |
 | Forecasts and paper trades | Yahoo Finance adjusted prices and SEC filings | Tue–Sat at 05:35 UTC |
-| Delayed charts and tables | TradingView | The widgets maintain their own connection. **Refresh** reloads them. |
+| Delayed charts and tables | TradingView | Choose **Enable TradingView** separately for charts, leaders, watchlists and holdings. Reloading the page resets those choices. |
 | [Personal quotes](v8/README.md#automatic-practice-prices) (optional) | Your Twelve Data key | Automatic minute checks across the site during regular US hours while the tab is visible. On the hosted site, optional streaming sends the key through the StockPulse server for up to six supported symbols. Coverage, quotas and delays depend on your plan. |
 
 **If a daily update is late**, an 08:17 UTC check Tuesday–Saturday retries missing feeds before the next open. Schedules can slip. An open, visible tab checks every five minutes while online. During an outage StockPulse shows the dates of the last available files and can reuse validated public closes saved in this browser.
