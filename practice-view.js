@@ -78,7 +78,10 @@ export function createPractice({
 }) {
   let memory = []
   let volatile = false
-  const latest = () => (volatile ? memory : get(practiceStorageKey, []))
+  let persistedBeforeFailure
+  const stored = () => get(practiceStorageKey, [])
+  const latest = () => (volatile ? memory : stored())
+  const diverged = () => volatile && JSON.stringify(stored()) !== persistedBeforeFailure
   function commit(expected, receipts, restoring = false) {
     if (JSON.stringify(latest()) !== expected) {
       notify('Your account changed in another tab. Review it and try again.')
@@ -86,14 +89,16 @@ export function createPractice({
       redraw()
       return false
     }
-    // A failed restore must not replace even the in-memory history. A
-    // session-only account may differ from the persisted copy in another tab.
-    const saved = !(restoring && volatile) && save(practiceStorageKey, receipts)
+    // Resume saving session trades only if the original stored book is
+    // unchanged. Never replace a session-only book with an imported one.
+    const saved = !(restoring && volatile) && !diverged() && save(practiceStorageKey, receipts)
     if (restoring && !saved) {
       notify('Storage unavailable. Your practice account is unchanged.')
       dlg.close()
       return false
     }
+    if (saved) persistedBeforeFailure = undefined
+    else if (!volatile) persistedBeforeFailure = expected
     memory = saved ? [] : receipts
     volatile = !saved
     return true
@@ -247,7 +252,13 @@ export function createPractice({
       : ''
     return (
       head +
-      `${volatile ? '<p class="practice-warning">Storage unavailable. These changes last until reload.</p>' : ''}
+      `${
+        diverged()
+          ? '<p class="practice-warning">Your saved account has changed. Trades here are session only. Back up this session before reloading to see the saved account.</p>'
+          : volatile
+            ? '<p class="practice-warning">Storage unavailable. These changes last until reload.</p>'
+            : ''
+      }
       <div id="practice-values">${values(book)}</div>
       ${book.holdings.size ? holdingsBoard() : ''}
       ${log}
@@ -518,7 +529,7 @@ export function createPractice({
         <div class="ticket-line">Last trade<b id="restore-date"></b></div>
         <div class="ticket-line">Open positions<b id="restore-open"></b></div>
         <div class="ticket-line">Practice cash<b id="restore-cash"></b></div>
-        <p>Watchlists and alerts stay unchanged. Price services may receive restored symbols when displaying quotes.</p>
+        <p>Temporary manual prices will be cleared. Watchlists and alerts stay unchanged. Price services may receive restored symbols when displaying quotes.</p>
         <div class="ticket-controls"><button data-action="close" class="reload" id="cancel-restore">Cancel</button>
         <button class="practice-button" id="restore-confirm">Replace practice trades</button></div>`,
         'ticket',
@@ -534,6 +545,7 @@ export function createPractice({
         if (!dlg.open || !confirm.isConnected || confirm.disabled) return
         confirm.disabled = true
         if (!commit(before, trades, true)) return
+        feed.clear()
         dlg.close()
         redraw()
         notify('Restored ' + count(trades.length) + ' · Practice only')

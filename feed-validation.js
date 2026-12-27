@@ -99,18 +99,26 @@ function validJournal(paper, pick) {
   )
 }
 
+// Keep the recording limit aligned with v8.feed.MAX_FILING_AGE. A historical
+// copy ages against its own cutoff, never against the viewer's current clock.
+export const filingAgeLimit = 90
 export function validModel(feed) {
   if (
     !validCalendar(feed) ||
     feed.paper?.asof !== feed.asof ||
     !validDate(feed.filingsAsOf) ||
+    feed.filingsAsOf >= feed.asof ||
+    (feed.paper.recorded &&
+      Date.parse(feed.asof) - Date.parse(feed.filingsAsOf) > filingAgeLimit * 86400000) ||
     !text(feed.market?.regime) ||
     typeof feed.market.above200 !== 'boolean' ||
     !optional(feed.market.breadth, probability) ||
     !optional(feed.market.volatility, finite) ||
     !Array.isArray(feed.stocks) ||
     feed.stocks.length !== 503 ||
-    !feed.stocks.every(validStock)
+    !feed.stocks.every(validStock) ||
+    feed.stocks.some((s) => s.filed && s.filed > feed.filingsAsOf) ||
+    !feed.stocks.some((s) => s.filed === feed.filingsAsOf)
   )
     return false
   const tickers = new Set(feed.stocks.map((s) => s.ticker))
