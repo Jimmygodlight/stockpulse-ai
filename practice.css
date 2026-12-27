@@ -27,6 +27,27 @@
   border-radius: 11px;
   background: var(--bg);
 }
+.account-price {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.account-price small {
+  color: var(--purple);
+  background: var(--soft);
+  padding: 4px 9px;
+  border-radius: 7px;
+  font-size: 0.8rem;
+  font-weight: 550;
+}
+.price-tools > span > b {
+  display: block;
+  color: var(--text);
+  font-weight: 580;
+  margin-bottom: 2px;
+}
 .price-tools > span {
   flex: 1 1 320px;
   line-height: 1.55;

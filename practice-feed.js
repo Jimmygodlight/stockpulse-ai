@@ -12,6 +12,13 @@ import { expectedClose } from './freshness.js'
 import { executable } from './practice.js'
 
 const minute = 60000
+// Previews use the same validation and timestamp as an applied manual mark.
+export function manualQuote(ticker, text, at) {
+  if (!/^(?:\d{1,8}(?:\.\d{1,8})?|\.\d{1,8})$/.test(text) || !(Number(text) > 0)) return null
+  const asof = session(at)?.day
+  return asof ? { ticker, kind: 'manual', asof, at, price: Number(text) } : null
+}
+
 // The client never persists a provider key or sends a portfolio to StockPulse.
 // Quotas apply to this tab, across the account monitor and individual tickets.
 export function createFeed({ now = Date.now, request = fetchQuote, barRequest } = {}) {
@@ -286,12 +293,8 @@ export function createFeed({ now = Date.now, request = fetchQuote, barRequest } 
   }
 
   function manual(ticker, text) {
-    if (!/^(?:\d{1,8}(?:\.\d{1,8})?|\.\d{1,8})$/.test(text) || !(Number(text) > 0)) return null
-    const at = now()
-    const day = session(at)?.day
-    if (!day) return null
-    const q = { ticker, kind: 'manual', asof: day, at, price: Number(text) }
-    marks.set(ticker, q)
+    const q = manualQuote(ticker, text, now())
+    if (q) marks.set(ticker, q)
     return q
   }
   function choose(s, verified) {
