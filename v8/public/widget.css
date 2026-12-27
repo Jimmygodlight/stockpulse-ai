@@ -1,4 +1,50 @@
 /* Third-party widgets run in their own sandboxed document. */
+.widget-choice {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: var(--sub);
+}
+.widget-choice p {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.widget-choice a {
+  color: var(--purple);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.widget-choice [aria-pressed='false'] {
+  background: var(--soft);
+  color: var(--purple);
+  border-color: transparent;
+}
+.widget-choice button:hover {
+  border-color: var(--purple);
+}
+.clock-line[data-sharing='true'] .widget-choice p span,
+.clock-line[data-sharing='false'] > :is(.clock-tools, .trading-state),
+.clock-line[data-sharing='false'] ~ :is(.pan-hint, .board-source),
+.quick-quote .clock-line[data-sharing='false'] ~ .intraday-note {
+  display: none;
+}
+.benchmark:has(.day-view),
+.detail .day-view {
+  min-height: 490px;
+}
+@media (max-width: 700px) {
+  .benchmark:has(.day-view),
+  .detail .day-view {
+    min-height: 565px;
+  }
+}
+
 .provider > iframe {
   display: block;
   position: absolute;

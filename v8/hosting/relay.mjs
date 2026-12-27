@@ -43,7 +43,7 @@ export function createRelay() {
 }
 export const relay = createRelay()
 
-async function relaySymbols(request) {
+async function relaySymbols(request, length) {
   const reader = request.body.getReader()
   const bytes = new Uint8Array(256)
   let used = 0,
@@ -59,7 +59,7 @@ async function relaySymbols(request) {
       const { done, value } = await reader.read()
       if (cancelled) return null
       if (done) break
-      if (value.byteLength > bytes.length - used) {
+      if (!value.byteLength || value.byteLength > bytes.length - used) {
         cancel()
         return null
       }
@@ -71,7 +71,12 @@ async function relaySymbols(request) {
     request.signal.removeEventListener('abort', cancel)
     reader.releaseLock()
   }
-  const body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, used)))
+  if (length !== null && used !== Number(length)) return null
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, used))
+  // Only one field is permitted and ticker symbols never contain colons.
+  // Reject repeated members before JSON.parse collapses them into one.
+  if (text.indexOf(':') !== text.lastIndexOf(':')) return null
+  const body = JSON.parse(text)
   const symbols = body?.symbols
   if (
     !Array.isArray(symbols) ||
@@ -110,7 +115,12 @@ async function relaySocket(key, signal) {
       redirect: 'error',
       signal: control.signal,
     }).then((response) => {
-      if (control.signal.aborted || response.status !== 101 || !response.webSocket) {
+      if (
+        control.signal.aborted ||
+        response.redirected ||
+        response.status !== 101 ||
+        !response.webSocket
+      ) {
         closeRelaySocket(response.webSocket)
         response.body?.cancel().catch(() => {})
         return null
@@ -148,29 +158,35 @@ function relayMetadata(row) {
 // Project known fields into new objects. A provider error can contain request
 // details and must never be rendered, logged or copied into the response.
 function relayEvent(input, symbols, accepted) {
-  if (input?.event === 'heartbeat') return { event: 'heartbeat' }
+  // A heartbeat cannot keep a connection awaiting subscription open.
+  if (input?.event === 'heartbeat') return accepted.size ? { event: 'heartbeat' } : null
   if (input?.event === 'subscribe-status') {
     accepted.clear()
     const success = [],
       fails = []
+    const listings = Array.isArray(input.success) ? input.success : []
+    const errors = input.fails ?? []
     for (const symbol of symbols) {
-      const item = Array.isArray(input.success) && input.success.find((m) => m?.symbol === symbol)
-      const failed = Array.isArray(input.fails) && input.fails.some((m) => m?.symbol === symbol)
-      const meta = item && !failed && relayMetadata(item)
+      const rows = listings.filter((m) => m?.symbol === symbol)
+      const failed = !Array.isArray(errors) || errors.some((m) => m?.symbol === symbol)
+      const meta = rows.length === 1 && !failed && relayMetadata(rows[0])
       if (meta) {
         success.push(meta)
-        accepted.add(symbol)
+        accepted.set(symbol, meta)
       } else fails.push({ symbol })
     }
     return { event: 'subscribe-status', success, fails }
   }
   if (input?.event !== 'price' || !accepted.has(input.symbol)) return null
   const meta = relayMetadata(input)
+  const listing = accepted.get(input.symbol)
   const { timestamp } = input
   let { price } = input
   if (typeof price === 'string' && /^\d{1,9}(\.\d{1,12})?$/.test(price)) price = Number(price)
   if (
     !meta ||
+    (meta.exchange && listing.exchange && meta.exchange !== listing.exchange) ||
+    (meta.mic_code && listing.mic_code && meta.mic_code !== listing.mic_code) ||
     !Number.isSafeInteger(timestamp) ||
     timestamp <= 0 ||
     timestamp >= 1e10 ||
@@ -188,7 +204,7 @@ function relayStream(socket, symbols, signal, release) {
     {
       start(controller) {
         const encoder = new TextEncoder()
-        const accepted = new Set()
+        const accepted = new Map()
         let closed = false,
           timer,
           deadline,
@@ -264,13 +280,15 @@ function relayStream(socket, symbols, signal, release) {
 async function handleRelay(request, reserve) {
   const url = new URL(request.url)
   const headers = request.headers
-  if (url.pathname !== '/api/quotes' || request.url.includes('?') || url.hash)
-    return relayFailure(404)
+  if (url.pathname !== '/api/quotes' || /[?#]/.test(request.url)) return relayFailure(404)
   if (request.method !== 'POST') return relayFailure(405)
   if (
     url.protocol !== 'https:' ||
     headers.get('Origin') !== url.origin ||
-    (headers.has('Sec-Fetch-Site') && headers.get('Sec-Fetch-Site') !== 'same-origin')
+    (headers.has('Sec-Fetch-Site') && headers.get('Sec-Fetch-Site') !== 'same-origin') ||
+    (headers.has('Sec-Fetch-Mode') &&
+      !['same-origin', 'cors'].includes(headers.get('Sec-Fetch-Mode'))) ||
+    (headers.has('Sec-Fetch-Dest') && headers.get('Sec-Fetch-Dest') !== 'empty')
   )
     return relayFailure(403)
   if (
@@ -293,7 +311,7 @@ async function handleRelay(request, reserve) {
     body,
     streaming = false
   try {
-    const symbols = await relaySymbols(request).catch(() => null)
+    const symbols = await relaySymbols(request, length).catch(() => null)
     if (!symbols || request.signal.aborted) return relayFailure(400)
     socket = await relaySocket(key, request.signal)
     if (

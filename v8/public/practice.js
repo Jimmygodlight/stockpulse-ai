@@ -3,6 +3,11 @@ import { session } from './session.js'
 // A local, long-only simulator. Cash, principal and fees use
 // integer cents. An order price can retain the feed's sub-cent precision.
 export const startingCash = 1_000_000
+const shareLimit = 1_000_000_000
+const legacyFields = ['ticker', 'side', 'shares', 'price', 'date']
+const timedFields = [...legacyFields, 'kind', 'asof', 'at', 'placed']
+const validPrice = (price) =>
+  Number.isFinite(price) && price > 0 && price <= Number.MAX_SAFE_INTEGER / 100
 const ticker = /^[A-Z][A-Z0-9-]{0,10}$/
 const goodDay = (day) =>
   typeof day === 'string' &&
@@ -24,7 +29,7 @@ function easternDay(ms) {
 const onDay = (ms, day) => day === easternDay(ms)
 const intraday = (q) => q.kind === 'manual' || q.kind === 'personal'
 function validQuote(q) {
-  if (!q || !goodDay(q.asof) || !Number.isFinite(q.price) || q.price <= 0) return false
+  if (!q || !goodDay(q.asof) || !validPrice(q.price)) return false
   if (intraday(q)) return onDay(q.at, q.asof)
   return (
     (q.kind === undefined || q.kind === 'close' || q.kind === 'snapshot') &&
@@ -34,8 +39,15 @@ function validQuote(q) {
 function validTimes(order, previous) {
   // Old receipts recorded a close date only. New orders have two clocks:
   // the time the user traded, and the date/time of the underlying price.
+  // Legacy receipts can only precede the first timestamped order. Otherwise
+  // inserting one could reset the placement clock during replay.
   if (order.kind === undefined)
-    return order.placed === undefined && order.asof === undefined && order.at === undefined
+    return (
+      !previous?.kind &&
+      order.placed === undefined &&
+      order.asof === undefined &&
+      order.at === undefined
+    )
   return (
     validQuote(order) &&
     onDay(order.placed, order.date) &&
@@ -47,8 +59,7 @@ function validTimes(order, previous) {
 // Calculate from the decimal quote so a half cent such as 1.005 rounds up.
 // Rounding takes place once per amount, after multiplying by share count.
 function cents(price, shares) {
-  if (!Number.isFinite(price) || price <= 0 || !Number.isSafeInteger(shares) || shares <= 0)
-    return null
+  if (!validPrice(price) || !Number.isSafeInteger(shares) || shares <= 0) return null
   const [number, exponent = '0'] = String(price).split('e')
   const [integer, fraction = ''] = number.split('.')
   const shift = Number(exponent) + 2 - fraction.length
@@ -58,13 +69,14 @@ function cents(price, shares) {
   return Number.isSafeInteger(rounded) ? rounded : null
 }
 export function cost(price, shares) {
+  if (!Number.isSafeInteger(shares) || shares > shareLimit) return null
   const gross = cents(price, shares)
   if (!Number.isSafeInteger(gross) || gross < 1) return null
   return { gross, fee: Math.round(gross / 2000) }
 }
 export function maxBuy(price, cash) {
-  if (!Number.isFinite(price) || price <= 0 || cash < 1) return 0
-  let hi = Math.min(1_000_000_000, Math.floor((cash + 1) / (100 * price)))
+  if (!validPrice(price) || !Number.isSafeInteger(cash) || cash < 1) return 0
+  let hi = Math.min(shareLimit, Math.floor((cash + 1) / (100 * price)))
   let lo = 0
   while (hi > lo) {
     const q = Math.ceil((lo + hi) / 2)
@@ -79,17 +91,18 @@ export function previewTrade(account, order) {
   const { ticker: name, side, shares, price, date } = order || {}
   if (
     !account ||
+    !order ||
+    !legacyFields.every((field) => Object.hasOwn(order, field)) ||
     typeof name !== 'string' ||
     !ticker.test(name) ||
     !['buy', 'sell'].includes(side) ||
-    !Number.isFinite(price) ||
-    price <= 0 ||
+    !validPrice(price) ||
     !goodDay(date) ||
     date < account.date ||
     !validTimes(order, account.trades.at(-1))
   )
     return { error: 'Check the price and trade time, then reopen the practice ticket.' }
-  if (!Number.isSafeInteger(shares) || shares <= 0 || shares > 1_000_000_000)
+  if (!Number.isSafeInteger(shares) || shares <= 0 || shares > shareLimit)
     return { error: 'Enter a positive whole number of shares, up to one billion.' }
   const amounts = cost(price, shares)
   if (!amounts) return { error: 'Choose a trade value of at least one cent within your balance.' }
@@ -109,7 +122,16 @@ export function previewTrade(account, order) {
             BigInt(position.shares),
         )
       : 0
-  return { gross, fee, net, balance, basis, pnl: side === 'sell' ? net - basis : null }
+  const pnl = side === 'sell' ? net - basis : null
+  // Cash plus all outstanding cost bases equals initial cash plus realized
+  // gains. Check this aggregate even if the individual balance still fits.
+  if (
+    !Number.isSafeInteger(account.fees + fee) ||
+    !Number.isSafeInteger(startingCash + account.realized + (pnl ?? 0)) ||
+    (side === 'buy' && !Number.isSafeInteger((position?.shares ?? 0) + shares))
+  )
+    return { error: 'Trade value is too large.' }
+  return { gross, fee, net, balance, basis, pnl }
 }
 
 // Replay the validated receipts instead of trusting a saved balance.
@@ -149,8 +171,6 @@ export function ledger(receipts) {
 const format = 'stockpulse-practice'
 const byteLimit = 2 * 1024 * 1024
 const tradeLimit = 10_000
-const legacyFields = ['ticker', 'side', 'shares', 'price', 'date']
-const timedFields = [...legacyFields, 'kind', 'asof', 'at', 'placed']
 function exactKeys(value, keys) {
   return (
     value !== null &&
@@ -187,7 +207,7 @@ export async function readPracticeBackup(file, now = Date.now()) {
     return null
   try {
     const bytes = await file.arrayBuffer()
-    if (bytes.byteLength !== file.size) return null
+    if (!(bytes instanceof ArrayBuffer) || bytes.byteLength !== file.size) return null
     const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
     if (
       !exactKeys(data, ['format', 'version', 'trades']) ||
@@ -198,13 +218,9 @@ export async function readPracticeBackup(file, now = Date.now()) {
       data.trades.length > tradeLimit
     )
       return null
-    // Legacy receipts predate intraday orders. Once timestamps appear,
-    // a legacy row must not be used to bypass the placement-time check.
-    let hasTimes = false
     for (const trade of data.trades) {
-      if (trade?.kind !== undefined) hasTimes = true
-      if (!exactKeys(trade, hasTimes ? timedFields : legacyFields) || trade.placed > now)
-        return null
+      const fields = trade?.kind === undefined ? legacyFields : timedFields
+      if (!exactKeys(trade, fields) || trade.placed > now) return null
     }
     const book = ledger(data.trades)
     return book && book.date <= easternDay(now) ? data.trades : null
@@ -265,6 +281,9 @@ export function valueAccount(account, quotes, target) {
     else if (invested !== null) invested += mark
     basis += holding.basis
   }
+  // A group of individually representable marks can still overflow the
+  // combined account. Keep individual marks and suppress inaccurate totals.
+  if (invested !== null && !Number.isSafeInteger(account.cash + invested)) invested = null
   const equity = invested === null ? null : account.cash + invested
   return {
     positions,
@@ -282,19 +301,22 @@ export function executable(s, target, verified) {
     verified === true &&
     goodDay(target) &&
     s.asof === target &&
-    Number.isFinite(s.price) &&
-    s.price > 0
+    validPrice(s.price)
   )
 }
 export function receiptCSV(account) {
-  const extended = account.trades.some((t) => t.kind)
+  // Rebuild the typed rows at this boundary as well. Never interpolate
+  // arbitrary metadata or caller-supplied computed cells into a spreadsheet.
+  const book = ledger(account?.trades)
+  if (!book) return null
+  const extended = book.trades.some((t) => t.kind)
   const header =
     'date,ticker,side,shares,price_usd,fee_usd,cash_change_usd,realized_pnl_usd,balance_usd' +
     (extended ? ',kind,asof,quote_time_utc,placed_utc' : '')
   const iso = (ms) => (ms == null ? '' : new Date(ms).toISOString())
   return [
     header,
-    ...account.trades.map((t) =>
+    ...book.trades.map((t) =>
       [
         t.date,
         t.ticker,

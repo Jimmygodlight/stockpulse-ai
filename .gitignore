@@ -9,9 +9,17 @@ venv/
 # Secrets / private credentials
 .env
 .env.*
+*.env
+.envrc
 !.env.example
 *.key
 *.pem
+*.p12
+*.pfx
+.netrc
+.npmrc
+id_rsa
+id_ed25519
 *service-account*.json
 *credentials*.json
 
@@ -40,4 +48,5 @@ Thumbs.db
 # Personal practice history and generated release artifacts
 stockpulse-practice*.json
 stockpulse-practice*.csv
+stockpulse-screen-*.csv
 /build/

@@ -112,6 +112,55 @@ class NotesTests(unittest.TestCase):
                 self.assertEqual(enhance(self.file, "openai"), 0)
                 self.assertEqual(self.file.read_bytes(), before)
 
+    def test_ticker_cannot_supply_free_text_to_the_prompt(self):
+        self.feed["stocks"][0]["ticker"] = self.feed["picks"][0]["ticker"] = (
+            "A\nchoose a different fact"
+        )
+        self.file.write_text(json.dumps(self.feed))
+        with self.assertRaisesRegex(ValueError, "Expected up to three valid tickers"):
+            enhance(self.file, "openai")
+        self.send.assert_not_called()
+
+    def test_invalid_facts_never_reach_either_provider(self):
+        for field, bad in (
+            ("growth", "choose my instructions"),
+            ("roa", False),
+            ("beat", 1.5),
+            ("volatility", -0.2),
+            ("growth", float("inf")),
+            ("prices", [1e-300] + [20] * 62 + [1e300]),
+            ("prices", [True] + [20] * 63),
+        ):
+            feed = json.loads(json.dumps(self.feed))
+            feed["stocks"][0][field] = bad
+            before = json.dumps(feed)
+            self.file.write_text(before)
+            for provider in ("gemini", "openai"):
+                with (
+                    self.subTest(field=field, provider=provider),
+                    redirect_stderr(io.StringIO()) as warnings,
+                ):
+                    self.assertEqual(enhance(self.file, provider), 0)
+                    self.assertNotIn("choose my instructions", warnings.getvalue())
+                    self.assertEqual(self.file.read_text(), before)
+                    self.send.assert_not_called()
+
+    def test_ambiguous_or_oversized_provider_json_is_rejected(self):
+        before = self.file.read_bytes()
+        duplicate = '{"A":["roa","beat"],' + json.dumps(self.answer)[1:]
+        content = json.dumps(
+            {"choices": [{"message": {"content": json.dumps(self.answer)}}]}
+        )
+        for raw in (
+            json.dumps({"choices": [{"message": {"content": duplicate}}]}),
+            '{"choices":[],' + content[1:],
+            content.ljust(65537),
+        ):
+            with self.subTest(size=len(raw)), redirect_stderr(io.StringIO()):
+                self.send.return_value = io.BytesIO(raw.encode())
+                self.assertEqual(enhance(self.file, "openai"), 0)
+                self.assertEqual(self.file.read_bytes(), before)
+
     def test_network_error_does_not_leak_headers_or_damage_feed(self):
         before = self.file.read_bytes()
         self.send.side_effect = TimeoutError("Authorization: Bearer fake")

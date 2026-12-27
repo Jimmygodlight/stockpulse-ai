@@ -9,9 +9,9 @@ import { validModel as validFeed } from '../public/feed-validation.js'
 const here = fileURLToPath(new URL('.', import.meta.url))
 const publicDir = resolve(here, '../public')
 const files = {
-  'text/html; charset=utf-8': 'index.html',
+  'text/html; charset=utf-8': 'index.html privacy.html',
   'text/css; charset=utf-8':
-    'alerts.css app.css heatmap.css monitor.css practice.css screens.css studies.css widget.css workspace.css',
+    'alerts.css app.css heatmap.css monitor.css practice.css privacy.css screens.css studies.css widget.css workspace.css',
   'text/javascript; charset=utf-8':
     'alerts.js app.js charts.js download.js feed-validation.js forecast.js freshness.js heatmap.js intraday.js market.js minutes.js monitor.js personal-quotes.js practice-feed.js practice-view.js practice.js quote-channel.js refresh-clock.js screens.js session.js snapshots.js stream.js studies.js widget.js',
   'application/json; charset=utf-8': 'data.json history.json market.json venues.json',

@@ -23,10 +23,17 @@ const policy = [
 ].join('; ')
 const restrictive = [...locked, "frame-ancestors 'none'"].join('; ')
 
+// The policy page has no script, provider frames, forms or feed requests.
+const privacyPolicy = [restrictive, "style-src 'self'", "font-src 'self'", "img-src 'self'"].join(
+  '; ',
+)
+
 function protect(response, path) {
   const headers = response.headers
-  const main = path === '/index.html'
-  headers.set('Content-Security-Policy', main ? policy : restrictive)
+  const csp =
+    path === '/index.html' ? policy : path === '/privacy.html' ? privacyPolicy : restrictive
+  headers.set('Content-Security-Policy', csp)
+  headers.set('X-DNS-Prefetch-Control', 'off')
   headers.set('Referrer-Policy', 'no-referrer')
   headers.set('X-Content-Type-Options', 'nosniff')
   headers.set('X-Frame-Options', 'DENY')

@@ -83,14 +83,19 @@ test('The relay accepts only bounded, same-origin JSON POSTs with a personal key
     { path: '/api/quotes/' },
     { path: '/api/quotes?' },
     { path: '/api/quotes?data=1' },
+    { path: '/api/quotes#' },
     { source: 'http://stockpulse.test' },
     { headers: { Origin: null } },
     { headers: { Origin: 'null' } },
     { headers: { Origin: 'https://other.test' } },
     { headers: { 'Sec-Fetch-Site': 'same-site' } },
+    { headers: { 'Sec-Fetch-Mode': 'navigate' } },
+    { headers: { 'Sec-Fetch-Dest': 'iframe' } },
     { headers: { 'Content-Type': 'text/plain' } },
     { headers: { 'Content-Encoding': 'gzip' } },
     { headers: { 'Content-Length': '600' } },
+    { headers: { 'Content-Length': '1' } },
+    { headers: { 'Content-Length': '256' } },
     { headers: { 'X-TD-APIKEY': null } },
     { headers: { 'X-TD-APIKEY': 'a'.repeat(129) } },
     { headers: { 'X-TD-APIKEY': 'bad' } },
@@ -98,6 +103,8 @@ test('The relay accepts only bounded, same-origin JSON POSTs with a personal key
     { body: null },
     { body: '{' },
     { body: 'null' },
+    { body: '{"symbols":["BRK.B"],"symbols":["AAPL"]}' },
+    { body: '{"symbols":["BRK.B"],"symbo\\u006cs":["AAPL"]}' },
     { body: JSON.stringify({ symbols: ['AAPL'], extra: true }) },
     ...[
       [],
@@ -130,6 +137,22 @@ test('The relay accepts only bounded, same-origin JSON POSTs with a personal key
     assert.match(response.headers.get('Cache-Control'), /no-store/)
   }
   assert.equal(calls.length, 0)
+})
+
+test('A same-origin fetch can include a matching length and request metadata', async (t) => {
+  const relay = createRelay()
+  const calls = provider(t)
+  const body = '{ "symbols" : [ "BRK.B" ] }'
+  const headers = {
+    'Content-Length': String(Buffer.byteLength(body)),
+    'Sec-Fetch-Site': 'same-origin',
+    'Sec-Fetch-Mode': 'same-origin',
+    'Sec-Fetch-Dest': 'empty',
+  }
+  const response = await relay(request({ headers, body }))
+  assert.equal(response.status, 200)
+  assert.deepEqual(calls[0].webSocket.sent, [{ action: 'subscribe', params: { symbols: 'BRK.B' } }])
+  await response.body.cancel()
 })
 
 test('One connection per caller, fixed upstream request, header auth and a small, redacted event schema', async (t) => {
@@ -171,6 +194,7 @@ test('One connection per caller, fixed upstream request, header auth and a small
   socket.deliver({ ...price, symbol: 'MSFT' })
   socket.deliver({ ...price, currency: 'AUD' })
   socket.deliver({ ...price, mic_code: 'OTHER' })
+  socket.deliver({ ...price, mic_code: 'XNYS', exchange: 'NYSE' })
   socket.deliver({ ...price, timestamp: 0 })
   socket.deliver({ ...price, price: key })
   socket.deliver({ ...price, price: 0 })
@@ -189,6 +213,49 @@ test('One connection per caller, fixed upstream request, header auth and a small
     [{ ...ack, fails: [{ symbol: 'BRK.B' }] }, { ...price, price: 183.2 }, { event: 'heartbeat' }],
   )
   assert.ok(socket.closed)
+})
+
+test('Conflicting provider acknowledgements cannot authorize prices', async (t) => {
+  const relay = createRelay()
+  const calls = provider(t)
+  for (const ambiguous of [
+    { ...ack, success: [quote, { ...quote, exchange: 'NYSE' }] },
+    { ...ack, fails: [{ symbol: 'AAPL' }] },
+    { ...ack, fails: { symbol: 'AAPL' } },
+  ]) {
+    const response = await relay(request())
+    const socket = calls.at(-1).webSocket
+    socket.deliver(ambiguous)
+    assert.ok(socket.closed)
+    socket.deliver(price)
+    assert.deepEqual(JSON.parse(await response.text()), {
+      event: 'subscribe-status',
+      success: [],
+      fails: [{ symbol: 'AAPL' }, { symbol: 'BRK.B' }],
+    })
+  }
+})
+
+test('A redirected upgrade is discarded, never accepted or echoed', async (t) => {
+  const webSocket = new Socket()
+  t.after(() => webSocket.dispatchEvent(new Event('close')))
+  let cancelled = false
+  const body = new ReadableStream({
+    cancel() {
+      cancelled = true
+    },
+  })
+  t.mock.method(globalThis, 'fetch', async () => ({
+    redirected: true,
+    status: 101,
+    webSocket,
+    body,
+  }))
+  const response = await createRelay()(request())
+  assert.equal(response.status, 502)
+  assert.equal(await response.text(), '')
+  assert.equal(webSocket.accepted, false)
+  assert.ok(webSocket.closed && cancelled)
 })
 
 test('Handshake exceptions, refused upgrades and unsupported servers fail closed without returning provider text', async (t) => {
@@ -263,7 +330,10 @@ test('Disconnect, error, empty subscriptions and stalled consumers release the u
     if (type === 'abort') control.abort()
     if (type === 'error') socket.dispatchEvent(new Event('error'))
     if (type === 'empty') socket.deliver({ event: 'subscribe-status', success: [], message: key })
-    if (type === 'backpressure') for (let i = 0; i < 70; i++) socket.deliver({ event: 'heartbeat' })
+    if (type === 'backpressure') {
+      socket.deliver(ack)
+      for (let i = 0; i < 70; i++) socket.deliver({ event: 'heartbeat' })
+    }
     assert.ok(socket.closed, type)
     assert.ok(!(await res.text()).includes(key))
   }
@@ -275,13 +345,16 @@ test('Heartbeat is fixed, idle channels close, active channels have a hard deadl
   const calls = provider(t)
   const res = await relay(request())
   const socket = calls[0].webSocket
+  socket.deliver({ event: 'heartbeat' })
   t.mock.timers.tick(10000)
   assert.deepEqual(socket.sent[1], { action: 'heartbeat' })
+  socket.deliver({ event: 'heartbeat' })
   t.mock.timers.tick(30000)
   assert.ok(socket.closed)
   assert.equal(await res.text(), '')
   const active = await relay(request())
   const second = calls[1].webSocket
+  second.deliver(ack)
   for (let i = 0; i < 45; i++) {
     assert.ok(!second.closed)
     second.deliver({ event: 'heartbeat' })
