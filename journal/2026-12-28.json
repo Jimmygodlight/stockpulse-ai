@@ -1,0 +1,32 @@
+{
+  "version": "8",
+  "policy": "V6 volatility",
+  "asof": "2026-12-16",
+  "seed": "ae868ca6be98d39d3f6eb98499fdc7dc669d3d6f68b0072bfac2ad9558ae200e",
+  "horizon": 40,
+  "bps": 5,
+  "date": "2026-12-28",
+  "previous": "6c848d3eb6fed1720f622c1307b957a6419036f885233f9ae7b31b7f48b71d2f",
+  "captured_at": "2026-12-29T14:02:01.163190+00:00",
+  "v6": [
+    {
+      "ticker": "DGX",
+      "weight": 0.27346138243020446,
+      "score": 0.6032533651516546,
+      "probability": 0.5435996912702012
+    },
+    {
+      "ticker": "AAPL",
+      "weight": 0.27346138243020446,
+      "score": 0.5997042256141211,
+      "probability": 0.5505736262269427
+    },
+    {
+      "ticker": "V",
+      "weight": 0.27346138243020446,
+      "score": 0.599454373659768,
+      "probability": 0.5409048502399135
+    }
+  ],
+  "sha256": "3302a77431faea1e32ab91c9a3cc4ed8a31ddc36efcf069814ac918d83620feb"
+}
