@@ -141,3 +141,65 @@ test('Map links stock details, exposes stale metadata dates, handles sparse sect
   mountHeatmap(root, rows, asof)()
   assert.match(root.innerHTML, /data-heat-period="1M" aria-pressed="true"/)
 })
+
+test('Navigate by visible tile position, preserve focus on resize and leave browser shortcuts alone', () => {
+  let current
+  const rows = ['ABC', 'DEF', 'GHI', 'JKL'].map((ticker) => ({ ...stock, ticker }))
+  const buttons = rows.map(({ ticker }, i) => ({
+    dataset: { stock: ticker, tile: String(i) },
+    focus() {
+      current = document.activeElement = this
+      grid.onpointerover({ target: this })
+    },
+    closest() {
+      return this
+    },
+  }))
+  const grid = {
+    clientWidth: 400,
+    clientHeight: 200,
+    contains: (el) => buttons.includes(el),
+    querySelectorAll: () => buttons.slice(0, grid.innerHTML.match(/data-tile=/g).length),
+  }
+  const period = { dataset: { heatPeriod: '1D' }, setAttribute() {} }
+  const info = {}
+  const nodes = {
+    '.map-cells': grid,
+    '.map-info span': info,
+    '.map-top select': {},
+    '.map-scale': {},
+  }
+  const root = { querySelector: (sel) => nodes[sel], querySelectorAll: () => [period] }
+  const stop = mountHeatmap(root, rows, asof)
+  period.onclick()
+  buttons[0].focus()
+  const move = (key) => {
+    let handled = false
+    grid.onkeydown({
+      target: current,
+      key,
+      preventDefault() {
+        handled = true
+      },
+    })
+    assert(handled)
+    return current.dataset.stock
+  }
+  assert.equal(move('ArrowRight'), 'GHI')
+  assert.match(info.textContent, /GHI.*\+33.33%/)
+  assert.equal(move('ArrowDown'), 'JKL')
+  assert.equal(move('ArrowDown'), 'JKL')
+  assert.equal(move('ArrowLeft'), 'DEF')
+  assert.equal(move('ArrowUp'), 'ABC')
+  assert.equal(move('End'), 'JKL')
+  assert.equal(move('Home'), 'ABC')
+  grid.onkeydown({ target: current, key: 'ArrowLeft', altKey: true, preventDefault: assert.fail })
+  grid.onkeydown({ target: current, key: 'Tab', preventDefault: assert.fail })
+  buttons[3].focus()
+  grid.clientWidth = 98
+  grid.clientHeight = 64
+  resize()
+  assert.equal(current.dataset.stock, 'ABC')
+  stop()
+  document.activeElement = null
+})

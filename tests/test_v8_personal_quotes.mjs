@@ -167,6 +167,7 @@ test('Public quote parsing accepts US ETF and listed share class aliases with ex
 test('Relay safe rate-limit wait times without provider text', async () => {
   for (const [value, duration] of [
     ['90', 90000],
+    ['8900000000000', null],
     [new Date(instant + 120000).toUTCString(), 120000],
     [key, null],
   ]) {

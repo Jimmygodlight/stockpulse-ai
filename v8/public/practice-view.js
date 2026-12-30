@@ -17,16 +17,19 @@ import {
 } from './practice.js'
 import { expectedClose, nextClose } from './freshness.js'
 
-const money = (cents) =>
-  cents === null
-    ? '—'
-    : (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+const sharePrice = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  maximumFractionDigits: 8,
+})
+const money = (cents) => (cents === null ? '—' : currency.format(cents / 100))
 const pnl = (cents) =>
   cents === null
     ? '—'
     : `<span class="${cents > 0 ? 'up' : cents < 0 ? 'down' : ''}">${cents > 0 ? '+' : ''}${money(cents)}</span>`
-const quotePrice = (p) =>
-  p.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 8 })
+const quotePrice = (p) => sharePrice.format(p)
+const tradesPerPage = 25
 function percent(amount, base) {
   const fraction = (100 * amount) / base
   return fraction.toFixed(fraction && Math.abs(fraction) < 0.005 ? 4 : 2) + '%'
@@ -115,13 +118,13 @@ export function createPractice({
     const s = quotes()[name]
     return s && feed.choose(s, verified(s))
   }
-  const et = (at) =>
-    new Date(at).toLocaleTimeString('en-US', {
-      timeZone: 'America/New_York',
-      second: '2-digit',
-      hour: 'numeric',
-      minute: '2-digit',
-    }) + ' ET'
+  const tradeTime = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York',
+    second: '2-digit',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+  const et = (at) => tradeTime.format(at) + ' ET'
   const stamp = (q) => dateLabel(q.asof || q.date, false) + (q.at ? ' · ' + et(q.at) : '')
   const tag = (q) =>
     ({
@@ -229,6 +232,45 @@ export function createPractice({
     ${positions.some((p) => p.stale) ? '<p class="practice-warning hold-warning">Saved closes and last fills may be out of date. Missing prices leave totals blank.</p>' : ''}
     ${portfolio}</section>`
   }
+  // Only format the visible rows, even after restoring a large trade history.
+  // The receipt order stays chronological for replay and export.
+  function tradeRows(trades, offset) {
+    const end = trades.length - offset
+    return trades
+      .slice(Math.max(0, end - tradesPerPage), end)
+      .reverse()
+      .map(
+        (t) =>
+          `<tr><td>${t.ticker}</td><td>${dateLabel(t.date)}${t.placed ? `<small class="prior-date">${et(t.placed)}</small>` : ''}</td><td>${t.side === 'buy' ? 'Buy' : 'Sell'}</td><td>${t.shares}</td><td>${quotePrice(t.price)}<small class="prior-date">${tag(t)} · ${stamp(t)}</small></td><td>${money(t.fee)}</td><td>${money(t.net)}</td><td>${pnl(t.pnl)}</td></tr>`,
+      )
+      .join('')
+  }
+  function tradeRange(total, offset) {
+    return `${offset + 1}–${Math.min(offset + tradesPerPage, total)} of ${total}`
+  }
+  function bindHistory(root, trades) {
+    if (trades.length <= tradesPerPage) return
+    const newer = root.querySelector('#trades-newer')
+    const older = root.querySelector('#trades-older')
+    const rows = root.querySelector('#trade-rows')
+    const range = root.querySelector('#trade-range')
+    if (!newer || !older || !rows || !range) return
+    let offset = 0
+    function move(step) {
+      const next = offset + step
+      if (next < 0 || next >= trades.length) return
+      offset = next
+      rows.innerHTML = tradeRows(trades, offset)
+      range.textContent = tradeRange(trades.length, offset)
+      newer.disabled = offset === 0
+      older.disabled = offset + tradesPerPage >= trades.length
+      if (older.disabled) newer.focus({ preventScroll: true })
+      else if (newer.disabled) older.focus({ preventScroll: true })
+    }
+    newer.disabled = true
+    newer.onclick = () => move(-tradesPerPage)
+    older.onclick = () => move(tradesPerPage)
+  }
   function dashboard() {
     const book = account()
     const backup = '<button id="practice-backup">Back up or restore</button>'
@@ -239,16 +281,17 @@ export function createPractice({
       <button class="practice-button" data-action="newTrade">${icon('plus')}New practice trade</button></div>`
     const log = book.trades.length
       ? `<section class="card trade-log"><div class="card-head"><h2>Trade history</h2>
-      <button data-action="receipts" class="reload">${icon('download')}Export CSV</button></div>
+      <button data-action="receipts" class="reload" title="Export all trades as CSV" aria-label="Export CSV for all trades">${icon('download')}Export CSV</button></div>
+      ${
+        book.trades.length > tradesPerPage
+          ? `<div class="trade-pages" role="group" aria-label="Trade history pages">
+      <span id="trade-range" role="status">${tradeRange(book.trades.length, 0)}</span>
+      <button id="trades-newer" class="reload" disabled>Newer</button>
+      <button id="trades-older" class="reload">Older</button></div>`
+          : ''
+      }
       <div class="scroll"><table><thead><tr><th>Stock</th><th>Trade date</th><th>Side</th><th>Shares</th><th>Price · Source</th><th>Fee</th><th>Cash change</th><th>Realized P&amp;L</th></tr></thead>
-      <tbody>${book.trades
-        .slice()
-        .reverse()
-        .map(
-          (t) =>
-            `<tr><td>${t.ticker}</td><td>${dateLabel(t.date)}${t.placed ? `<small class="prior-date">${et(t.placed)}</small>` : ''}</td><td>${t.side === 'buy' ? 'Buy' : 'Sell'}</td><td>${t.shares}</td><td>${quotePrice(t.price)}<small class="prior-date">${tag(t)} · ${stamp(t)}</small></td><td>${money(t.fee)}</td><td>${money(t.net)}</td><td>${pnl(t.pnl)}</td></tr>`,
-        )
-        .join('')}</tbody></table></div></section>`
+      <tbody id="trade-rows">${tradeRows(book.trades, 0)}</tbody></table></div></section>`
       : ''
     return (
       head +
@@ -289,7 +332,9 @@ export function createPractice({
     if (backup) backup.onclick = manageBackup
     panel = root.querySelector('#practice-values')
     if (!panel) return
-    const holdings = symbols()
+    const book = account()
+    if (book) bindHistory(root, book.trades)
+    const holdings = [...(book?.holdings.keys() || [])]
     const stop = holdings.length
       ? mountIntraday(root.querySelector('.holdings-board'), { holdings })
       : null
@@ -591,6 +636,7 @@ export function createPractice({
         now.price === s.price &&
         now.asof === s.asof &&
         now.kind === s.kind &&
+        !!now.stream === !!s.stream &&
         now.at === s.at
       )
     }
@@ -687,6 +733,7 @@ export function createPractice({
         <div class="ticket-line">Fee<b>${money(fill.fee)}</b></div>
         <div class="ticket-line">${buying ? 'Total cost' : 'Net proceeds'}<b>${money(Math.abs(fill.net))}</b></div>
         <div class="ticket-line">Cash after trade<b>${money(fill.balance)}</b></div>
+        <div class="ticket-line">Shares after trade<b>${(owned + (buying ? shares : -shares)).toLocaleString('en-US')}</b></div>
         ${buying ? '' : `<div class="ticket-line">Realized P&amp;L<b>${pnl(fill.pnl)}</b></div>`}`
       dlg.querySelector('#ticket-total').innerHTML = totals
       dlg.querySelector('button[type="submit"]').disabled = !!fill.error
@@ -701,13 +748,7 @@ export function createPractice({
       }
       if (s.kind !== 'personal') return
       const q = selected(name)
-      if (
-        !q ||
-        q.kind !== 'personal' ||
-        q.asof !== s.asof ||
-        (!!q.stream === !!s.stream && available())
-      )
-        return
+      if (!q || q.kind !== 'personal' || q.asof !== s.asof || available()) return
       Object.assign(s, q, { stream: !!q.stream })
       dlg.querySelector('#ticket-price').textContent = quotePrice(q.price)
       dlg.querySelector('#ticket-source').textContent = sourceLabel()
@@ -764,6 +805,7 @@ export function createPractice({
         const validLock =
           s.stream &&
           q?.kind === 'personal' &&
+          q.stream &&
           q.asof === s.asof &&
           q.at >= s.at &&
           Date.now() >= heldAt &&

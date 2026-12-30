@@ -82,6 +82,25 @@
 .holdings-board {
   margin-top: var(--gap);
 }
+.trade-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 0 var(--pad) 12px;
+  color: var(--sub);
+  font-size: 0.875rem;
+}
+.trade-pages span {
+  margin-right: auto;
+}
+.trade-pages button {
+  min-height: 36px;
+}
+.trade-pages button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
 .positions .prior-date,
 .trade-log .prior-date {
   display: block;

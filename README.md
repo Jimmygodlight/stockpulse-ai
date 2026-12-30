@@ -23,14 +23,14 @@
 
 | Explore | Try it |
 | :--- | :--- |
-| [Market heatmap](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Under **Market overview**, choose **Heatmap**. Filter by sector, switch between a day, week or month and open a company from its tile. Tile size reflects market cap. |
+| [Market heatmap](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Under **Market overview**, choose **Heatmap**. Filter by sector and switch between a day, week or month. Use the arrow keys to move between tiles and Enter to open a company. Tile size reflects market cap. |
 | [Interactive charts](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Add moving averages and Bollinger bands. Hover or tap to read the price and indicators for a date. Use **Compare** to check performance against SPY or another stock. |
 | [Stock screener](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#screener) | Search 5,000+ US listings. Open **Saved** for three starter screens, combine eight filters and export all matches as CSV. |
 | [Watchlist and alerts](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Press `/` to find a stock and star it. Open any row for a shareable [stock page](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#stock/NVDA) with prices, charts, alerts and practice trading. Back returns to your list. |
 | [Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday) | Switch between **Last close** and **Delayed tables**. Choose a ticker in the quote strip on any page to open its 1D chart or start a virtual trade. |
-| [Practice account](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#practice) | Review the price, fee and balance before confirming a trade. Track profit or loss, try **Set price** or **Connect quotes**, and use **Back up or restore** to move simulated trades between browsers. |
+| [Practice account](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#practice) | Review the price, fee, remaining cash and resulting share count before confirming a trade. Track profit or loss, try **Set price** or **Connect quotes**, and use **Back up or restore** to move simulated trades between browsers. |
 | [Daily picks](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Open **Why this signal?** to see the ranking factors, estimated return after costs and chance of a gain over 40 trading sessions. **Risk, costs & evidence** explains the illustrative range. |
-| [Paper portfolio](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio) · [Backtests](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests) | Follow the model’s simulated trades separately from your own. Compare its historical returns and drawdowns with SPY over the same dates. |
+| [Paper portfolio](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio) · [Backtests](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests) | Search the model journal by ticker or company and compare entry prices with the latest marks and exits. Compare its historical returns and drawdowns with SPY over the same dates. |
 
 **Your practice trades, saved screens, alerts and watchlist stay in this browser.** Practice trading requires no key and simulates a 0.05% fee per side. TradingView embeds start off. Enable a chart or table to share the displayed tickers with TradingView for delayed quotes. Only the optional personal feed updates practice values automatically during the session. Alerts check the latest confirmed close when the site refreshes. They can miss sessions while you’re away. StockPulse sends no real orders or push notifications.
 
@@ -71,7 +71,7 @@ A strategy can win more than half its trades and still trail an index fund. In t
 | Largest decline from a previous peak | −16.44% | −18.76% |
 | Profitable stock trades | 51.6% of 1,461 | — |
 
-The walk-forward simulation used 547 stocks with historical index membership, charged 0.05% per purchase or sale and sold remaining positions at the final close. Missing histories can bias the results. Researchers had already studied this period. The cost filter changes the table only.
+The walk-forward simulation used 547 stocks with historical index membership, charged 0.05% per purchase or sale and sold remaining positions at the final close. Missing histories can bias the results. Researchers had already studied this period. Selecting a different trading cost shows both ending balances on $10,000 and their dollar gap. The chart keeps the 0.05% assumption.
 
 **For education and research only. Historical results do not guarantee future performance. StockPulse does not provide financial advice.**
 
