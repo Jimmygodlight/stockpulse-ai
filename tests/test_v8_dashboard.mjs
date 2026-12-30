@@ -1529,6 +1529,7 @@ test('Screener jumps to the last page and resets when filtering without losing t
   element('#query').oninput({ target: { value: 'AAPL' } })
   assert.equal(tableRows()[0], 'AAPL')
   assert.doesNotMatch(box.innerHTML, /stock-page-number/)
+  assert.match(box.innerHTML, /role="status">1 stock<\/span>/)
 })
 
 test('Journal filters by issuer and status, pages repeated decisions, and separates marks from exits', async () => {
@@ -1564,6 +1565,7 @@ test('Journal filters by issuer and status, pages repeated decisions, and separa
   assert.deepEqual(tickers(), ['NVDA', 'NVDA'])
   click({ filter: 'Closed' })
   assert.deepEqual(tickers(), ['NVDA'])
+  assert.match(table.innerHTML, /role="status">1 signal<\/span>/)
   assert.match(table.innerHTML, /Exit/)
   click({ filter: 'Open' })
   assert.match(table.innerHTML, /No matching signals/)
@@ -1589,6 +1591,9 @@ test('A fee choice compares dollar outcomes without changing the baseline chart'
     const visible = visibleText(result.innerHTML)
     assert(visible.includes(price(10000 * (1 + row.v6.total_return))))
     assert(visible.includes(price(10000 * (1 + row.spy))))
+    if (cohort === 'expanded') {
+      assert.match(visible, /StockPulse \$11,342\.90 SPY \$12,191\.29 Gap vs\. SPY -\$848\.39/)
+    }
     assert.equal(result.hidden, false)
     filter.onchange({ target: { value: 'all' } })
     assert.equal(result.hidden, true)
