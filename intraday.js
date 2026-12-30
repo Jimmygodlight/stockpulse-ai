@@ -166,6 +166,7 @@ export function intradayPage(useWatch, delayed = true, closes, watch = []) {
   return (
     head +
     `<div class="quote-shortcuts" role="group" aria-label="Open intraday chart or buy virtual shares">${shortcuts(tracked.slice(0, pageSize), closes)}</div>
+    ${tracked.length ? '' : '<p class="empty" data-empty-watch>Star a stock in search to add it to your watchlist.</p>'}
     <div class="board-source">Delayed prices · TradingView</div>
     <div data-board="prices" class="provider prices" hidden></div>
     <div class="quote-pages" hidden></div>
@@ -463,6 +464,8 @@ export function mountIntraday(
       quotes.hidden = !allowed
       if (!positions) {
         find('[data-tv-movers]').hidden = !allowed
+        const empty = find('[data-empty-watch]')
+        if (empty) empty.hidden = allowed
         // Every stock keeps its local price and practice controls while the
         // paged third-party table is off, including stocks beyond page one.
         if (!allowed) {

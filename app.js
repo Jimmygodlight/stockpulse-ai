@@ -605,6 +605,47 @@ function overview() {
 function choices(list, value, kind) {
   return `<div class="switch">${list.map((k) => `<button aria-pressed="${k === value}" data-${kind}="${k}">${k}</button>`).join('')}</div>`
 }
+const rowsPerPage = 25
+function pageControls(total, current, journal = false) {
+  const pages = Math.max(1, Math.ceil(total / rowsPerPage))
+  const first = total ? (current - 1) * rowsPerPage + 1 : 0
+  const last = Math.min(total, current * rowsPerPage)
+  const kind = journal ? 'journal' : 'stock'
+  const attr = journal ? 'data-journal-page' : 'data-page'
+  const choices =
+    pages > 1
+      ? `<label class="page-select">Page <select id="${kind}-page-number" aria-label="${journal ? 'Journal' : 'Screener'} page">${Array.from({ length: pages }, (_, i) => `<option value="${i + 1}" ${i + 1 === current ? 'selected' : ''}>${i + 1}</option>`).join('')}</select> of ${pages}</label>`
+      : ''
+  return `<div class="pager">
+    <span role="status">${first}–${last} of ${total} ${journal ? 'signals' : 'stocks'}</span>
+    ${choices}
+    <button ${attr}="${current - 1}" ${current === 1 ? 'disabled' : ''}>Previous</button>
+    <button ${attr}="${current + 1}" ${current === pages ? 'disabled' : ''}>Next</button>
+  </div>`
+}
+function bindPageSelect(selector, count, move) {
+  const picker = $(selector)
+  if (!picker) return
+  picker.onchange = () => {
+    const target = Number(picker.value)
+    if (Number.isSafeInteger(target) && target >= 1 && target <= Math.ceil(count / rowsPerPage))
+      move(target, true)
+  }
+}
+function movePage(number, focus, journal = false) {
+  const id = journal ? '#journal-table' : '#table'
+  const left = $(id + ' .scroll').scrollLeft
+  if (journal) {
+    journalPage = number
+    renderJournal(left)
+  } else {
+    screen.page = number
+    table(left)
+  }
+  $(id).scrollIntoView({ block: 'start' })
+  if (focus) $(id + ' tbody button[data-stock]')?.focus({ preventScroll: true })
+}
+
 function screener() {
   main.innerHTML =
     title() +
@@ -735,9 +776,9 @@ function table(scrollLeft = 0) {
       screener()
     },
   })
-  const limit = 25,
+  const limit = rowsPerPage,
     pages = Math.max(1, Math.ceil(rows.length / limit))
-  screen.page = Math.min(screen.page, pages)
+  screen.page = Math.max(1, Math.min(screen.page, pages))
   const i = (screen.page - 1) * limit
   $('#table').innerHTML =
     `<div class="scroll"><table><thead><tr><th><span class="sr">Follow</span></th>${Object.entries(
@@ -759,17 +800,49 @@ function table(scrollLeft = 0) {
       )
       .join('')}</tbody></table></div>
     ${rows.length ? '' : '<div class="empty">No matching stocks. <button data-action="reset">Clear filters</button></div>'}
-    <div class="pager"><span>${rows.length ? i + 1 : 0}–${Math.min(rows.length, i + limit)} of ${rows.length} stocks</span><button data-page="${screen.page - 1}" ${screen.page === 1 ? 'disabled' : ''}>Previous</button><button data-page="${screen.page + 1}" ${screen.page === pages ? 'disabled' : ''}>Next</button></div>`
+    ${pageControls(rows.length, screen.page)}`
+  bindPageSelect('#stock-page-number', rows.length, movePage)
   if (scrollLeft) $('#table .scroll').scrollLeft = scrollLeft
 }
 
 const legend = (name, color) =>
   `<span class="legend"><i style="background:var(--${color})"></i>${name}</span>`
+let journalTerm = '',
+  journalPage = 1
+function renderJournal(scrollLeft = 0) {
+  const rows = data.paper.signals.filter(
+    (s) =>
+      (portfolioFilter === 'All' || s.status === portfolioFilter.toLowerCase()) &&
+      (!journalTerm || matches(byTicker[s.ticker], journalTerm)),
+  )
+  journalPage = Math.max(1, Math.min(journalPage, Math.ceil(rows.length / rowsPerPage)))
+  const first = (journalPage - 1) * rowsPerPage
+  const visible = rows.slice(first, first + rowsPerPage)
+  const row = (s) => {
+    const mark = s.status === 'closed' ? 'Exit' : 'Mark'
+    return `<tr data-stock="${s.ticker}">
+      <td><button data-stock="${s.ticker}">${identity(byTicker[s.ticker])}</button><span data-spot="${s.ticker}" data-format="screen">${monitor.content(s.ticker, 'screen')}</span></td>
+      <td><span class="badge">${escape(s.status)}</span></td>
+      <td>${dateLabel(s.date)}</td>
+      <td>${dateLabel(s.entryDate)}${s.entryPrice == null ? '' : `<small>${dollars(s.entryPrice)}</small>`}</td>
+      <td>${dateLabel(s.exitDate)}</td>
+      <td>${pct(s.probability, 1)}</td>
+      <td>${s.mark == null ? '—' : `${dollars(s.mark)}<small>${mark}</small>`}</td>
+      <td class="${tone(s.pnl)}">${dollars(s.pnl)}${s.net == null ? '' : `<small>${delta(s.net)}</small>`}</td>
+    </tr>`
+  }
+  $('#journal-table').innerHTML =
+    `<div class="scroll" role="region" tabindex="0" aria-label="Signal journal results"><table class="journal"><thead><tr><th>Company</th><th>Status</th><th>Signal</th><th>Entry date</th><th>Planned exit</th><th>Win est.</th><th>Mark or exit</th><th>Net P&amp;L</th></tr></thead>
+    <tbody>${visible.map(row).join('')}</tbody></table></div>
+    ${rows.length ? '' : `<p class="empty">${journalTerm ? 'No matching signals. Try another stock or status.' : 'No signals with this status yet.'}</p>`}
+    ${pageControls(rows.length, journalPage, true)}`
+  bindPageSelect('#journal-page-number', rows.length, (number, focus) =>
+    movePage(number, focus, true),
+  )
+  if (scrollLeft) $('#journal-table .scroll').scrollLeft = scrollLeft
+}
 function portfolio() {
   const p = data.paper
-  const rows = p.signals.filter(
-    (s) => portfolioFilter === 'All' || s.status === portfolioFilter.toLowerCase(),
-  )
   main.innerHTML =
     title('<a class="reload" href="#practice">' + ic('wallet') + 'My practice account</a>') +
     `<div class="model-practice"><span>This portfolio follows the model automatically. Trade in your own practice account.</span><button class="practice-button" data-action="newTrade">${ic('plus')}Practice trade</button></div>` +
@@ -788,12 +861,21 @@ function portfolio() {
     <div class="study-source"><span>Paper results · ${dateLabel(p.start)} – ${dateLabel(data.asof)}</span><span>Yahoo Finance + SEC · Updated overnight</span></div>
     <p class="caption">Started ${dateLabel(p.start)} with ${dollars(p.capital)}. ${p.loggedDays} sessions logged · ${p.missingSessions} missed · ${p.closed} completed trades · ${p.open} open · ${p.pending} pending. ${p.halted ? 'New entries halted on ' + dateLabel(p.haltDate) + '.' : ''}</p>
   </section>
-  <section class="card"><div class="card-head"><h2>Signal journal</h2>${action('download', 'Download the journal as CSV', 'download')}</div>
-    <div class="statuses">${choices(['All', 'Pending', 'Open', 'Closed', 'Unfilled', 'Halted'], portfolioFilter, 'filter')}</div>
-    <div class="scroll"><table class="journal"><thead><tr><th>Company</th><th>Status</th><th>Signal</th><th>Entry date</th><th>Planned exit</th><th>Win est.</th><th>Net P&amp;L</th></tr></thead><tbody>
-    ${rows.map((s) => `<tr data-stock="${s.ticker}"><td><button data-stock="${s.ticker}">${identity(byTicker[s.ticker])}</button><span data-spot="${s.ticker}" data-format="screen">${monitor.content(s.ticker, 'screen')}</span></td><td><span class="badge">${escape(s.status)}</span></td><td>${dateLabel(s.date)}</td><td>${dateLabel(s.entryDate)}</td><td>${dateLabel(s.exitDate)}</td><td>${pct(s.probability, 1)}</td><td class="${tone(s.pnl)}">${dollars(s.pnl)}</td></tr>`).join('')}</tbody></table></div>
-    ${rows.length ? '' : '<p class="empty">No signals with this status yet.</p>'}</section>
-    <p class="caption">The portfolio divides capital across 40 daily allocations and includes 0.05% costs on each side. Open trades are marked as if sold at the displayed close. Only completed trades count toward win rate. Company details show current estimates.</p>`
+  <section class="card"><div class="card-head"><h2>Signal journal</h2>${action('download', 'Download all signals as CSV', 'download')}</div>
+    <div class="journal-tools">
+      <div class="statuses">${choices(['All', 'Pending', 'Open', 'Closed', 'Unfilled', 'Halted'], portfolioFilter, 'filter')}</div>
+      <label class="input">${ic('search')}<input id="journal-search" type="search" maxlength="128" autocomplete="off" aria-label="Search signal journal" placeholder="Ticker or company"></label>
+    </div>
+    <div id="journal-table"></div></section>
+    <p class="caption">Open trades use the model close on ${dateLabel(data.asof)}, including estimated selling costs. Closed trades show the exit price. The portfolio divides capital across 40 daily allocations and includes 0.05% costs on each side. Only closed trades count toward win rate. The CSV contains all signals.</p>`
+  const search = $('#journal-search')
+  search.value = journalTerm
+  search.oninput = () => {
+    journalTerm = search.value
+    journalPage = 1
+    renderJournal()
+  }
+  renderJournal()
   if (p.curve.length > 1)
     chart(
       $('.chart'),
@@ -881,13 +963,29 @@ function backtests() {
         <option value="all">All costs</option>${h.costs.map((row) => `<option value="${row.bps}" ${feeView === String(row.bps) ? 'selected' : ''}>${fee(row.bps)} per side</option>`).join('')}
       </select>${ic('chevron-down')}</label>
     </div>
+    <div id="fee-outcome" role="status" hidden></div>
     <div class="scroll" tabindex="0" role="region" aria-label="Trading cost comparison"><table class="cases"><thead><tr><th>Cost per side</th><th>StockPulse return</th><th>SPY return</th><th>Gap vs. SPY</th><th>StockPulse drawdown</th><th>SPY drawdown</th></tr></thead>
     <tbody>${h.costs.map((k) => `<tr data-fee="${k.bps}" ${feeView !== 'all' && feeView !== String(k.bps) ? 'hidden' : ''}><td>${fee(k.bps)}</td><td>${pct(k.v6.total_return)}</td><td>${pct(k.spy)}</td><td>${points(k.v6.total_return - k.spy)}</td><td>${pct(k.v6.drawdown)}</td><td>${pct(k.spy_drawdown)}</td></tr>`).join('')}</tbody></table></div>
-    <p class="caption">Gap is the StockPulse return minus SPY in percentage points (pp). The filter changes only this table. The chart always uses ${fee(c.bps)} per purchase or sale.</p>
+    <p class="caption">Gap is the StockPulse return minus SPY in percentage points (pp). Select a cost to see both ending balances on $10,000. The chart always uses ${fee(c.bps)} per purchase or sale.</p>
   </section>
   <div class="study-links"><button data-action="method">${ic('info')} Methodology &amp; model changelog</button><a href="#overview">View stock forecasts</a></div>`
+  const showCost = () => {
+    const selected = h.costs.find((k) => String(k.bps) === feeView)
+    const out = $('#fee-outcome')
+    out.hidden = !selected
+    if (!selected) {
+      out.innerHTML = ''
+      return
+    }
+    const close = (net) => dollars(10000 * (1 + net))
+    const gap = 10000 * (selected.v6.total_return - selected.spy)
+    out.innerHTML = `<p>Ending value of $10,000 at ${fee(selected.bps)} per side</p>
+      <div>${metric('StockPulse', close(selected.v6.total_return))}${metric('SPY', close(selected.spy))}${metric('Gap vs. SPY', `<span class="${tone(gap)}">${gap > 0 ? '+' : ''}${dollars(gap)}</span>`)}</div>`
+  }
+  showCost()
   $('#cost-filter').onchange = (e) => {
     feeView = e.target.value
+    showCost()
     document.querySelectorAll('[data-fee]').forEach((row) => {
       row.hidden = feeView !== 'all' && row.dataset.fee !== feeView
     })
@@ -1186,7 +1284,7 @@ function stock(t) {
     <button data-practice="${t}" class="practice-button">${ic('wallet')}Practice trade</button></div></div>` +
       (modelByTicker[t]?.eligible ? modelPanel(s, pick(t)) : '') +
       view.html +
-      `<div class="quote-cta"><span>Close · ${dateLabel(s.asof)} · ${dollars(last(s))}</span><button class="reload" data-action="onChart">${ic('chart-line')}Show on main chart</button></div>` +
+      `<div class="quote-cta"><span>Close · ${dateLabel(s.asof)} · ${dollars(last(s))}</span>${page === 'stock' && stockSymbol === t ? '' : `<a class="stock-link" href="#stock/${t}">Open stock page ${ic('external-link')}</a>`}<button class="reload" data-action="onChart">${ic('chart-line')}Show on main chart</button></div>` +
       listingFacts(s) +
       insight(s) +
       (modelByTicker[t]?.eligible ? '' : modelPanel(s, pick(t))),
@@ -1705,16 +1803,17 @@ document.addEventListener('click', (e) => {
     screen.page = 1
     table($('#table .scroll').scrollLeft)
     if (e.detail === 0) $('#table th[aria-sort] button')?.focus()
-  } else if (d.page) {
-    screen.page = +d.page
-    table($('#table .scroll').scrollLeft)
-    $('#table').scrollIntoView({ block: 'start' })
-    if (e.detail === 0) $('#table tbody button[data-stock]')?.focus({ preventScroll: true })
-  } else if (d.filter) {
+  } else if (d.page && page === 'screener') {
+    movePage(+d.page, e.detail === 0)
+  } else if (d.journalPage && page === 'portfolio') {
+    movePage(+d.journalPage, e.detail === 0, true)
+  } else if (d.filter && page === 'portfolio') {
     portfolioFilter = d.filter
-    portfolio()
-    clearCharts()
-    if (e.detail === 0) $('[data-filter][aria-pressed="true"]')?.focus()
+    journalPage = 1
+    document
+      .querySelectorAll('[data-filter]')
+      .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === d.filter)))
+    renderJournal()
   } else if (d.cohort) {
     cohort = d.cohort === 'original' ? 'original' : 'expanded'
     backtests()
@@ -1878,14 +1977,15 @@ async function refreshFeeds(manual = false, published) {
     if (modelVerified && (firstCheck || refreshModel)) void saveSnapshot('model', remote, target)
     if (marketVerified && (firstCheck || refreshMarket)) void saveSnapshot('market', market, target)
     if (refreshModel || refreshMarket) {
-      const input = $('#query')
+      const inputSelector = page === 'portfolio' ? '#journal-search' : '#query'
+      const input = $(inputSelector)
       const focused = input && document.activeElement === input
       const scroll = $('.watch-rows')?.scrollTop
       if (refreshMarket) marketFeed = market
       mount(refreshModel ? remote : data)
-      if (focused && $('#query')) {
-        $('#query').focus({ preventScroll: true })
-        $('#query').setSelectionRange(input.selectionStart, input.selectionEnd)
+      if (focused && $(inputSelector)) {
+        $(inputSelector).focus({ preventScroll: true })
+        $(inputSelector).setSelectionRange(input.selectionStart, input.selectionEnd)
       }
       if (scroll && $('.watch-rows')) $('.watch-rows').scrollTop = scroll
       if (dlg.open && ['detail', 'quick-quote'].includes(dlg.className)) {

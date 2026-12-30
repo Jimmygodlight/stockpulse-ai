@@ -2,6 +2,7 @@
 // Publications (daily model, movers, rankings and alerts) never consume this feed.
 import { startClock } from './refresh-clock.js'
 import { makeStream } from './stream.js'
+import { validTicker } from './personal-quotes.js'
 import { session } from './session.js'
 import { dateLabel, dollars } from './charts.js'
 
@@ -135,14 +136,16 @@ export function createMonitor({
     if (!info.connected) return 'Closing prices'
     if (!session()?.open) return 'Market closed'
     const socket = stream.status()
-    if (
-      socket === 'receiving' &&
-      subscriptions.some((t) => {
-        const q = feed.quote(t)
-        return q?.stream && Date.now() - q.checked < 90000
-      })
-    )
-      return 'Streaming'
+    if (socket === 'receiving') {
+      const now = Date.now()
+      const active = subscriptions
+        .map((t) => feed.quote(t))
+        .filter((q) => q?.stream && now - q.checked < 90000)
+      // A stream may deliver older trades. Receipt time only proves the
+      // connection is active, not that the quoted trade happened recently.
+      if (active.length)
+        return active.some((q) => now - q.at >= 90000) ? 'Delayed stream' : 'Streaming'
+    }
     if (socket === 'fallback') return 'Stream unavailable · polling'
     if (info.status === 'limit') return 'Quote limit reached'
     if (info.status === 'unavailable') return 'Partial coverage'
@@ -207,15 +210,27 @@ export function createMonitor({
     const summary = info.connected
       ? `Last provider check · ${info.checked ? time(info.checked) : 'Pending'}. ${info.available} requests available this minute.`
       : 'Prices use dated closes. TradingView charts show delayed quotes separately.'
+    let personal = 0
+    const now = Date.now()
+    const open = session(now)?.open
     const lines = symbols
       .map((t) => {
         const r = observed(t)
+        if (r.at) personal++
+        const age = open && r.at ? Math.floor((now - r.at) / 60000) : 0
+        const coverage = info.connected && !validTicker(t) ? ' · Unsupported symbol' : ''
         const error = info.errors[t]
-        return `<button data-intraday="${t}"><b>${t}</b><span>${priceText(r.price)} ${percent(r.move)}</span><small>${r.source} · ${r.at ? dateLabel(r.asof, false) + ' · ' : ''}${r.stamp}${error ? ' · ' + (error === 'limit' ? 'rate limited' : error === 'stale' ? 'stale quote' : 'no quote') : ''}</small></button>`
+        return `<button data-intraday="${t}"><b>${t}</b><span>${priceText(r.price)} ${percent(r.move)}</span><small>${r.source} · ${r.at ? dateLabel(r.asof, false) + ' · ' : ''}${r.stamp}${age ? ' · ' + age + ' min ago' : ''}${coverage}${error ? ' · ' + (error === 'limit' ? 'rate limited' : error === 'stale' ? 'stale quote' : 'no quote') : ''}</small></button>`
       })
       .join('')
+    const daily = symbols.length - personal
     return `<p><b>${label}</b> · ${when}</p><p>${state()} · ${summary}</p>
-    ${info.connected ? '<p>Only supported symbols update during regular trading. Quotes may be delayed. Manual practice prices take priority in Holdings.</p>' : ''}
+    ${
+      info.connected
+        ? `<p><b>Personal quotes · ${personal} of ${symbols.length}</b>${daily ? ' · ' + daily + (daily === 1 ? ' daily close' : ' daily closes') : ''}</p>
+    <p>Updates rotate across supported symbols during regular trading. Quotes may be delayed. Manual practice prices take priority in Holdings.</p>`
+        : ''
+    }
     <div class="source-list">${lines}</div>`
   }
   function statusDialog() {
@@ -264,8 +279,22 @@ export function createMonitor({
       doc.querySelector('#quote-report')?.dataset.connected === 'true'
     )
       statusDialog()
-    if (dialog.open && dialog.classList.contains('monitor-report'))
-      fill(doc.querySelector('#quote-report'), diagnostics())
+    if (dialog.open && dialog.classList.contains('monitor-report')) {
+      const report = doc.querySelector('#quote-report')
+      // A stream can repaint several times a second. Preserve the row a
+      // keyboard user is reading and the list's independent scroll position.
+      const list = report?.querySelector?.('.source-list')
+      const offset = list?.scrollTop
+      const focused = report?.contains?.(doc.activeElement) && doc.activeElement?.dataset.intraday
+      fill(report, diagnostics())
+      if (offset) report.querySelector('.source-list').scrollTop = offset
+      if (focused && !report.contains(doc.activeElement)) {
+        const rows = report.querySelectorAll('[data-intraday]')
+        Array.from(rows)
+          .find((row) => row.dataset.intraday === focused)
+          ?.focus({ preventScroll: true })
+      }
+    }
     redraw()
   }
   function end() {

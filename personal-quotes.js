@@ -63,7 +63,10 @@ function retryDelay(response, at) {
   const value = response.headers?.get?.('retry-after')
   if (!value) return null
   const delay = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - at
-  return Number.isSafeInteger(delay) && delay > 0 ? delay : null
+  // A safe integer can still be too large to render as an ET retry time.
+  return Number.isSafeInteger(delay) && delay > 0 && Number.isFinite(new Date(at + delay).getTime())
+    ? delay
+    : null
 }
 
 export const validTicker = (ticker) =>
