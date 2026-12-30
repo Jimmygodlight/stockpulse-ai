@@ -576,6 +576,66 @@ test('A streamed ticket shows the latest price before review, holds it for 15 se
   el('#fill-practice').onclick({ currentTarget: {} })
   assert.match(html, /Reopen the ticket/)
   assert.equal(saved.length, 1)
+  await order()
+  const choose = feed.choose
+  feed.choose = (...args) => ({ ...choose(...args), stream: false })
+  el('#fill-practice').onclick()
+  assert.match(html, /Price or source changed/)
+  assert.equal(saved.length, 1)
+})
+
+test('The order preview and confirmation show the resulting position without mutating it', (t) => {
+  const { app, state, el } = practice(t)
+  state.saved = [buy]
+  for (const [side, quantity, expected] of [
+    ['buy', 3, 5],
+    ['sell', 1, 1],
+    ['sell', 2, 0],
+  ]) {
+    app.ticket('AAPL', side)
+    el('#shares').value = String(quantity)
+    el('#shares').oninput()
+    const text = 'Shares after trade<b>' + expected + '</b>'
+    assert.ok(el('#ticket-total').innerHTML.includes(text))
+    el('#order').onsubmit({ preventDefault() {} })
+    assert.ok(state.html.includes(text))
+    assert.deepEqual(state.saved, [buy])
+  }
+})
+
+test('History pages show the newest trades first and preserve the complete ledger for exports', (t) => {
+  const { app, state, el } = practice(t)
+  state.saved = Array.from({ length: 52 }, (_, i) => ({
+    ...buy,
+    shares: 1,
+    side: i % 2 ? 'sell' : 'buy',
+    price: 100 + i,
+  }))
+  const original = structuredClone(state.saved)
+  const html = app.dashboard()
+  assert.match(html, /1–25 of 52/)
+  assert.match(html, /\$151\.00[\s\S]*\$127\.00/)
+  assert.doesNotMatch(html, /\$126\.00/)
+  const stop = app.start({ querySelector: el })
+  const older = el('#trades-older'),
+    newer = el('#trades-newer')
+  assert.equal(newer.disabled, true)
+  older.onclick()
+  assert.equal(el('#trade-range').textContent, '26–50 of 52')
+  assert.match(el('#trade-rows').innerHTML, /\$126\.00[\s\S]*\$102\.00/)
+  older.onclick()
+  assert.equal(el('#trade-range').textContent, '51–52 of 52')
+  assert.equal(older.disabled, true)
+  assert.match(el('#trade-rows').innerHTML, /\$101\.00[\s\S]*\$100\.00/)
+  assert.equal(el('#trade-rows').innerHTML.match(/<tr>/g).length, 2)
+  newer.onclick()
+  assert.equal(older.disabled, false)
+  assert.equal(el('#trade-range').textContent, '26–50 of 52')
+  assert.deepEqual(state.saved, original)
+  assert.equal(receiptCSV(ledger(state.saved)).split('\r\n').length, 53)
+  stop()
+  state.saved = state.saved.slice(0, 24)
+  assert.doesNotMatch(app.dashboard(), /id="trades-older"/)
 })
 
 test('Set price previews the selected holding and whole account without changing them', (t) => {

@@ -104,6 +104,8 @@ test('Filter unknown tickers before paging while retaining watchlist order and c
 })
 
 test('Empty and unsupported watchlists do not acquire default quotes', () => {
+  for (const delayed of [false, true])
+    assert.match(intradayPage(true, delayed, {}, []), /Star a stock in search/)
   const empty = { symbols: [], page: 0, count: 1, missing: 0 }
   assert.deepEqual(watchPage([], {}, 3), empty)
   assert.deepEqual(watchPage(['AAPL', 'AAPL', 'SPY'], null), { ...empty, missing: 2 })

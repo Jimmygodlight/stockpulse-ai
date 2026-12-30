@@ -135,6 +135,24 @@ function tile(t, i) {
      <b>${t.ticker}</b>${roomy ? '<small>' + dollars(t.price) + '</small>' : ''}<span>${esc(gain)}</span></button>`
 }
 
+// Cap order is not visual order. Step one pixel past the midpoint of a
+// shared edge, so a key follows the visible geometry on any screen size.
+function nextTile(tiles, index, key) {
+  if (key === 'Home') return 0
+  if (key === 'End') return tiles.length - 1
+  const { left, top, width, height } = tiles[index]
+  let x = left + width / 2,
+    y = top + height / 2
+  if (key === 'ArrowLeft') x = left - 1
+  else if (key === 'ArrowRight') x = left + width + 1
+  else if (key === 'ArrowUp') y = top - 1
+  else if (key === 'ArrowDown') y = top + height + 1
+  else return null
+  return tiles.findIndex(
+    (t) => x >= t.left && x < t.left + t.width && y >= t.top && y < t.top + t.height,
+  )
+}
+
 export function mountHeatmap(root, stocks, asof) {
   const sectors = [...new Set(stocks.filter((s) => s.cap && s.sector).map((s) => s.sector))].sort()
   if (!sectors.includes(sector)) sector = ''
@@ -148,7 +166,7 @@ export function mountHeatmap(root, stocks, asof) {
         .join('')}</div>
     </div>
     <div class="map-info"><span></span><time datetime="${asof}">${dateLabel(asof)} close</time></div>
-    <div class="map-cells"></div><div class="map-scale"></div></section>`
+    <div class="map-cells" role="group" aria-label="Stocks by market cap. Use arrow keys to move between tiles."></div><div class="map-scale"></div></section>`
   const grid = root.querySelector('.map-cells')
   const info = root.querySelector('.map-info span')
   const key = root.querySelector('.map-scale')
@@ -167,10 +185,11 @@ export function mountHeatmap(root, stocks, asof) {
     grid.innerHTML = tiles.length
       ? tiles.map(tile).join('')
       : '<p class="empty">No current closes with market cap and enough price history. Try another period or sector.</p>'
-    if (focused)
-      [...grid.querySelectorAll('button')]
-        .find((b) => b.dataset.stock === focused)
-        ?.focus({ preventScroll: true })
+    if (focused) {
+      const cells = [...grid.querySelectorAll('button')]
+      const selected = cells.find((b) => b.dataset.stock === focused) ?? cells.at(-1)
+      selected?.focus({ preventScroll: true })
+    }
     const capDate = tiles
       .map((t) => t.capAsOf)
       .filter(Boolean)
@@ -188,13 +207,30 @@ export function mountHeatmap(root, stocks, asof) {
     const t = button && tiles[button.dataset.tile]
     if (t)
       info.textContent =
-        t.ticker + ' · ' + dollars(t.price) + ' · $' + capFormat.format(t.cap) + ' · ' + t.name
+        t.ticker +
+        ' · ' +
+        dollars(t.price) +
+        ' · ' +
+        percent(t.move) +
+        ' · $' +
+        capFormat.format(t.cap) +
+        ' · ' +
+        t.name
   }
   const reset = () => {
     info.textContent = summary
   }
   grid.onpointerover = inspect
   grid.onpointerleave = reset
+  grid.onkeydown = (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return
+    const index = Number(e.target.closest('button[data-tile]')?.dataset.tile)
+    if (!tiles?.[index]) return
+    const next = nextTile(tiles, index, e.key)
+    if (next === null) return
+    e.preventDefault()
+    if (next >= 0) grid.querySelectorAll('button')[next]?.focus({ preventScroll: true })
+  }
   grid.addEventListener?.('focusin', inspect)
   grid.addEventListener?.('focusout', reset)
   root.querySelector('.map-top select').onchange = (e) => {

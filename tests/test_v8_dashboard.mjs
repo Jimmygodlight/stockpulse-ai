@@ -1492,3 +1492,105 @@ test('Dismissing, replacing or leaving a quote dialog clears even an unsubmitted
     assert.doesNotMatch(dialog.innerHTML, /unsent-local-test-value/)
   }
 })
+
+test('A stock preview offers a direct link to its permanent page, including from search', async () => {
+  const main = await run('detail-route')
+  click({ action: 'search' })
+  click({ stock: 'AAPL' })
+  const dialog = element('dialog')
+  assert.match(dialog.innerHTML, /href="#stock\/AAPL"[^>]*>Open stock page/)
+  location.hash = '#stock/AAPL'
+  window.onhashchange()
+  assert.equal(dialog.open, false)
+  assert.match(main.innerHTML, /AAPL market snapshot/)
+  click({ stock: 'AAPL' })
+  assert.doesNotMatch(dialog.innerHTML, /href="#stock\/AAPL"/)
+})
+
+test('Screener jumps to the last page and resets when filtering without losing the sort', async () => {
+  await run('screen-jump')
+  screener()
+  const box = element('#table')
+  box.scrollIntoView = () => {}
+  click({ sort: 'ticker' })
+  const size = read('market.json').stocks.length
+  const end = Math.ceil(size / 25)
+  const select = element('#stock-page-number')
+  assert.match(box.innerHTML, /aria-label="Screener page"/)
+  select.value = String(end)
+  select.onchange()
+  assert.equal(tableRows().length, size % 25 || 25)
+  assert.match(box.innerHTML, new RegExp('of ' + size + ' stocks'))
+  assert.match(box.innerHTML, /aria-sort="ascending"/)
+  const before = box.innerHTML
+  select.value = '-1'
+  select.onchange()
+  assert.equal(box.innerHTML, before)
+  element('#query').oninput({ target: { value: 'AAPL' } })
+  assert.equal(tableRows()[0], 'AAPL')
+  assert.doesNotMatch(box.innerHTML, /stock-page-number/)
+})
+
+test('Journal filters by issuer and status, pages repeated decisions, and separates marks from exits', async () => {
+  const main = await run('journal-search', (feed) => {
+    const base = feed.paper.signals[0]
+    feed.paper.signals = Array.from({ length: 28 }, (_, i) => ({
+      ...base,
+      ticker: i < 26 ? 'AAPL' : 'NVDA',
+      status: i === 27 ? 'pending' : i === 26 ? 'closed' : 'open',
+      entryPrice: i === 27 ? null : 121.25,
+      mark: i === 27 ? null : 125.5,
+      pnl: i === 27 ? null : 4,
+      net: i === 27 ? null : 0.033,
+    }))
+  })
+  location.hash = '#portfolio'
+  window.onhashchange()
+  assert.match(main.innerHTML, /Search signal journal/)
+  const table = element('#journal-table')
+  const tickers = () =>
+    Array.from(table.innerHTML.matchAll(/<tr data-stock="([^"]+)"/g), (m) => m[1])
+  assert.equal(tickers().length, 25)
+  assert.match(table.innerHTML, /1–25 of 28 signals/)
+  assert.match(table.innerHTML, /\$121\.25/)
+  assert.match(table.innerHTML, /\$125\.50/)
+  assert.match(table.innerHTML, /\+3\.30%/)
+  table.scrollIntoView = () => {}
+  click({ journalPage: '2' })
+  assert.deepEqual(tickers(), ['AAPL', 'NVDA', 'NVDA'])
+  const search = element('#journal-search')
+  search.value = 'Nvidia'
+  search.oninput()
+  assert.deepEqual(tickers(), ['NVDA', 'NVDA'])
+  click({ filter: 'Closed' })
+  assert.deepEqual(tickers(), ['NVDA'])
+  assert.match(table.innerHTML, /Exit/)
+  click({ filter: 'Open' })
+  assert.match(table.innerHTML, /No matching signals/)
+  search.value = 'Apple'
+  search.oninput()
+  assert.match(table.innerHTML, /1–25 of 26 signals/)
+  assert.match(table.innerHTML, /Mark/)
+  assert.equal(tickers().length, 25)
+})
+
+test('A fee choice compares dollar outcomes without changing the baseline chart', async () => {
+  await run('fees-cash')
+  location.hash = '#backtests'
+  window.onhashchange()
+  const filter = element('#cost-filter')
+  const result = element('#fee-outcome')
+  const price = (value) => value.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+  for (const cohort of ['expanded', 'original']) {
+    click({ cohort })
+    filter.onchange({ target: { value: '20' } })
+    const h = read('history.json')[cohort]
+    const row = h.costs.find((k) => k.bps === 20)
+    const visible = visibleText(result.innerHTML)
+    assert(visible.includes(price(10000 * (1 + row.v6.total_return))))
+    assert(visible.includes(price(10000 * (1 + row.spy))))
+    assert.equal(result.hidden, false)
+    filter.onchange({ target: { value: 'all' } })
+    assert.equal(result.hidden, true)
+  }
+})

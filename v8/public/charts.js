@@ -27,6 +27,12 @@ const small = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 4,
 })
+// A quote can move by less than one cent even above $1. Keep the additional
+// precision on its tag and crosshair, with portfolio balances in cents.
+const quote = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 6,
+})
 export const dollars = (n) => (Number.isFinite(n) ? (Math.abs(n) < 1 ? small : usd).format(n) : '—')
 export function dateLabel(day, withYear = true) {
   const format = { month: 'short', day: 'numeric', timeZone: 'UTC' }
@@ -138,11 +144,20 @@ function draw(el, m) {
   }
   const min = Math.min(...values),
     max = Math.max(...values)
+  const main = series[0],
+    end = main.values.at(-1),
+    color = main.color
+  // Overlays share the price scale and leave the main quote's tag intact.
+  // Two independent performance lines or comparisons do not share a tag.
+  const showTag = series.length === 1 || series.slice(1).every((s) => s.study)
+  const tag = !showTag || !Number.isFinite(end) ? '' : percent ? percentage(end) : quote.format(end)
   const compact = width < 480,
     gutter = compact && !percent ? 63 : 79,
-    w = width - (!percent && max >= 10000 ? 90 : gutter),
+    w = width - Math.max(!percent && max >= 10000 ? 90 : gutter, tag.length * 8 + 15),
     h = height - 34
-  const span = max - min || Math.abs(max) * 0.01 || 1
+  // A nearly flat moving average can differ from the quote only by binary
+  // rounding. Never stretch that noise to the full height of the chart.
+  const span = Math.max(max - min || Math.abs(max) * 0.01 || 1, Math.abs(max) * 1e-9, 0.000004)
   const rough = span / 4,
     power = 10 ** Math.floor(Math.log10(rough))
   const step = power * [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((s) => power * s >= rough)
@@ -156,12 +171,6 @@ function draw(el, m) {
     signDisplay: percent ? 'exceptZero' : 'auto',
     maximumFractionDigits: Math.min(6, Math.max(1, 1 - Math.floor(Math.log10(step)))),
   })
-  const main = series[0],
-    end = main.values.at(-1),
-    color = main.color
-  // Overlays share the price scale and leave the main quote's tag intact.
-  // Two independent performance lines or comparisons do not share a tag.
-  const showTag = series.length === 1 || series.slice(1).every((s) => s.study)
   const labelY = Number.isFinite(end) ? y(end) : -100
   let grid = '',
     art = ''
@@ -258,7 +267,7 @@ function draw(el, m) {
       '" y="' +
       (labelY + 4) +
       '">' +
-      (percent ? percentage(end) : end < 1 ? end.toFixed(4) : end.toFixed(2)) +
+      tag +
       '</text></g>'
   }
   el.innerHTML =
@@ -283,10 +292,20 @@ function draw(el, m) {
   const day = el.querySelector('.axis-day')
   const tip = el.querySelector('.tip'),
     cursor = el.querySelector('.cursor')
-  const ticks = Array.from(el.querySelectorAll('.date-tick'), (node) => {
+  const labels = Array.from(el.querySelectorAll('.date-tick'), (node) => {
     const { x, width } = node.getBBox()
     return { node, start: x, end: x + width }
   })
+  // The first and last labels are edge aligned. On compact charts this
+  // leaves less space for intermediate dates, particularly for minute bars.
+  const ticks = []
+  for (const label of labels) {
+    const overlaps =
+      (ticks.length && label.start < ticks.at(-1).end + 6) ||
+      (label !== labels.at(-1) && label.end + 6 > labels.at(-1).start)
+    label.node.style.visibility = overlaps ? 'hidden' : ''
+    if (!overlaps) ticks.push(label)
+  }
   let idx = dates.length - 1
   function hide() {
     m.selected = undefined
@@ -327,8 +346,10 @@ function draw(el, m) {
     for (const s of series) {
       const row = document.createElement('strong')
       row.style.color = s.color
-      row.textContent =
-        s.name + '   ' + (percent ? percentage(s.values[idx]) : dollars(s.values[idx]))
+      const value = s.values[idx]
+      const price = s === main && showTag && Number.isFinite(value)
+      const label = percent ? percentage(value) : price ? '$' + quote.format(value) : dollars(value)
+      row.textContent = s.name + '   ' + label
       tip.append(row)
     }
     inspection.hidden = false
@@ -368,7 +389,11 @@ function draw(el, m) {
     if (e.pointerType !== 'touch') hide()
   }
   el.onpointercancel = el.onblur = hide
+  el.onfocus = () => {
+    if (inspection.hidden && el.matches?.(':focus-visible')) point(idx)
+  }
   el.onkeydown = (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return
     if (e.key === 'Escape' && !inspection.hidden) {
       e.preventDefault()
       hide()

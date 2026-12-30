@@ -262,3 +262,190 @@ test('Refresh bars sends a new request without remounting and keeps a dated char
   stop()
   assert.equal(button.onclick, null)
 })
+
+test('Quote status distinguishes old trades, closes, and unsupported symbols without spending credits', async (t) => {
+  let now = at
+  t.mock.method(Date, 'now', () => now)
+  const quote = at - 15 * 60000
+  const feed = createFeed({
+    request: async (ticker) => ({
+      ticker,
+      at: quote,
+      asof: '2026-12-23',
+      price: 109,
+      exchange: 'NASDAQ',
+      mic_code: 'XNGS',
+    }),
+  })
+  let report
+  const monitor = createMonitor({
+    feed,
+    doc: { visibilityState: 'visible', querySelector: () => null },
+    win: { navigator: { onLine: true } },
+    selection: () => ({ focus: 'AAPL', extras: ['NVDA', 'LONGER'] }),
+    positions: () => [],
+    getStock: (ticker) => ({ ...stock, ticker }),
+    modal(html) {
+      report = html
+    },
+  })
+  feed.connect('only-a-test-fixture')
+  await feed.load('AAPL')
+  assert.ok(feed.ingest('AAPL', { at: quote, price: 110, exchange: 'NASDAQ', currency: 'USD' }))
+  monitor.statusDialog()
+  assert.match(report, /Personal quotes · 1 of 3/)
+  assert.match(report, /2 daily closes/)
+  assert.match(report, /15 min ago/)
+  assert.match(report, /Unsupported symbol/)
+  assert.equal(feed.info().available, 5)
+  now += 6 * 60000
+  monitor.statusDialog()
+  assert.match(report, /Personal quotes · 0 of 3/)
+  assert.match(report, /3 daily closes/)
+  assert.doesNotMatch(report, /15 min ago|\$110.00/)
+})
+
+test('A slower intraday snapshot cannot roll back a completed chart, while a new session can replace it', async (t) => {
+  let now = at
+  t.mock.method(Date, 'now', () => now)
+  const { minuteChart } = await import('../v8/public/minutes.js')
+  const prev = { window: globalThis.window, document: globalThis.document }
+  t.after(() => Object.assign(globalThis, prev))
+  const listeners = { addEventListener() {}, removeEventListener() {} }
+  globalThis.window = {
+    ...listeners,
+    navigator: { onLine: true },
+    setTimeout: () => 1,
+    clearTimeout() {},
+  }
+  globalThis.document = { ...listeners, visibilityState: 'visible' }
+  const nodes = {}
+  const el = (s) =>
+    s === '.chart' ? null : (nodes[s] ??= { isConnected: true, querySelector: el })
+  let points = [{ at: now - 60000, price: 98 }]
+  const stop = minuteChart('AAPL', {
+    feed: {
+      connected: () => true,
+      bars: async () => points,
+      history: () => [],
+      info: () => ({}),
+    },
+    modal() {},
+    dlg: { open: true, querySelector: el },
+    monitor: { paint() {}, route() {} },
+  })
+  t.after(stop)
+  await new Promise(setImmediate)
+  const initial = el('#minute-result').innerHTML
+  assert.match(initial, /9:59 AM/)
+  points = [{ at: now - 3 * 60000, price: 89 }]
+  await el('#reload-bars').onclick()
+  assert.equal(el('#minute-result').innerHTML, initial)
+  assert.match(el('#minute-check').textContent, /earlier/)
+  now = Date.parse('2026-12-24T14:32:00Z')
+  points = [{ at: now - 60000, price: 98 }]
+  await el('#reload-bars').onclick()
+  assert.match(el('#minute-result').innerHTML, /Dec 24, 2026 · 9:31 AM/)
+})
+
+test('Per-tick status updates preserve keyboard focus and scroll in a long list', async (t) => {
+  t.mock.method(Date, 'now', () => at)
+  const feed = createFeed({
+    request: async (ticker) => ({ ticker, at, asof: '2026-12-23', price: 109 }),
+  })
+  const activeElement = { dataset: { intraday: 'NVDA' } }
+  let position = { scrollTop: 123 },
+    focused
+  const oldList = position
+  const report = {
+    contains: (node) => node === activeElement && position === oldList,
+    dataset: { connected: 'true' },
+    querySelector: (selector) => (selector === '.source-list' ? position : null),
+    querySelectorAll: () =>
+      ['AAPL', 'NVDA'].map((intraday) => ({
+        dataset: { intraday },
+        focus(options) {
+          focused = [intraday, options]
+        },
+      })),
+    set innerHTML(html) {
+      position = { scrollTop: 0 }
+    },
+  }
+  const monitor = createMonitor({
+    feed,
+    win: { navigator: { onLine: true } },
+    doc: {
+      visibilityState: 'visible',
+      activeElement,
+      querySelector: (s) => (s === '#quote-report' ? report : null),
+      querySelectorAll: () => [],
+    },
+    selection: () => ({ focus: 'AAPL', extras: ['NVDA'] }),
+    positions: () => [],
+    getStock: (ticker) => ({ ...stock, ticker }),
+    dialog: { open: true, classList: { contains: (s) => s === 'monitor-report' } },
+    redraw() {},
+  })
+  feed.connect('only-a-test-fixture')
+  await feed.load('NVDA')
+  monitor.paint()
+  assert.equal(position.scrollTop, 123)
+  assert.deepEqual(focused, ['NVDA', { preventScroll: true }])
+})
+
+test('A delayed trade received right now does not imply a current stream', async (t) => {
+  const { QuoteChannel } = await import('../v8/public/quote-channel.js')
+  const prior = { document: globalThis.document, location: globalThis.location }
+  t.after(() => Object.assign(globalThis, prior))
+  t.mock.method(Date, 'now', () => at)
+  globalThis.location = { protocol: 'https:' }
+  globalThis.document = { querySelector: () => ({ content: 'v1' }) }
+  let emit, report
+  t.mock.method(QuoteChannel.prototype, 'subscribe', function () {
+    emit = (payload) => this.onmessage({ data: JSON.stringify(payload) })
+  })
+  const listeners = { addEventListener() {}, removeEventListener() {} }
+  const delayed = at - 15 * 60000
+  const listing = { symbol: 'AAPL', exchange: 'NASDAQ', mic_code: 'XNGS', currency: 'USD' }
+  const feed = createFeed({
+    request: async (ticker) => ({
+      ...listing,
+      ticker,
+      at: delayed,
+      price: 109,
+      asof: '2026-12-23',
+    }),
+  })
+  const monitor = createMonitor({
+    feed,
+    win: { ...listeners, navigator: { onLine: true }, setTimeout: () => 1, clearTimeout() {} },
+    doc: {
+      ...listeners,
+      visibilityState: 'visible',
+      querySelector: () => null,
+      querySelectorAll: () => [],
+    },
+    dialog: { open: false },
+    getStock: () => stock,
+    positions: () => [],
+    selection: () => ({ focus: 'AAPL' }),
+    redraw() {},
+    notify() {},
+    modal(html) {
+      report = html
+    },
+  })
+  feed.connect('only-a-test-fixture')
+  monitor.begin('only-a-test-fixture')
+  t.after(monitor.disconnect)
+  await new Promise(setImmediate)
+  emit({ event: 'subscribe-status', success: [listing] })
+  emit({ event: 'price', ...listing, price: 110, timestamp: delayed / 1000 })
+  monitor.statusDialog()
+  assert.match(report, /Delayed stream/)
+  emit({ event: 'price', ...listing, price: 111, timestamp: at / 1000 })
+  monitor.statusDialog()
+  assert.match(report, /Streaming/)
+  assert.doesNotMatch(report, /Delayed stream/)
+})

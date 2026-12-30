@@ -168,6 +168,65 @@ test('Default charts still report paper balances in dollars', () => {
   clearCharts()
 })
 
+test('Tabbing into a chart announces the latest price, and respects browser navigation shortcuts', () => {
+  const el = canvas()
+  el.matches = (selector) => selector === ':focus-visible'
+  chart(el, dates, [{ name: 'ABC', color: 'blue', values: stock.prices }])
+  el.onfocus()
+  assert.equal(el.day.dateTime, dates.at(-1))
+  assert.match(el.tip.textContent, /\$200\.00/)
+  el.onkeydown({ key: 'ArrowLeft', altKey: true, preventDefault: assert.fail })
+  assert.equal(el.day.dateTime, dates.at(-1))
+  el.inspect('ArrowLeft')
+  assert.equal(el.day.dateTime, dates.at(-2))
+  el.onblur()
+  assert.equal(el.inspection.hidden, true)
+  el.isConnected = false
+  clearCharts()
+})
+
+test('Compact axes hide colliding interior dates even after inspection closes', () => {
+  const el = canvas()
+  const mid = { style: {}, getBBox: () => ({ x: 110, width: 52 }) }
+  el.ticks.splice(1, 0, mid)
+  chart(el, dates, [{ name: 'ABC', color: 'blue', values: stock.prices }])
+  assert.equal(mid.style.visibility, 'hidden')
+  el.inspect('End')
+  el.inspect('Escape')
+  assert.deepEqual(
+    el.ticks.map((tick) => tick.style.visibility),
+    ['', 'hidden', ''],
+  )
+  el.isConnected = false
+  clearCharts()
+})
+
+test('Near-identical study values do not create a false price swing or duplicate axis values', () => {
+  const el = canvas()
+  chart(el, dates, [
+    { name: 'ABC', color: 'blue', values: dates.map(() => 100) },
+    { name: 'SMA', study: 'average', color: 'green', values: dates.map(() => 100 + 1e-14) },
+  ])
+  const paths = [...el.innerHTML.matchAll(/class="trace[^"]*" d="([^"]+)"/g)]
+  assert.equal(paths.length, 2)
+  assert.equal(paths[0][1], paths[1][1])
+  const labels = [...el.innerHTML.matchAll(/<text x="[^"]+" y="[^"]+">([^<]+)</g)].map((m) => m[1])
+  assert.equal(new Set(labels).size, labels.length)
+  assert.doesNotMatch(el.innerHTML, /NaN|Infinity/)
+  el.isConnected = false
+  clearCharts()
+})
+
+test('Small sub-cent moves keep the reported precision on inspection', () => {
+  const el = canvas()
+  chart(el, dates.slice(0, 2), [{ name: 'ABC', color: 'blue', values: [10.001, 10.002] }])
+  assert.match(el.innerHTML, /class="tag".*?>10.002</)
+  assert.match(el.inspect('Home'), /\$10\.001\b/)
+  assert.match(el.inspect('End'), /\$10\.002\b/)
+  el.isConnected = false
+  clearCharts()
+})
+
 test('A single completed minute shows one marker at the selected time', () => {
   const el = canvas()
   const stamp = Date.parse('2026-12-24T14:30:00Z')

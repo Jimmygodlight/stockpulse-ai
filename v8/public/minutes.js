@@ -60,6 +60,7 @@ export function minuteChart(ticker, { feed, modal, dlg, monitor }) {
     busy = false,
     offline = false,
     completedDay,
+    latestBar,
     signature = ''
   async function refresh(force = false) {
     if (busy || stopped || offline) return
@@ -82,14 +83,15 @@ export function minuteChart(ticker, { feed, modal, dlg, monitor }) {
         : 'No completed minutes available for this stock. Check coverage or try TradingView.'
     // Preserve a usable chart during a temporary provider failure, never
     // across a session boundary or after the key has been disconnected.
-    if (
-      !bars.length &&
-      connected &&
-      completedDay &&
-      completedDay === chartSession(Date.now())?.day
-    ) {
-      check.textContent = 'Kept the previous chart. ' + unavailable
-      return
+    if (connected && completedDay && completedDay === chartSession(Date.now())?.day) {
+      // A delayed provider replica can return a shorter snapshot on refresh.
+      // Accept corrections at the same minute but never rewind the plotted cutoff.
+      if (!bars.length || !series || series.dates.at(-1) < latestBar) {
+        check.textContent =
+          'Kept the previous chart. ' +
+          (bars.length && series ? 'The provider returned an earlier cutoff.' : unavailable)
+        return
+      }
     }
     check.textContent = ''
     if (!series) {
@@ -104,6 +106,7 @@ export function minuteChart(ticker, { feed, modal, dlg, monitor }) {
       : 'Observed quotes only · One sample per minute'
     const next = JSON.stringify([series, label, bars.length ? '' : unavailable])
     completedDay = bars.length ? day : null
+    latestBar = dates.at(-1)
     if (force && bars.length)
       check.textContent = next === signature ? 'No newer completed minutes.' : 'Chart updated.'
     if (next === signature) return
