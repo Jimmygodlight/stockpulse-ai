@@ -611,13 +611,15 @@ function pageControls(total, current, journal = false) {
   const first = total ? (current - 1) * rowsPerPage + 1 : 0
   const last = Math.min(total, current * rowsPerPage)
   const kind = journal ? 'journal' : 'stock'
+  const noun = journal ? 'signal' : 'stock'
+  const count = total === 1 ? `1 ${noun}` : `${first}–${last} of ${total} ${noun}s`
   const attr = journal ? 'data-journal-page' : 'data-page'
   const choices =
     pages > 1
       ? `<label class="page-select">Page <select id="${kind}-page-number" aria-label="${journal ? 'Journal' : 'Screener'} page">${Array.from({ length: pages }, (_, i) => `<option value="${i + 1}" ${i + 1 === current ? 'selected' : ''}>${i + 1}</option>`).join('')}</select> of ${pages}</label>`
       : ''
   return `<div class="pager">
-    <span role="status">${first}–${last} of ${total} ${journal ? 'signals' : 'stocks'}</span>
+    <span role="status">${count}</span>
     ${choices}
     <button ${attr}="${current - 1}" ${current === 1 ? 'disabled' : ''}>Previous</button>
     <button ${attr}="${current + 1}" ${current === pages ? 'disabled' : ''}>Next</button>
@@ -977,10 +979,13 @@ function backtests() {
       out.innerHTML = ''
       return
     }
-    const close = (net) => dollars(10000 * (1 + net))
-    const gap = 10000 * (selected.v6.total_return - selected.spy)
+    // Subtract the displayed balances in cents so the dollar gap reconciles.
+    const endingCents = (net) => Math.round(1_000_000 * (1 + net))
+    const strategyCents = endingCents(selected.v6.total_return)
+    const spyCents = endingCents(selected.spy)
+    const gap = (strategyCents - spyCents) / 100
     out.innerHTML = `<p>Ending value of $10,000 at ${fee(selected.bps)} per side</p>
-      <div>${metric('StockPulse', close(selected.v6.total_return))}${metric('SPY', close(selected.spy))}${metric('Gap vs. SPY', `<span class="${tone(gap)}">${gap > 0 ? '+' : ''}${dollars(gap)}</span>`)}</div>`
+      <div>${metric('StockPulse', dollars(strategyCents / 100))}${metric('SPY', dollars(spyCents / 100))}${metric('Gap vs. SPY', `<span class="${tone(gap)}">${gap > 0 ? '+' : ''}${dollars(gap)}</span>`)}</div>`
   }
   showCost()
   $('#cost-filter').onchange = (e) => {
