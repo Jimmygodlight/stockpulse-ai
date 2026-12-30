@@ -1,0 +1,32 @@
+{
+  "version": "8",
+  "policy": "V6 volatility",
+  "asof": "2026-12-16",
+  "seed": "ae868ca6be98d39d3f6eb98499fdc7dc669d3d6f68b0072bfac2ad9558ae200e",
+  "horizon": 40,
+  "bps": 5,
+  "date": "2026-12-29",
+  "previous": "3302a77431faea1e32ab91c9a3cc4ed8a31ddc36efcf069814ac918d83620feb",
+  "captured_at": "2026-12-30T13:14:30.272235+00:00",
+  "v6": [
+    {
+      "ticker": "FTNT",
+      "weight": 0.11939606638014703,
+      "score": 0.609769453281779,
+      "probability": 0.593488575049876
+    },
+    {
+      "ticker": "XOM",
+      "weight": 0.2821352627730369,
+      "score": 0.5975382379923097,
+      "probability": 0.5272699155697462
+    },
+    {
+      "ticker": "KO",
+      "weight": 0.2821352627730369,
+      "score": 0.5518876920396772,
+      "probability": 0.5454094642252912
+    }
+  ],
+  "sha256": "853bf5aaefb2dbb1f2e0a751aa16df41158973e021e51c7a05698bfed7b1ff4e"
+}
