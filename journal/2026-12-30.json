@@ -1,0 +1,32 @@
+{
+  "version": "8",
+  "policy": "V6 volatility",
+  "asof": "2026-12-16",
+  "seed": "ae868ca6be98d39d3f6eb98499fdc7dc669d3d6f68b0072bfac2ad9558ae200e",
+  "horizon": 40,
+  "bps": 5,
+  "date": "2026-12-30",
+  "previous": "853bf5aaefb2dbb1f2e0a751aa16df41158973e021e51c7a05698bfed7b1ff4e",
+  "captured_at": "2026-12-31T13:34:15.191248+00:00",
+  "v6": [
+    {
+      "ticker": "ANET",
+      "weight": 0.05979226115629646,
+      "score": 0.6115897378219767,
+      "probability": 0.5522979957129508
+    },
+    {
+      "ticker": "OKE",
+      "weight": 0.13989951743059603,
+      "score": 0.5588870626580491,
+      "probability": 0.5484591051343122
+    },
+    {
+      "ticker": "FAST",
+      "weight": 0.13989951743059603,
+      "score": 0.5317115961522109,
+      "probability": 0.5237087328129337
+    }
+  ],
+  "sha256": "02df85b7546fd81a64ac7c75c89395f29aaee220f7a8556fd6808674c194c16c"
+}
