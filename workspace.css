@@ -1192,3 +1192,182 @@ footer > span {
     font-size: 1rem;
   }
 }
+
+/* Use the same selection controls across the screener and comparison page. */
+.watch-options .compare-watch,
+.compare-selection,
+.compare-selection button,
+.compare-actions,
+.compare-pickers {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.watch-options .compare-watch {
+  flex: none;
+  gap: 4px;
+  padding-inline: 0;
+  min-height: 32px;
+  color: var(--purple);
+  font-weight: 570;
+}
+.watch-options .compare-watch .icon,
+.compare-selection .icon {
+  width: 16px;
+  height: 16px;
+}
+.watch-options .compare-watch:hover,
+.compare-selection [data-action='clearComparison']:hover {
+  text-decoration: underline;
+}
+.compare-pickers,
+.compare-selection,
+.comparison .heading {
+  flex-wrap: wrap;
+}
+.comparison .heading {
+  margin-block: 18px;
+  gap: 12px;
+}
+.compare-pickers {
+  gap: 14px;
+  justify-content: space-between;
+}
+.compare-pickers .switch button {
+  min-height: 32px;
+}
+.compare-selection {
+  font-size: 0.875rem;
+  color: var(--sub);
+}
+.compare-chip,
+.compare-selection .compare-add {
+  font-weight: 590;
+  font-size: 0.875rem;
+  min-height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px 10px;
+  background: var(--panel);
+  color: var(--text);
+}
+.compare-chip .logo {
+  width: 22px;
+  height: 22px;
+  font-size: 0.58rem;
+}
+.compare-chip .icon {
+  color: var(--muted);
+}
+.compare-selection .compare-add {
+  background: var(--soft);
+  color: var(--purple);
+  border-color: transparent;
+}
+.compare-chip:hover,
+.compare-add:enabled:hover {
+  border-color: var(--purple);
+}
+.comparison :disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+.comparison .caption {
+  padding: 0;
+  margin: 14px 0;
+}
+.compare-empty {
+  margin-top: var(--gap);
+  padding: var(--pad);
+}
+.compare-empty p,
+.compare-share p {
+  color: var(--sub);
+  margin: 10px 0 18px;
+}
+.compare-share {
+  padding: var(--pad);
+}
+#comparison-url {
+  width: 100%;
+  max-width: 100%;
+}
+#compare-tray .compare-selection {
+  margin: 0 var(--pad) 16px;
+}
+#compare-tray .compare-chip {
+  background: var(--soft);
+  border: 0;
+  min-height: 32px;
+  font-size: 0.8125rem;
+}
+#compare-tray .practice-button {
+  margin-left: auto;
+}
+.select-comparison[aria-pressed='true'] {
+  color: var(--purple);
+  background: var(--soft);
+}
+#table [data-compare-toggle] {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  width: 36px;
+  height: 36px;
+}
+#table [data-compare-toggle] + .star {
+  display: inline-flex;
+  vertical-align: middle;
+}
+#table [data-compare-toggle] .icon {
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--muted);
+  border-radius: 5px;
+  color: transparent;
+}
+#table [data-compare-toggle]:hover .icon {
+  border-color: var(--purple);
+}
+#table [data-compare-toggle][aria-pressed='true'] .icon {
+  color: white;
+  background: var(--button);
+  border-color: var(--button);
+}
+#table tr:has([data-compare-toggle][aria-pressed='true']) td {
+  background: var(--soft);
+}
+@media (max-width: 680px) {
+  .compare-pickers .switch {
+    width: 100%;
+  }
+  .compare-pickers .switch button {
+    flex: 1;
+  }
+  .compare-selection {
+    gap: 6px;
+  }
+  .compare-chip,
+  .compare-selection .compare-add {
+    padding-inline: 8px;
+  }
+  .compare-chip .logo {
+    display: none;
+  }
+  .compare-actions .reload,
+  .select-comparison {
+    min-height: 38px;
+  }
+}
+@media (max-width: 1050px) {
+  .watch-options .compare-watch .icon {
+    display: none;
+  }
+}
+.compare-match {
+  color: var(--sub);
+  font-size: 0.875rem;
+  max-width: 45%;
+  text-align: right;
+  flex-shrink: 0;
+}

@@ -8,13 +8,14 @@ import { dateLabel, dollars } from './charts.js'
 import {
   ledger,
   maxBuy,
+  positionCents,
   practiceBackup,
   previewTrade,
   readPracticeBackup,
   receiptCSV,
   startingCash,
   valueAccount,
-} from './practice.js'
+} from './practice.js?v=42'
 import { expectedClose, nextClose } from './freshness.js'
 
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
@@ -42,6 +43,35 @@ const bellTime = new Intl.DateTimeFormat('en-US', {
 })
 const hints = 'Whole shares · 0.05% fee each way · USD'
 const colors = ['var(--purple)', 'var(--blue)', '#25ac92', '#e89c39', '#d06ba2', '#6d93e1']
+const priceMoves = [-20, -10, -5, 5, 10, 20]
+
+function scenarioResult({ equity, positions }, ticker, move) {
+  const unavailable = 'Account value is too large to preview.'
+  if (equity === null) {
+    const missing = positions.filter((p) => p.mark === null)
+    if (!missing.length) return unavailable
+    const names = missing
+      .slice(0, 3)
+      .map((p) => p.ticker)
+      .join(', ')
+    return `Missing prices for ${names}${missing.length > 3 ? ` and ${missing.length - 3} more` : ''}. All holdings need a price to preview account value.`
+  }
+  let projected = equity
+  for (const p of positions) {
+    if (ticker && p.ticker !== ticker) continue
+    const mark = positionCents(p.quote.price, p.shares, 100 + move)
+    if (!Number.isSafeInteger(mark)) return unavailable
+    projected += mark - p.mark
+    if (!Number.isSafeInteger(projected)) return unavailable
+  }
+  const change = projected - equity
+  const impact = equity ? (change > 0 ? '+' : '') + percent(change, equity) : '—'
+  return `<div class="balances"><div>Current value<strong>${money(equity)}</strong></div>
+    <div>Scenario value<strong>${money(projected)}</strong></div>
+    <div>Dollar change<strong>${pnl(change)}</strong></div>
+    <div>Account impact<strong>${impact}</strong></div></div>`
+}
+
 function allocation(cash, values) {
   if (!values.equity) return ''
   const holdings = [...values.positions].sort((a, b) => b.mark - a.mark)
@@ -183,10 +213,12 @@ export function createPractice({
       ? 'Twelve Data · Updates up to five holdings a minute while visible. Quotes may be delayed.'
       : 'Market closed · Automatic updates resume at the next regular US session.'
   }
+  let currentValue
   function values(book) {
     const byTicker = quotes()
     const marks = Object.fromEntries([...book.holdings.keys()].map((t) => [t, selected(t)]))
     const value = valueAccount(book, marks, expectedClose())
+    currentValue = value
     const { equity, positions } = value
     const status = closingStatus()
     const rows = positions
@@ -231,6 +263,69 @@ export function createPractice({
     ${positions.some((p) => p.quote?.kind === 'manual') ? '<p class="practice-warning hold-warning">Manual prices override automatic updates. Choose Set price → Clear manual price to resume them.</p>' : ''}
     ${positions.some((p) => p.stale) ? '<p class="practice-warning hold-warning">Saved closes and last fills may be out of date. Missing prices leave totals blank.</p>' : ''}
     ${portfolio}</section>`
+  }
+  // The controls live outside the frequently replaced holdings table. Only
+  // their result changes on ticks, so even an open select stays usable.
+  let scenarioTicker = '',
+    scenarioMove = -10,
+    scenarioOpen = false,
+    scenarioFocus,
+    scenarioOutput
+  function scenario() {
+    const { positions } = currentValue
+    if (!positions.some((p) => p.ticker === scenarioTicker)) scenarioTicker = ''
+    if (!positions.length) {
+      scenarioOpen = false
+      scenarioMove = -10
+      return ''
+    }
+    const options = positions.map(
+      ({ ticker }) => `<option${ticker === scenarioTicker ? ' selected' : ''}>${ticker}</option>`,
+    )
+    const presets = priceMoves.map(
+      (n) =>
+        `<label><input type="radio" name="scenario-move" id="scenario-move-${n}" value="${n}"${n === scenarioMove ? ' checked' : ''}><span>${n > 0 ? '+' : ''}${n}%</span></label>`,
+    )
+    return `<details class="card practice-scenario"${scenarioOpen ? ' open' : ''}>
+      <summary id="scenario-summary">What if prices change?</summary>
+      <div class="scenario-body">
+        <div class="scenario-controls">
+          <label>Apply to<select id="scenario-ticker"><option value="">All holdings</option>${options.join('')}</select></label>
+          <fieldset><legend>Price change</legend><div>${presets.join('')}</div></fieldset>
+        </div>
+        <div id="scenario-result" role="status" aria-atomic="true">${scenarioResult(currentValue, scenarioTicker, scenarioMove)}</div>
+      </div>
+      <p>Hypothetical only. We use the prices above and keep cash fixed. Your practice account stays unchanged.</p>
+    </details>`
+  }
+  function updateScenario() {
+    if (!scenarioOutput) return
+    const html = scenarioResult(currentValue, scenarioTicker, scenarioMove)
+    if (scenarioOutput.innerHTML !== html) scenarioOutput.innerHTML = html
+  }
+  function bindScenario(root) {
+    const details = root.querySelector('.practice-scenario')
+    if (!details) return
+    scenarioOutput = root.querySelector('#scenario-result')
+    details.onchange = ({ target }) => {
+      if (target.id === 'scenario-ticker') scenarioTicker = target.value
+      else if (target.name === 'scenario-move' && priceMoves.includes(Number(target.value)))
+        scenarioMove = Number(target.value)
+      else return
+      updateScenario()
+    }
+    if (scenarioFocus) root.querySelector('#' + scenarioFocus)?.focus({ preventScroll: true })
+    return () => {
+      scenarioOutput = null
+      scenarioOpen = details.open
+      // Restore focus only when the page is immediately rebuilt for new closes.
+      if (details.contains?.(document.activeElement)) {
+        scenarioFocus = document.activeElement.id
+        queueMicrotask(() => {
+          scenarioFocus = null
+        })
+      }
+    }
   }
   // Only format the visible rows, even after restoring a large trade history.
   // The receipt order stays chronological for replay and export.
@@ -303,6 +398,7 @@ export function createPractice({
             : ''
       }
       <div id="practice-values">${values(book)}</div>
+      ${scenario()}
       ${book.holdings.size ? holdingsBoard() : ''}
       ${log}
       <div class="practice-foot"><span>Started with ${money(startingCash)}. ${hints}. Average cost includes purchase fees. Open values use the prices above before exit fees. No dividends, split adjustments to share counts or real orders. <a href="#portfolio">View the separate model portfolio</a></span>
@@ -317,6 +413,7 @@ export function createPractice({
     const book = account()
     if (!book) return
     const html = values(book)
+    updateScenario()
     if (lastPaint === html) return
     lastPaint = html
     const scroll = panel.querySelector('.scroll')?.scrollLeft
@@ -335,10 +432,12 @@ export function createPractice({
     const book = account()
     if (book) bindHistory(root, book.trades)
     const holdings = [...(book?.holdings.keys() || [])]
+    const stopScenario = holdings.length ? bindScenario(root) : null
     const stop = holdings.length
       ? mountIntraday(root.querySelector('.holdings-board'), { holdings })
       : null
     return () => {
+      stopScenario?.()
       stop?.()
       panel = null
     }
