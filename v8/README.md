@@ -28,6 +28,16 @@ V8 brings the existing V6 paper strategy and V7 benchmark research into a single
 
 Use the arrow keys on a focused chart to inspect a price and date, or on the heatmap to move between neighboring stocks. Choose **Home** or **End** to jump to the first or last point or tile.
 
+### Compare up to five stocks with SPY
+
+[Open a three-stock comparison](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#compare/3M/AAPL,MSFT,NVDA) or choose **Compare stocks** in the screener. Select tickers across pages and filters, then choose **Compare with SPY**. From the watchlist, **Compare** opens the first five stocks, skipping SPY because it is always included. The 1D watchlist opens a week of history. You can also start from an individual stock page.
+
+**Add stock** shows the return for your selected period or flags missing history. All series use the same SPY dates. The six periods cover 1, 5, 21, 63, 126 or 252 trading sessions. The 1D comparison uses two consecutive daily closes. A missing close anywhere in that window leaves the stock off the chart. Shorten the period to check for more coverage.
+
+The chart rebases each series to zero at the first close. The table shows the last matched close, the cumulative return, the difference from SPY in percentage points and the worst drop from any previous closing high in the window. These figures use published price histories, which can differ in their treatment of dividends and splits. They exclude transaction costs.
+
+**Copy link** includes the selected symbols and period. They can appear in your browser history. Opening a link uses the latest available prices. **Export CSV** preserves each day's cumulative change from the first date, in percent, and leaves unavailable series blank.
+
 ## Personal practice account
 
 You start with **$10,000 in virtual USD**. You can trade without a key, including outside market hours. The [paper portfolio](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio) follows the model separately.
@@ -36,6 +46,10 @@ You start with **$10,000 in virtual USD**. You can trade without a key, includin
 2. Check the price and its date. If the latest daily file is late, explicitly accept the saved close or choose **Use my price**. Enter whole shares, review the fee, cash and shares remaining, then confirm. Review again if the balance or price source changes, including a switch from streaming to minute quotes.
 3. In **Practice → Holdings**, open a ticker’s chart, buy more, sell or choose **Set price** to recalculate your position and P&L. Manual prices override automatic prices in this tab until cleared, superseded by a newer close or the New York day ends. Use **Set price → Clear manual price** to resume updates.
 4. Trade history starts with the newest 25 trades. Use **Older** and **Newer** to move between pages. **Export CSV** includes every trade.
+
+### Preview a price change
+
+With a practice holding open, expand **What if prices change?** below Holdings. Apply a 5%, 10% or 20% rise or fall to one position or to all holdings. The preview adjusts each current price before rounding the position to cents. Other positions and cash stay fixed. It recalculates when the underlying prices update. No trade, fee or manual price is created. Missing prices prevent a complete preview.
 
 ### Back up or restore
 
@@ -148,9 +162,10 @@ Use an isolated browser profile with disposable data. Test the hosted build, the
 | Area | What to verify |
 | --- | --- |
 | Forecasts and stocks | Open a watchlist row and follow its stock link in another tab. Change periods and theme, inspect prices, apply studies, compare two stocks, then return. Check that a symbol missing from the bundled snapshot reappears when the current feed arrives. |
+| Comparisons | Choose stocks on two screener pages, change periods, use Enter to add one stock and check the chart against SPY. Verify the copy link excludes query parameters and the CSV contains matching dates. Check a stock with incomplete history. |
 | Intraday | Verify there are no TradingView frames before opting in. Enable each display separately and check that turning it off removes its frames. Switch between the last close and delayed tables. Page through a long watchlist, open a stock and retry its chart. Block the provider in the test environment and confirm the dated close stays available with the practice controls. |
 | Screener and alerts | Search for GOOG, sort the matches both ways and verify CSV order. Save, load and remove a filtered screen. Edit an alert in a second tab and check that an outdated form cannot overwrite it. |
-| Practice | Use simulated quotes to buy, mark and sell. Check shares, fees, cash and history. Export a backup, cancel a restore, then restore in a disposable profile. Confirm unreadable storage blocks new trades until recovery. |
+| Practice | Use simulated quotes to buy, mark and sell. Check shares, fees, cash and history. Change a single holding in the scenario preview and verify that the real practice balances and receipts remain unchanged. Export a backup, cancel a restore, then restore in a disposable profile. Confirm unreadable storage blocks new trades until recovery. |
 | Portfolio and backtests | Filter the journal and inspect its export. Change the historical universe and cost assumptions. Simulate a failed history request, restore access and retry without leaving the page. |
 
 A local test can verify fallback behavior and the request to start a download. Confirm provider availability and saved file contents separately. A delayed chart does not supply a practice fill.

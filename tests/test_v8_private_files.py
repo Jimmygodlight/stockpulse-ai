@@ -24,6 +24,7 @@ FORBIDDEN = (
     "stockpulse-practice*.json",
     "stockpulse-practice*.csv",
     "stockpulse-screen-*.csv",
+    "stockpulse-comparison-*.csv",
 )
 
 

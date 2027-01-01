@@ -149,7 +149,7 @@
 }
 .watch-row:has(.price small) {
   grid-template-columns: minmax(0, 1fr) minmax(50px, 22%) minmax(90px, auto);
-  min-height: 78px;
+  min-height: 70px;
 }
 .monitor-report .source-list {
   max-height: 40vh;

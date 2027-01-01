@@ -283,8 +283,10 @@ test('Search arrows move between results and return to the input without picking
   arrow('ArrowUp', a)
   input.onkeydown({ key: 'Enter', isComposing: true })
   assert.deepEqual(events, ['first', 'second', 'first', 'input'])
-  input.onkeydown({ key: 'Enter' })
-  assert.equal(events.at(-1), 'open')
+  // Without preventDefault Chromium also activates the newly focused
+  // button, undoing the selection when it is a comparison chip.
+  input.onkeydown({ key: 'Enter', preventDefault: () => events.push('prevent') })
+  assert.deepEqual(events.slice(-2), ['prevent', 'open'])
 })
 
 test('New companies are searchable by name, ticker and alias in both search views', async () => {
@@ -1597,5 +1599,79 @@ test('A fee choice compares dollar outcomes without changing the baseline chart'
     assert.equal(result.hidden, false)
     filter.onchange({ target: { value: 'all' } })
     assert.equal(result.hidden, true)
+  }
+})
+
+test('Watchlist comparison uses a dated window, a fixed SPY and only confirmed ticker links', async () => {
+  const main = await run('compare-watch')
+  assert.match(main.innerHTML, /data-action="compareWatch"/)
+  click({ action: 'compareWatch' })
+  assert.equal(location.hash, '#compare/1W/AAPL,NVDA,TSLA,META,GOOGL')
+  window.onhashchange()
+  assert.match(main.innerHTML, /Compare stocks/)
+  assert.match(main.innerHTML, /Worst drawdown/)
+  assert.match(main.innerHTML, /#stock\/SPY/)
+  assert.match(main.innerHTML, /data-action="addComparison" disabled/)
+  location.hash = '#compare/1M/AAPL,UNKNOWN'
+  window.onhashchange()
+  assert.match(main.innerHTML, /#stock\/AAPL/)
+  assert.match(main.innerHTML, /UNKNOWN is unavailable/)
+  assert.doesNotMatch(main.innerHTML, /#stock\/UNKNOWN/)
+  click({ action: 'addComparison' })
+  assert.doesNotMatch(element('.results').innerHTML, /data-add-compare="(?:AAPL|SPY)"/)
+  assert.match(element('.results').innerHTML, /data-add-compare="NVDA"/)
+  location.hash = '#compare/1M/AAPL,<b>bad'
+  window.onhashchange()
+  assert.doesNotMatch(main.innerHTML, /<b>bad/)
+  assert.match(main.innerHTML, /Market overview/)
+})
+
+test('Screener multi-select survives filters, caps at five and excludes SPY', async () => {
+  await run('compare-screen')
+  screener()
+  click({ action: 'selectComparison' })
+  const tray = () => element('#compare-tray').innerHTML
+  for (const ticker of ['NVDA', 'AAPL', 'AMD', 'TSLA', 'META', 'AMZN', 'SPY']) {
+    element('#query').oninput({ target: { value: ticker } })
+    click({ compareToggle: ticker })
+  }
+  assert.match(tray(), /#compare\/1W\/NVDA,AAPL,AMD,TSLA,META"/)
+  assert.doesNotMatch(tray(), /AMZN|SPY,/)
+  click({ compareToggle: 'NVDA' })
+  assert.match(tray(), /#compare\/1W\/AAPL,AMD,TSLA,META"/)
+  click({ action: 'clearComparison' })
+  assert.doesNotMatch(tray(), /#compare\//)
+})
+
+test('Editing a shared chart keeps the window, updates the link and handles empty selections', async () => {
+  const main = await run('edit-comparison')
+  const previousHistory = window.history
+  window.history = {
+    replaceState(_state, _title, hash) {
+      location.hash = hash
+    },
+  }
+  try {
+    location.hash = '#compare/1W/AMD,NVDA'
+    window.onhashchange()
+    click({ comparePeriod: '1Y' })
+    assert.equal(location.hash, '#compare/1Y/AMD,NVDA')
+    click({ compareRemove: 'AMD' })
+    click({ action: 'addComparison' })
+    element('#find').value = 'AAPL'
+    element('#find').oninput()
+    assert.match(element('.results').innerHTML, /data-add-compare="AAPL".*compare-match">1Y/)
+    click({ addCompare: 'AAPL' })
+    assert.equal(element('dialog').open, false)
+    assert.equal(location.hash, '#compare/1Y/NVDA,AAPL')
+    click({ compareRemove: 'AAPL' })
+    click({ compareRemove: 'NVDA' })
+    assert.equal(location.hash, '#compare/1Y')
+    assert.match(main.innerHTML, /Use watchlist/)
+    assert.doesNotMatch(main.innerHTML, /cmp-chart/)
+    click({ action: 'compareWatch' })
+    assert.equal(location.hash, '#compare/1Y/AAPL,NVDA,TSLA,META,GOOGL')
+  } finally {
+    window.history = previousHistory
   }
 })

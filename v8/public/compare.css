@@ -1,0 +1,220 @@
+.cmp-results {
+  container-type: inline-size;
+  margin-top: var(--gap);
+  overflow-wrap: anywhere;
+}
+.cmp-title,
+.cmp-legend,
+.cmp-legend li,
+.cmp-stock {
+  display: flex;
+  align-items: center;
+}
+.cmp-title {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: var(--pad) var(--pad) 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.cmp-title h2 {
+  color: var(--text);
+}
+.cmp-legend {
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  margin: 14px var(--pad) 0;
+  list-style: none;
+  padding: 0;
+  font-size: 0.9rem;
+}
+.cmp-legend li,
+.cmp-stock {
+  gap: 9px;
+}
+.cmp-legend span {
+  color: var(--sub);
+  font-weight: 510;
+}
+.cmp-legend b {
+  font-weight: 600;
+}
+.cmp-marker {
+  width: 18px;
+  flex: none;
+  border-top: 3px solid var(--cmp-ink);
+  border-radius: 2px;
+}
+.cmp-legend li:last-child .cmp-marker,
+.cmp-table tr:last-child .cmp-marker {
+  border: none;
+  height: 2px;
+  background: repeating-linear-gradient(to right, var(--cmp-ink) 0 5px, transparent 5px 8px);
+}
+.cmp-chart {
+  margin: var(--gap) var(--pad);
+  height: clamp(250px, 28vw, 340px);
+}
+.cmp-chart .trace:last-child {
+  stroke-dasharray: 6 5;
+  stroke-width: 1.8;
+}
+.cmp-chart .tip strong {
+  white-space: pre-wrap;
+}
+.cmp-message,
+.cmp-note {
+  color: var(--sub);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.cmp-message {
+  margin: 16px var(--pad) var(--pad);
+}
+.cmp-note {
+  padding: 16px var(--pad);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.825rem;
+}
+.cmp-table {
+  white-space: normal;
+}
+.cmp-table td span {
+  display: none;
+}
+.cmp-table tbody th {
+  background: none;
+  font-size: inherit;
+}
+.cmp-stock a {
+  display: inline-block;
+  color: var(--purple);
+  font-weight: 620;
+  line-height: 1.7;
+}
+.cmp-stock a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cmp-stock small {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 430;
+  color: var(--muted);
+  max-width: 24ch;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.cmp-gap {
+  display: inline-block;
+  font-weight: 610;
+  padding: 3px 8px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border-radius: 6px;
+}
+.cmp-gap.up {
+  color: color-mix(in srgb, var(--green) 90%, var(--text));
+}
+.cmp-incomplete,
+.cmp-table tbody tr:last-child td:nth-child(4) {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+@container (42rem < width <= 55rem) {
+  .cmp-table th,
+  .cmp-table td {
+    padding-inline: 10px;
+  }
+  .cmp-table :is(th, td):first-child {
+    padding-left: var(--pad);
+  }
+  .cmp-table :is(th, td):last-child {
+    padding-right: var(--pad);
+  }
+  .cmp-stock small {
+    max-width: 15ch;
+  }
+}
+@container (max-width: 42rem) {
+  .cmp-table,
+  .cmp-table tbody {
+    display: block;
+  }
+  .cmp-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .cmp-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: center;
+    gap: 12px 8px;
+    padding: 14px var(--pad);
+    border-top: 1px solid var(--line);
+  }
+  .cmp-table tbody :is(th, td) {
+    padding: 0;
+    border: none;
+  }
+  .cmp-table th {
+    grid-column: span 2;
+  }
+  .cmp-stock div {
+    min-width: 0;
+  }
+  .cmp-stock small {
+    max-width: 100%;
+  }
+  .cmp-table td span {
+    display: block;
+    color: var(--muted);
+    font-weight: 440;
+    font-size: 0.78rem;
+    margin-bottom: 3px;
+  }
+  .cmp-table td:nth-child(3) {
+    text-align: left;
+  }
+  .cmp-table td:nth-child(4) {
+    text-align: center;
+  }
+  .cmp-table .cmp-incomplete {
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+  .cmp-gap {
+    padding: 0;
+    background: none;
+  }
+}
+@container (max-width: 30rem) {
+  .cmp-legend {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px 18px;
+    font-size: 0.825rem;
+  }
+  .cmp-legend li {
+    gap: 6px;
+  }
+  .cmp-legend .cmp-wide {
+    grid-column: 1 / -1;
+  }
+  .cmp-legend b {
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+  .cmp-marker {
+    width: 12px;
+  }
+  .cmp-table {
+    font-size: 0.85rem;
+  }
+}
