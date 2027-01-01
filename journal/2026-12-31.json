@@ -1,0 +1,32 @@
+{
+  "version": "8",
+  "policy": "V6 volatility",
+  "asof": "2026-12-16",
+  "seed": "ae868ca6be98d39d3f6eb98499fdc7dc669d3d6f68b0072bfac2ad9558ae200e",
+  "horizon": 40,
+  "bps": 5,
+  "date": "2026-12-31",
+  "previous": "02df85b7546fd81a64ac7c75c89395f29aaee220f7a8556fd6808674c194c16c",
+  "captured_at": "2027-01-01T14:02:51.071252+00:00",
+  "v6": [
+    {
+      "ticker": "PSX",
+      "weight": 0.12141815131586423,
+      "score": 0.7714499751006036,
+      "probability": 0.5436123743357512
+    },
+    {
+      "ticker": "SN",
+      "weight": 0.10250027808619855,
+      "score": 0.7146735245584763,
+      "probability": 0.5580374234408381
+    },
+    {
+      "ticker": "WELL",
+      "weight": 0.14013029205023417,
+      "score": 0.6741326176432783,
+      "probability": 0.5379161584487266
+    }
+  ],
+  "sha256": "9f0cf72e4c63a901ec33c683467ad72f518ba7366d529970dbdb8e98fc4c9cef"
+}
