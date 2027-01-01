@@ -58,19 +58,22 @@ function validTimes(order, previous) {
 }
 // Calculate from the decimal quote so a half cent such as 1.005 rounds up.
 // Rounding takes place once per amount, after multiplying by share count.
-function cents(price, shares) {
+// The scenario view supplies an integer percentage of the original quote.
+// Apply it before rounding, with the same precision as an ordinary position.
+export function positionCents(price, shares, percent = 100) {
+  if (!Number.isSafeInteger(percent) || percent < 0) return null
   if (!validPrice(price) || !Number.isSafeInteger(shares) || shares <= 0) return null
   const [number, exponent = '0'] = String(price).split('e')
   const [integer, fraction = ''] = number.split('.')
-  const shift = Number(exponent) + 2 - fraction.length
-  const amount = BigInt(integer + fraction) * BigInt(shares)
+  const shift = Number(exponent) - fraction.length
+  const amount = BigInt(integer + fraction) * BigInt(shares) * BigInt(percent)
   const divisor = 10n ** BigInt(Math.abs(shift))
   const rounded = Number(shift >= 0 ? amount * divisor : (amount + divisor / 2n) / divisor)
   return Number.isSafeInteger(rounded) ? rounded : null
 }
 export function cost(price, shares) {
   if (!Number.isSafeInteger(shares) || shares > shareLimit) return null
-  const gross = cents(price, shares)
+  const gross = positionCents(price, shares)
   if (!Number.isSafeInteger(gross) || gross < 1) return null
   return { gross, fee: Math.round(gross / 2000) }
 }
@@ -262,7 +265,7 @@ export function valueAccount(account, quotes, target) {
   for (const trade of account.trades) latest.set(trade.ticker, trade)
   for (const [name, holding] of account.holdings) {
     const quote = positionQuote(latest.get(name), quotes[name])
-    const mark = quote ? cents(quote.price, holding.shares) : null
+    const mark = quote ? positionCents(quote.price, holding.shares) : null
     positions.push({
       ticker: name,
       ...holding,

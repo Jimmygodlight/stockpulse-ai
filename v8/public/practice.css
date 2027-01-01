@@ -82,6 +82,106 @@
 .holdings-board {
   margin-top: var(--gap);
 }
+.practice-scenario {
+  margin-top: var(--gap);
+  padding-inline: var(--pad);
+  font-size: 0.875rem;
+  color: var(--sub);
+}
+.practice-scenario summary {
+  padding: 16px 0;
+  font-size: 1rem;
+  color: var(--text);
+}
+.practice-scenario summary:focus-visible,
+.scenario-controls input:focus-visible + span {
+  outline: 2px solid var(--purple);
+  outline-offset: 2px;
+}
+.practice-scenario summary:focus-visible {
+  outline-offset: -2px;
+}
+.scenario-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 32rem), 1fr));
+  align-items: center;
+  gap: var(--gap);
+}
+.scenario-controls {
+  display: grid;
+  grid-template-columns: minmax(9.5rem, 1fr) 2.5fr;
+  gap: 12px;
+}
+.scenario-controls :is(fieldset, legend) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.scenario-controls fieldset div {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+.scenario-controls fieldset label {
+  position: relative;
+}
+.scenario-controls input {
+  position: absolute;
+  inset: 6px 0 0;
+  width: 100%;
+  height: 42px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.scenario-controls :is(span, select) {
+  display: block;
+  margin-top: 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--text);
+  font-weight: 550;
+  text-align: center;
+  line-height: 40px;
+  height: 42px;
+  cursor: pointer;
+}
+.scenario-controls select {
+  appearance: auto;
+  padding-inline: 10px;
+  font-size: 1rem;
+  text-align: left;
+}
+.scenario-controls label:hover span,
+.scenario-controls input:checked + span {
+  border-color: var(--purple);
+}
+.scenario-controls input:checked + span {
+  color: var(--purple);
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.practice-scenario .balances {
+  border: 0;
+  padding: 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.practice-scenario p {
+  margin: 14px 0 18px;
+}
+@media (max-width: 600px) {
+  .scenario-controls {
+    grid-template-columns: 1fr;
+  }
+  .scenario-controls fieldset div {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .practice-scenario .balances {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .trade-pages {
   display: flex;
   flex-wrap: wrap;

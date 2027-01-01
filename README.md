@@ -12,6 +12,7 @@
   <a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview"><strong>Forecasts</strong></a> ·
   <a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday">Intraday</a> ·
   <a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/#screener">Screener</a> ·
+  <a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/#compare/3M/AAPL,MSFT,NVDA">Compare stocks</a> ·
   <a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio">Paper portfolio</a> ·
   <a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/#practice">Practice</a> ·
   <a href="https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests">Backtests</a>
@@ -23,12 +24,13 @@
 
 | Explore | Try it |
 | :--- | :--- |
+| [Compare Apple, Microsoft and Nvidia](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#compare/3M/AAPL,MSFT,NVDA) | Compare up to five stocks with SPY on the same trading dates. Inspect returns, the gap to SPY and the largest drop from a previous high. Share the chart or export daily returns. |
 | [Market heatmap](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Under **Market overview**, choose **Heatmap**. Filter by sector and switch between a day, week or month. Use the arrow keys to move between tiles and Enter to open a company. Tile size reflects market cap. |
 | [Interactive charts](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Add moving averages and Bollinger bands. Hover or tap to read the price and indicators for a date. Use **Compare** to check performance against SPY or another stock. |
 | [Stock screener](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#screener) | Search 5,000+ US listings. Open **Saved** for three starter screens, combine eight filters and export all matches as CSV. |
 | [Watchlist and alerts](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Press `/` to find a stock and star it. Open any row for a shareable [stock page](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#stock/NVDA) with prices, charts, alerts and practice trading. Back returns to your list. |
 | [Intraday](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#intraday) | Switch between **Last close** and **Delayed tables**. Choose a ticker in the quote strip on any page to open its 1D chart or start a virtual trade. |
-| [Practice account](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#practice) | Review the price, fee, remaining cash and resulting share count before confirming a trade. Track profit or loss, try **Set price** or **Connect quotes**, and use **Back up or restore** to move simulated trades between browsers. |
+| [Practice account](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#practice) | Review the price, fee, remaining cash and resulting share count before confirming a trade. Open **What if prices change?** under your holdings to see how a 5%, 10% or 20% move would affect your balance. Cash and trades stay unchanged. |
 | [Daily picks](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#overview) | Open **Why this signal?** to see the ranking factors, estimated return after costs and chance of a gain over 40 trading sessions. **Risk, costs & evidence** explains the illustrative range. |
 | [Paper portfolio](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#portfolio) · [Backtests](https://stockpulse-v8.elated-basil-3696.chatgpt.site/#backtests) | Search the model journal by ticker or company and compare entry prices with the latest marks and exits. Compare its historical returns and drawdowns with SPY over the same dates. |
 

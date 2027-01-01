@@ -1,4 +1,14 @@
-import { requestDownload } from './download.js'
+import { requestDownload } from './download.js?v=42'
+import { compareCloses } from './comparison.js'
+import { comparisonView } from './compare-view.js'
+import {
+  compareLimit,
+  comparePeriods,
+  comparisonHash,
+  comparisonRoute,
+  comparisonLink,
+  comparisonCSV,
+} from './compare-tools.js'
 import { readJson, validHistory, validModel } from './feed-validation.js'
 import { accepted, filingNotice, savedSnapshots, saveSnapshot } from './snapshots.js'
 import { session } from './session.js'
@@ -6,7 +16,7 @@ import { startClock } from './refresh-clock.js'
 import { minuteChart } from './minutes.js'
 import { createFeed } from './practice-feed.js'
 import { createMonitor, leaders } from './monitor.js'
-import { createPractice, practiceStorageKey } from './practice-view.js'
+import { createPractice, practiceStorageKey } from './practice-view.js?v=42'
 import { createAlerts } from './alerts.js'
 import { mountScreens, passesLimits } from './screens.js'
 import { studyControls, studySeries, toggleStudy } from './studies.js'
@@ -26,6 +36,7 @@ const views = {
   overview: 'Stock forecasts',
   intraday: 'Intraday market',
   screener: 'Stock screener',
+  compare: 'Compare stocks',
   portfolio: 'Paper portfolio',
   practice: 'Practice account',
   backtests: 'Backtests',
@@ -515,7 +526,7 @@ function watchlist() {
   const trend = watchRange === '1D' ? '1M' : watchRange
   const sessions = periods[trend]
   return `<div class="card-head"><h2>Watchlist</h2><span class="watch-note">${trend} trend · ${dateLabel(asof, false)} close</span>${action('manage', 'Edit watchlist', 'plus')}</div>
-  <div class="watch-options"><span>Change</span><div class="switch" role="group" aria-label="Watchlist price change">${['1D', '1W', '1M', '3M', '1Y'].map((k) => `<button data-watch-range="${k}" aria-pressed="${watchRange === k}">${k}</button>`).join('')}</div></div>
+  <div class="watch-options"><button class="compare-watch" data-action="compareWatch" aria-label="Compare watchlist" title="Compare up to five stocks with SPY · ${watchRange === '1D' ? '1W' : watchRange} closes">${ic('chart-line')}Compare</button><div class="switch" role="group" aria-label="Watchlist price change">${['1D', '1W', '1M', '3M', '1Y'].map((k) => `<button data-watch-range="${k}" aria-pressed="${watchRange === k}">${k}</button>`).join('')}</div></div>
   <div class="watch-rows">${
     watch
       .map((t) => {
@@ -648,14 +659,127 @@ function movePage(number, focus, journal = false) {
   if (focus) $(id + ' tbody button[data-stock]')?.focus({ preventScroll: true })
 }
 
+let selectingStocks = false
+let selectedStocks = []
+let compared, comparedData
+
+function compareTray() {
+  $('#compare-tray').innerHTML = selectingStocks
+    ? `<div class="compare-selection">
+      <span role="status">${selectedStocks.length ? selectedStocks.length + ' of ' + compareLimit + ' selected' : 'Choose up to five stocks across pages'}</span>
+      ${selectedStocks.map((t) => `<button class="compare-chip" data-compare-toggle="${t}" aria-label="Remove ${t} from selection">${t}${ic('x')}</button>`).join('')}
+      ${
+        selectedStocks.length
+          ? `<button data-action="clearComparison">Clear</button>
+      <a class="practice-button" href="${comparisonHash(selectedStocks)}">Compare with SPY</a>`
+          : ''
+      }
+    </div>`
+    : ''
+}
+function toggleComparison(t) {
+  if (!selectingStocks || page !== 'screener' || t === 'SPY') return
+  if (selectedStocks.includes(t)) selectedStocks = selectedStocks.filter((item) => item !== t)
+  else if (!Object.hasOwn(byTicker, t)) return
+  else if (selectedStocks.length >= compareLimit) {
+    notify('Remove a stock to compare another.')
+    return
+  } else selectedStocks.push(t)
+  paintSelection()
+}
+function paintSelection() {
+  compareTray()
+  document.querySelectorAll('#table [data-compare-toggle]').forEach((button) => {
+    button.setAttribute(
+      'aria-pressed',
+      String(selectedStocks.includes(button.dataset.compareToggle)),
+    )
+  })
+}
+const compareToggle = (t) =>
+  selectingStocks && t !== 'SPY'
+    ? `<button data-compare-toggle="${t}" aria-label="Compare ${t}" aria-pressed="${selectedStocks.includes(t)}">${ic('check')}</button>`
+    : ''
+const watchComparison = () => watch.filter((t) => t !== 'SPY').slice(0, compareLimit)
+
+function comparePage() {
+  const { tickers, period } = compared
+  const selection = tickers.filter((t) => Object.hasOwn(byTicker, t)).map((t) => byTicker[t])
+  const missing = tickers.filter((t) => !Object.hasOwn(byTicker, t))
+  comparedData = compareCloses(selection, byTicker.SPY, comparePeriods[period])
+  const view = selection.length ? comparisonView(comparedData, selection, period) : null
+  const available = comparedData.rows.some((r) => r.values.length)
+  main.innerHTML = `<article class="comparison">
+    <div class="stock-path"><a href="#overview">Market overview</a><span aria-hidden="true">/</span><a href="#screener">Screener</a></div>
+    <div class="heading"><h1>Compare stocks</h1>
+      <div class="compare-actions">
+        <button class="reload" data-action="exportComparison" ${available ? '' : 'disabled'} title="Download daily percentage returns">${ic('download')}Export CSV</button>
+        <button class="reload" data-action="copyComparison" ${selection.length ? '' : 'disabled'} title="Copy a link with the selected tickers and period">${ic('external-link')}Copy link</button>
+      </div>
+    </div>
+    <div class="compare-pickers">
+      <div class="compare-selection" role="group" aria-label="Stocks to compare">
+      ${tickers.map((t) => `<button class="compare-chip" data-compare-remove="${t}" aria-label="Remove ${t} from comparison">${logo(t)}${t}${ic('x')}</button>`).join('')}
+      <button class="compare-add" data-action="addComparison" ${tickers.length >= compareLimit ? 'disabled' : ''}>${ic('plus')}Add stock</button>
+      </div>
+      <div class="switch" role="group" aria-label="Comparison period">${Object.keys(comparePeriods)
+        .map(
+          (p) => `<button aria-pressed="${period === p}" data-compare-period="${p}">${p}</button>`,
+        )
+        .join('')}</div>
+    </div>
+    ${missing.length ? `<p class="caption" role="status">${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} unavailable in the current directory.</p>` : ''}
+    ${
+      view?.html ||
+      `<section class="card compare-empty"><h2>How did your stocks perform against SPY?</h2><p>Add up to five stocks to compare returns and drawdowns over the same trading days.</p>
+      ${watchComparison().length ? '<button class="practice-button" data-action="compareWatch">Use watchlist</button>' : ''}</section>`
+    }
+    ${view ? `<p class="caption">Daily closes from ${[...new Set([byTicker.SPY, ...selection].map(quoteSource))].join(' and ')}. Price returns exclude trading costs. Links include the tickers and period and use the latest available closes.</p>` : ''}
+  </article>`
+  view?.plot(main)
+}
+function editComparison(tickers, period, focus) {
+  // Range and ticker edits form one visit so Back returns to the screener.
+  const hash = comparisonHash(tickers, period)
+  window.history.replaceState(null, '', hash)
+  compared = comparisonRoute(hash.slice(1))
+  comparePage()
+  clearCharts()
+  $(focus)?.focus({ preventScroll: true })
+}
+async function copyComparison() {
+  const selection = compared
+  const link = comparisonLink(
+    window.location.href,
+    comparisonHash(compared.tickers, compared.period),
+  )
+  if (!link) return
+  try {
+    await window.navigator.clipboard.writeText(link)
+    notify('Comparison link copied')
+  } catch {
+    if (dlg.open || compared !== selection) return
+    modal(
+      `<h2 id="title">Share comparison</h2><p>Copy the link below. It includes the tickers and period.</p>
+      <input readonly aria-label="Comparison link" class="input" id="comparison-url">`,
+      'compare-share',
+    )
+    const field = $('#comparison-url')
+    field.value = link
+    field.select()
+  }
+}
+
 function screener() {
   main.innerHTML =
-    title() +
+    title(
+      `<button class="reload select-comparison" data-action="selectComparison" aria-pressed="${selectingStocks}" aria-controls="compare-tray">${ic('chart-line')}${selectingStocks ? 'Cancel selection' : 'Compare stocks'}</button>`,
+    ) +
     `<section class="card">
     <div class="filters">${choices(['All stocks', 'Gainers', 'Losers', 'Forecasts', 'Paper picks', 'Watchlist'], screen.mode, 'mode')}
     <label class="input">${ic('search')}<input id="query" type="search" aria-label="Filter by stock" placeholder="Ticker or company"></label>
     <label class="select"><select id="sector" aria-label="Filter by sector"><option value="">All sectors</option>${screen.sector && !sectors.includes(screen.sector) ? `<option selected disabled>${escape(screen.sector)} (unavailable)</option>` : ''}${sectors.map((v) => `<option ${v === screen.sector ? 'selected' : ''}>${escape(v)}</option>`).join('')}</select>${ic('chevron-down')}</label></div>
-    <div id="screen-tools"></div>
+    <div id="screen-tools"></div><div id="compare-tray"></div>
     <div class="table-key">Forecasts · ${windowLabel()} · Cutoff ${dateLabel(data.asof)}${['Forecasts', 'Paper picks'].includes(screen.mode) ? '<br>Ranges illustrate risk and have no assigned probability.' : ''}
       <details><summary>How to read the columns</summary>
         Search shows the closest matches first. Select a column to sort all matches.
@@ -778,12 +902,13 @@ function table(scrollLeft = 0) {
       screener()
     },
   })
+  compareTray()
   const limit = rowsPerPage,
     pages = Math.max(1, Math.ceil(rows.length / limit))
   screen.page = Math.max(1, Math.min(screen.page, pages))
   const i = (screen.page - 1) * limit
   $('#table').innerHTML =
-    `<div class="scroll"><table><thead><tr><th><span class="sr">Follow</span></th>${Object.entries(
+    `<div class="scroll"><table><thead><tr><th><span class="sr">${selectingStocks ? 'Compare and follow' : 'Follow'}</span></th>${Object.entries(
       fields,
     )
       .map(([key, name]) =>
@@ -796,7 +921,9 @@ function table(scrollLeft = 0) {
       .slice(i, i + limit)
       .map(
         (s) =>
-          `<tr data-stock="${s.ticker}"><td>${star(s.ticker)}</td>${Object.keys(fields)
+          `<tr data-stock="${s.ticker}"><td>${compareToggle(s.ticker)}${star(s.ticker)}</td>${Object.keys(
+            fields,
+          )
             .map((key) => `<td>${cell(s, key)}</td>`)
             .join('')}</tr>`,
       )
@@ -1266,6 +1393,7 @@ function stockPage() {
           <button class="reload" data-action="stockAlert">${ic('bell')}Set alert</button>
           <button class="practice-button" data-practice="${t}">${ic('wallet')}Practice trade</button>
         </div>
+        ${t === 'SPY' ? '' : `<a class="stock-on-chart" href="${comparisonHash([t], periods[stockRange] ? stockRange : '1W')}">${ic('layers-3')}Compare with SPY</a>`}
         <button class="stock-on-chart" data-action="stockChart">${ic('chart-line')}Show on main chart</button>
       </aside>
     </div>
@@ -1306,9 +1434,17 @@ function search(kind = 'stock') {
     star: 'Edit watchlist',
     chart: 'Change chart symbol',
     pair: 'Compare ' + symbol + ' with',
+    'add-compare': 'Add a stock to compare',
   }
   const comparing = kind === 'pair'
   const selecting = comparing || kind === 'chart'
+  function searchValue(s) {
+    if (kind !== 'add-compare')
+      return `<span data-spot="${s.ticker}" data-format="search">${monitor.content(s.ticker, 'search')}</span>`
+    const { period } = compared
+    const row = compareCloses([s], byTicker.SPY, comparePeriods[period]).rows[0]
+    return `<span class="compare-match">${row.values.length ? period + ' ' + delta(row.change) : 'Missing ' + period + ' history'}</span>`
+  }
   modal(
     `<h2 id="title">${labels[kind]}</h2><label class="input">${ic('search')}<input type="search" id="find" placeholder="Ticker or company" aria-label="Search ticker or company" autocomplete="off" aria-describedby="search-tips"></label>
     <p id="search-tips">${comparing ? 'Stocks with ' + range + ' history' : stocks.length.toLocaleString('en-US') + ' stocks'}<span>↑ ↓ to navigate · Enter to select</span></p>
@@ -1338,6 +1474,8 @@ function search(kind = 'stock') {
     const visible = []
     for (const s of list) {
       if (!s || (selecting && s.ticker === symbol)) continue
+      if (kind === 'add-compare' && (s.ticker === 'SPY' || compared.tickers.includes(s.ticker)))
+        continue
       if (comparing && !comparison(byTicker[symbol], s, range)) continue
       visible.push(s)
       if (visible.length === 40) break
@@ -1347,7 +1485,7 @@ function search(kind = 'stock') {
       visible
         .map(
           (s) =>
-            `<div><button data-${kind}="${s.ticker}">${identity(s)}<span data-spot="${s.ticker}" data-format="search">${monitor.content(s.ticker, 'search')}</span></button>${star(s.ticker)}</div>`,
+            `<div><button data-${kind}="${s.ticker}">${identity(s)}${searchValue(s)}</button>${star(s.ticker)}</div>`,
         )
         .join('') ||
       `<p class="empty">${comparing ? 'No matching stock has enough overlapping closes. Try a shorter range.' : 'No matching stocks in this universe.'}</p>`
@@ -1358,7 +1496,10 @@ function search(kind = 'stock') {
     if (!plainKey(e)) return
     const first = box.querySelector('button')
     if (!first) return
-    if (e.key === 'Enter') first.click()
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      first.click()
+    }
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       first.focus()
@@ -1430,8 +1571,13 @@ function render() {
     route.startsWith('stock/') && route.length <= 17 ? route.slice(6).toUpperCase() : ''
   const linked = requested && allQuotes.find((s) => s.ticker === requested)
   const ticker = linked?.ticker
+  compared = comparisonRoute(route)
   const previous = page
-  page = linked ? 'stock' : (Object.keys(views).find((name) => name === route) ?? 'overview')
+  page = compared
+    ? 'compare'
+    : linked
+      ? 'stock'
+      : (Object.keys(views).find((name) => name === route) ?? 'overview')
   if (linked && (previous !== 'stock' || stockSymbol !== ticker)) {
     if (previous === 'overview') {
       returnToWatch = { ticker, scroll: $('.watch-rows')?.scrollTop || 0, y: window.scrollY || 0 }
@@ -1451,6 +1597,9 @@ function render() {
         : a.removeAttribute('aria-current'),
     )
   switch (page) {
+    case 'compare':
+      comparePage()
+      break
     case 'stock':
       stockPage()
       break
@@ -1605,6 +1754,40 @@ window.addEventListener('storage', (e) => {
   if (e.key === 'sp8.' + practiceStorageKey && page === 'practice') render()
 })
 const actions = {
+  compareWatch() {
+    const chosen = watchComparison()
+    const period = page === 'compare' ? compared.period : watchRange === '1D' ? '1W' : watchRange
+    if (page === 'compare')
+      editComparison(chosen, period, '[data-compare-period][aria-pressed=true]')
+    else location.hash = comparisonHash(chosen, period)
+    if (watch.filter((t) => t !== 'SPY').length > compareLimit)
+      notify('Comparing the first five stocks in your watchlist.')
+  },
+  selectComparison() {
+    selectingStocks = !selectingStocks
+    if (!selectingStocks) selectedStocks = []
+    screener()
+    $('[data-action="selectComparison"]').focus({ preventScroll: true })
+  },
+  clearComparison() {
+    selectedStocks = []
+    paintSelection()
+    $('[data-action="selectComparison"]').focus({ preventScroll: true })
+  },
+  addComparison: () => search('add-compare'),
+  copyComparison,
+  exportComparison() {
+    const content = comparisonCSV(comparedData)
+    if (
+      !content ||
+      !requestDownload(
+        'stockpulse-comparison-' + comparedData.dates.at(-1) + '.csv',
+        content,
+        'text/csv',
+      )
+    )
+      notify('Could not export the comparison. Check your browser’s download settings.')
+  },
   alerts: () => alerts.open(),
   setAlert: () => alerts.open(detail),
   chartAlert: () => alerts.open(symbol),
@@ -1690,7 +1873,39 @@ document.addEventListener('click', (e) => {
   const d = b.dataset
   if ((d.action === 'theme' || data) && Object.hasOwn(actions, d.action)) actions[d.action]()
   else if (!data) return
-  else if (d.tables && page === 'intraday' && ['provider', 'daily'].includes(d.tables)) {
+  else if (d.compareToggle && page === 'screener') {
+    const inTray = b.closest?.('#compare-tray')
+    toggleComparison(d.compareToggle)
+    if (inTray)
+      ($('#compare-tray button') || $('[data-action="selectComparison"]'))?.focus({
+        preventScroll: true,
+      })
+  } else if (
+    page === 'compare' &&
+    d.comparePeriod &&
+    Object.hasOwn(comparePeriods, d.comparePeriod)
+  ) {
+    editComparison(compared.tickers, d.comparePeriod, '[data-compare-period][aria-pressed=true]')
+  } else if (page === 'compare' && compared.tickers.includes(d.compareRemove)) {
+    editComparison(
+      compared.tickers.filter((t) => t !== d.compareRemove),
+      compared.period,
+      '[data-action="addComparison"]',
+    )
+  } else if (
+    page === 'compare' &&
+    d.addCompare &&
+    Object.hasOwn(byTicker, d.addCompare) &&
+    d.addCompare !== 'SPY' &&
+    compared.tickers.length < compareLimit
+  ) {
+    dlg.close()
+    editComparison(
+      [...compared.tickers, d.addCompare],
+      compared.period,
+      '[data-compare-remove="' + d.addCompare + '"]',
+    )
+  } else if (d.tables && page === 'intraday' && ['provider', 'daily'].includes(d.tables)) {
     tables = d.tables
     board()
     if (e.detail === 0) main.querySelector('[data-tables][aria-pressed="true"]')?.focus()
@@ -1866,7 +2081,7 @@ window.onhashchange = () => {
     window.scrollTo(0, y)
     return
   }
-  if (page === 'stock') main.focus({ preventScroll: true })
+  if (page === 'stock' || page === 'compare') main.focus({ preventScroll: true })
   window.scrollTo(0, 0)
 }
 async function json(url, options) {
